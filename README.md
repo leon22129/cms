@@ -1,6 +1,6 @@
 # Gather — Candidate Management System
 
-A single-system React + TypeScript application with an Express API and PostgreSQL database named **cms**. Includes candidate profiles, a month/agenda interview calendar, team management, registration approvals, placements, equipment tracking, and recurring pay schedules. There is one shared system and no workspace creation flow.
+A single-system React + TypeScript application with an Express API and PostgreSQL database named **cms**. Includes candidate profiles, a weekly interview calendar with Month and Agenda options, team management, registration approvals, placements, equipment tracking, and recurring pay schedules. There is one shared system and no workspace creation flow.
 
 ## Run locally
 
@@ -50,7 +50,7 @@ Super admins can also create other super admins: **Users → Add team member →
 - Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
 - Accounts show Active, Pending, or Rejected in the Users table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
-The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing, applies committed Prisma migrations, and starts the app. Run `npm run build` again after updating source code to replace an existing build.
+The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing or source files have changed, applies committed Prisma migrations, and starts the app. After copying updated source code, stop the running server with Ctrl+C and run `npm start` again. A content fingerprint prevents an existing old build from hiding new features; unchanged builds start without rebuilding.
 
 ## Run on another laptop
 

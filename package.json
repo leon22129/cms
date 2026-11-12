@@ -9,6 +9,7 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && tsup server/index.ts server/scripts/setup.ts --format esm --platform node --out-dir dist/server --external pg-native",
+    "postbuild": "node scripts/ensure-build.mjs --record",
     "prestart": "node scripts/ensure-build.mjs && npm run db:deploy",
     "start": "node dist/server/index.js",
     "db:setup": "npm run db:deploy && npm run db:seed",

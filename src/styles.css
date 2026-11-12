@@ -3965,6 +3965,32 @@ svg {
 .calendar-panel {
   min-width: 0;
 }
+.topbar .logout-button {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #284f3e;
+  border-color: #a6b69b;
+  white-space: nowrap;
+}
+.calendar-panel .calendar-view-switch {
+  gap: 4px;
+  padding: 4px;
+  flex-shrink: 0;
+}
+.calendar-panel .calendar-view-switch button {
+  min-height: 38px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4e6045;
+}
+.calendar-panel .calendar-view-switch button.active {
+  background: #284f3e;
+  color: #fff;
+  box-shadow: none;
+}
 .calendar-panel .calendar-toolbar {
   flex-wrap: wrap;
 }
@@ -4146,6 +4172,16 @@ svg {
   outline-offset: -2px;
 }
 @media (max-width: 760px) {
+  .topbar .global-search {
+    display: none;
+  }
+  .calendar-panel .calendar-view-switch {
+    width: 100%;
+    margin: 0;
+  }
+  .calendar-panel .calendar-view-switch button {
+    flex: 1;
+  }
   .calendar-panel .calendar-toolbar {
     align-items: flex-start;
     gap: 14px;

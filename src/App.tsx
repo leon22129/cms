@@ -41,18 +41,23 @@ function Shell() {
   const location = useLocation();
   const [mobile, setMobile] = useState(false);
   const [search, setSearch] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
   const canManageUsers = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
   const title =
     [...nav, { to: '/users', label: 'Users' }, { to: '/settings', label: 'Settings' }].find(
       (n) => n.to === location.pathname,
     )?.label || 'Workspace';
   async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
       await api('/auth/logout', { method: 'POST' });
       await reload();
       navigate('/');
     } catch (e) {
       toast((e as Error).message, 'error');
+    } finally {
+      setLoggingOut(false);
     }
   }
   return (
@@ -117,14 +122,6 @@ function Shell() {
               <strong>{user!.name}</strong>
               <small>{labels[user!.role]}</small>
             </div>
-            <button
-              className="icon-button"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={() => void logout()}
-            >
-              <LogOut size={17} />
-            </button>
           </div>
         </div>
       </aside>
@@ -169,6 +166,14 @@ function Shell() {
             <Link to="/settings" aria-label="Account settings">
               <Avatar name={user!.name} size="small" />
             </Link>
+            <button
+              className="btn btn-secondary logout-button"
+              disabled={loggingOut}
+              onClick={() => void logout()}
+            >
+              <LogOut size={17} />
+              {loggingOut ? 'Logging out…' : 'Log out'}
+            </button>
           </div>
         </header>
         <main className="main-content">

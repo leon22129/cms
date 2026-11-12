@@ -130,7 +130,7 @@ export function CalendarPage() {
                 Today
               </button>
             </div>
-            <div className="segmented" aria-label="Calendar view">
+            <div className="segmented calendar-view-switch" role="group" aria-label="Calendar view">
               {(['week', 'month', 'agenda'] as const).map((view) => (
                 <button
                   key={view}

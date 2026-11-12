@@ -63,7 +63,7 @@ export async function runBrowserCheck() {
     await page.getByLabel('Password', { exact: false }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back, First.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     // Reset only this disposable test schema after checking the provisioned owner login.
     await pool.query('DELETE FROM sessions');
