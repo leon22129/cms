@@ -1,0 +1,117 @@
+// PostgreSQL CHECK constraints are preserved in prisma/migrations/0_init/migration.sql.
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String    @db.VarChar(120)
+  email         String    @unique(map: "users_email_key") @db.VarChar(254)
+  passwordHash  String    @map("password_hash")
+  role          String
+  adminId       String?   @map("admin_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  accountStatus String    @default("ACTIVE") @map("account_status")
+  reviewedById  String?   @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+
+  admin      User?       @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
+  members    User[]      @relation("AdminUsers")
+  reviewer   User?       @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
+  reviews    User[]      @relation("AccountReviews")
+  candidates Candidate[]
+  interviews Interview[]
+  jobs       Job[]
+
+  @@index([adminId], map: "users_admin_idx")
+  @@index([accountStatus, adminId], map: "users_approval_idx")
+  @@map("users")
+}
+
+model Candidate {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String   @db.VarChar(120)
+  location       String   @default("") @db.VarChar(200)
+  whatsappNumber String   @default("") @map("whatsapp_number") @db.VarChar(40)
+  telegramId     String   @default("") @map("telegram_id") @db.VarChar(100)
+  position       String   @db.VarChar(160)
+  stacks         String[] @default([])
+  ownerId        String   @map("owner_id") @db.Uuid
+  status         String   @default("TESTING")
+  jobStatus      String   @default("AVAILABLE") @map("job_status")
+  workingHours   String   @default("") @map("working_hours") @db.VarChar(200)
+  photo          String   @default("")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "candidates_owner_id_fkey")
+  interviews Interview[]
+  jobs       Job[]
+
+  @@index([ownerId], map: "candidates_owner_idx")
+  @@map("candidates")
+}
+
+model Interview {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String   @db.VarChar(180)
+  candidateId     String   @map("candidate_id") @db.Uuid
+  ownerId         String   @map("owner_id") @db.Uuid
+  step            String   @db.VarChar(100)
+  startsAt        DateTime @map("starts_at") @db.Timestamptz(6)
+  durationMinutes Int      @default(60) @map("duration_minutes")
+  meetingUrl      String   @default("") @map("meeting_url")
+  note            String   @default("")
+  status          String   @default("SCHEDULED")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
+
+  @@index([ownerId, startsAt], map: "interviews_owner_date_idx")
+  @@index([candidateId], map: "interviews_candidate_idx")
+  @@map("interviews")
+}
+
+model Job {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company         String    @db.VarChar(160)
+  role            String    @db.VarChar(160)
+  candidateId     String    @map("candidate_id") @db.Uuid
+  ownerId         String    @map("owner_id") @db.Uuid
+  status          String    @default("ACTIVE")
+  backgroundCheck String    @default("PENDING") @map("background_check")
+  laptopStatus    String    @default("NOT_REQUESTED") @map("laptop_status")
+  laptopAddress   String    @default("") @map("laptop_address")
+  payFrequency    String    @map("pay_frequency")
+  payDay1         Int?      @map("pay_day_1")
+  payDay2         Int?      @map("pay_day_2")
+  payAnchor       DateTime? @map("pay_anchor") @db.Date
+  startDate       DateTime  @map("start_date") @db.Date
+  note            String    @default("")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
+
+  @@index([ownerId], map: "jobs_owner_idx")
+  @@index([candidateId], map: "jobs_candidate_idx")
+  @@map("jobs")
+}
+
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "sessions_expire_idx")
+  @@map("sessions")
+}
+
+// Retained for existing installations. Prisma tracks new migrations in _prisma_migrations.
+model LegacySchemaMigration {
+  version   Int      @id
+  appliedAt DateTime @default(now()) @map("applied_at") @db.Timestamptz(6)
+
+  @@map("schema_migrations")
+}

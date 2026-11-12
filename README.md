@@ -4,7 +4,7 @@ A single-system React + TypeScript application with an Express API and PostgreSQ
 
 ## Run locally
 
-Requirements: Node.js 22+, npm, and PostgreSQL 16+.
+Requirements: Node.js 22.12+, npm, and PostgreSQL 16+.
 
 ```powershell
 npm install
@@ -27,6 +27,7 @@ GRANT USAGE, CREATE ON SCHEMA public TO bidtracker;
 Then:
 
 ```powershell
+npm run build
 npm run db:setup
 npm run dev
 ```
@@ -49,7 +50,7 @@ Super admins can also create other super admins: **Users → Add team member →
 - Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
 - Accounts show Active, Pending, or Rejected in the Users table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
-The API runs on port 4000. Vite proxies `/api` to it. Database schema creation also runs automatically on API startup.
+The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` and `npm start` apply committed Prisma migrations before starting the app.
 
 ## Run on another laptop
 
@@ -57,12 +58,44 @@ Copy the source code and `package-lock.json`, install Node.js, and configure `.e
 
 ```powershell
 npm install
-npm run db:setup
 npm run build
+npm run db:setup
 npm start
 ```
 
 Open **http://127.0.0.1:4000**. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `cms` with PostgreSQL's backup tools before running setup. Copying the source code alone does not transfer database records. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before setup when creating a fresh database.
+
+## Database migrations with Prisma
+
+Prisma Migrate manages the PostgreSQL schema through `prisma/schema.prisma` and the committed SQL files in `prisma/migrations/`. `prisma.config.ts` reads `DATABASE_URL` from `.env`. The API continues to use the `pg` driver for its SQL queries and sessions. Run `npm run build` before the first `db:setup` or `db:seed`; the build compiles both the server and Prisma's super admin seed script.
+
+```powershell
+npm run db:setup       # Apply migrations and provision the first super admin
+npm run db:deploy      # Apply committed migrations
+npm run db:status      # Check the migration history
+npm run db:validate    # Validate schema.prisma
+npm run db:seed        # Provision the first super admin; existing accounts are preserved
+```
+
+For new schema changes, edit `prisma/schema.prisma` and create a migration against a development database:
+
+```powershell
+npm run db:migrate -- --name describe_the_change
+```
+
+Creating migrations requires a shadow database. If your development account cannot create databases, have a separate disposable database provisioned and set `SHADOW_DATABASE_URL`. Applying committed migrations with `db:deploy` does not need a shadow database. Review and commit generated SQL with the schema change. The initial SQL also preserves PostgreSQL CHECK constraints for role ownership, statuses, and pay schedules; maintain those constraints in migration SQL because the Prisma schema does not represent them.
+
+The existing `cms` database has been baselined with `0_init`, preserving its records. Prisma tracks subsequent migrations in `_prisma_migrations`; the old `schema_migrations` table is retained for compatibility. Fresh databases apply `0_init` normally. A restored database that includes `_prisma_migrations` also keeps its migration history.
+
+When adopting another copy of the original CMS database that has tables but no Prisma history, first verify that it matches the baseline, then mark that baseline as already applied:
+
+```powershell
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+npx prisma migrate resolve --applied 0_init
+npm run db:setup
+```
+
+Run the resolve command only after the comparison reports no differences and the database matches the baseline SQL, including its CHECK constraints. Fresh databases use `db:setup` directly.
 
 ## Access rules
 
@@ -113,7 +146,7 @@ npm run build
 npm test
 ```
 
-`npm test` runs pay-date tests. With `TEST_DATABASE_URL` set to a separate database named **cms_test**, it also runs API integration tests and, after a build, browser workflows. Integration tests and browser checks create their own unique schemas and drop only those schemas afterward. They do not modify `cms` or other test schemas.
+`npm test` runs pay-date tests. With `TEST_DATABASE_URL` set to a separate database named **cms_test**, it also runs API integration tests and, after a build, browser workflows. Integration tests and browser checks create their own unique schemas, deploy the real Prisma migration history into them, and drop only those schemas afterward. They do not modify `cms` or other test schemas. The test database account must be able to create schemas in `cms_test`.
 
 Browser checks use installed Chrome or Edge on Windows. Set `BROWSER_PATH` for a different executable; on other platforms install Playwright Chromium (`npx playwright install chromium`). The suite exercises the provisioned super admin login, admin and user registration approvals, candidate creation/editing, same-team candidate selection, admin/user calendar links, placements and pay schedules, direct user creation, session persistence, and mobile layouts. Screenshots are saved under `.tmp/browser/`.
 
@@ -126,12 +159,14 @@ npm run typecheck
 ## Production
 
 ```sh
-npm ci
+npm ci --include=dev
 npm run build
 npm start
 ```
 
 Deploy the Node server and PostgreSQL together or use managed PostgreSQL. The server serves the compiled frontend and `/api` from the same origin. Configure `DATABASE_URL`, `SESSION_SECRET`, `NODE_ENV=production`, and an HTTPS `APP_ORIGIN` in your host's environment. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` to provision the first super admin in production. These never overwrite an existing account. Do not set `NODE_ENV=development` in `.env`, because Vite builds should use production React.
+
+The Prisma CLI is a development dependency needed by the migration step, so include development dependencies when building and using this startup command. If your deployment runs the compiled Node entry point directly, run `npm run db:deploy` in the release step first.
 
 The server listens on loopback by default. Set `HOST=0.0.0.0` on container hosting that requires it. Terminate HTTPS at a reverse proxy; set `TRUST_PROXY=1` only when exactly one trusted proxy sits in front of the server. Production session cookies require HTTPS. Use `DATABASE_SSL=true` only when your database requires TLS; certificate verification remains enabled. Provider-supplied `sslmode` connection options can also be used.
 
@@ -144,9 +179,11 @@ src/                  React pages, forms, styling, and API client
 server/app.ts         Authentication, authorization, and CRUD API
 server/bootstrap.ts   Server-side provisioning of the initial super admin
 server/data.ts        Tenant-scoped queries and ownership checks
-server/schema.ts      PostgreSQL schema and transactional setup
+prisma/schema.prisma  PostgreSQL models and relations
+prisma/migrations/    Versioned SQL migrations, including the existing CMS baseline
+prisma.config.ts      Prisma connection and super admin seed configuration
 server/validation.ts  Validated request schemas
 shared/               Types, status labels, and pay-date calculations
 tests/                Payroll, API, and browser verification
-scripts/              Local PostgreSQL and browser helpers
+scripts/              Browser verification helpers
 ```

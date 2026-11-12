@@ -87,8 +87,8 @@ before(async () => {
   process.env.NODE_ENV = 'test';
   const dbModule = await import('../server/db');
   db = dbModule.pool;
-  const { migrate } = await import('../server/schema');
-  await migrate(db);
+  const { deployTestMigrations } = await import('./helpers/migrations');
+  await deployTestMigrations(db);
   const { seedDemo } = await import('../server/demo-data');
   ids = await seedDemo(db, pass);
   const { createApp } = await import('../server/app');
@@ -540,8 +540,8 @@ check(
       .delete(`/api/users/${adminFromRoot.body.id}`)
       .set('X-CSRF-Token', peer.csrf)
       .expect(200);
-    const { migrate } = await import('../server/schema');
-    await migrate(db);
+    const { deployTestMigrations } = await import('./helpers/migrations');
+    await deployTestMigrations(db);
     assert.equal(
       (await db.query("SELECT count(*)::integer AS count FROM users WHERE role='SUPER_ADMIN'"))
         .rows[0].count,

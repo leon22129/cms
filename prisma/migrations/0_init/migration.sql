@@ -1,6 +1,7 @@
-import type { Pool } from 'pg';
+-- Baseline of the existing CMS schema, including PostgreSQL CHECK constraints.
+-- Applied once by Prisma Migrate; existing databases mark this baseline as applied.
+BEGIN;
 
-export const schema = `
 CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -83,19 +84,5 @@ CREATE INDEX IF NOT EXISTS users_approval_idx ON users(account_status, admin_id)
 INSERT INTO schema_migrations(version) VALUES(2) ON CONFLICT DO NOTHING;
 DROP INDEX IF EXISTS users_single_super_admin_idx;
 INSERT INTO schema_migrations(version) VALUES(3) ON CONFLICT DO NOTHING;
-`;
 
-export async function migrate(db: Pool) {
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(6800421)');
-    await client.query(schema);
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+COMMIT;

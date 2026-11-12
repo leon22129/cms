@@ -1,7 +1,5 @@
 import 'dotenv/config';
-import pg from 'pg';
 import { pool } from '../db';
-import { migrate } from '../schema';
 import { ensureSuperAdmin } from '../bootstrap';
 
 async function main() {
@@ -10,23 +8,9 @@ async function main() {
   const database = decodeURIComponent(url.pathname.slice(1));
   if (database !== 'cms')
     throw new Error(
-      'This setup command creates the requested database named cms. DATABASE_URL must end with /cms.',
+      'Super admin setup requires the cms database. DATABASE_URL must point to /cms.',
     );
-  url.pathname = '/postgres';
-  const admin = new pg.Client({
-    connectionString: url.toString(),
-    ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
-  });
-  try {
-    await admin.connect();
-    if (!(await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
-      await admin.query('CREATE DATABASE cms');
-      console.log('Created PostgreSQL database cms.');
-    }
-  } finally {
-    await admin.end();
-  }
-  await migrate(pool);
+  // Prisma Migrate creates the schema before this idempotent account seed runs.
   await ensureSuperAdmin(pool);
   console.log('cms is ready. Start the app and sign in with your super admin account.');
 }

@@ -29,8 +29,8 @@ export async function runBrowserCheck() {
   try {
     const { pool } = await import('../server/db');
     db = pool;
-    const { migrate } = await import('../server/schema');
-    await migrate(pool);
+    const { deployTestMigrations } = await import('../tests/helpers/migrations');
+    await deployTestMigrations(pool);
     const { ensureSuperAdmin } = await import('../server/bootstrap');
     await ensureSuperAdmin(pool, { email: 'first@example.com', password, name: 'First Owner' });
     const { createApp } = await import('../server/app');
