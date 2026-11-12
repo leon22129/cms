@@ -5,7 +5,8 @@ import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
 import { api, refreshData } from './api';
-import { useAuth, useData, useToast } from './hooks';
+import { useAuth, useData, useToast, useTimeZone } from './hooks';
+import { dateInZone, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
   Avatar,
   ErrorState,
@@ -104,7 +105,13 @@ function OwnerField({
       </select>
       {!users.length && (
         <small>
-          Add a user in the <Link to="/users">Users page</Link> first.
+          {user!.role === 'USER' ? (
+            'Contact your admin if your owner account is unavailable.'
+          ) : (
+            <>
+              Add a user in the <Link to="/users">Users page</Link> first.
+            </>
+          )}
         </small>
       )}
     </Field>
@@ -306,22 +313,25 @@ export function InterviewForm({
   onClose,
 }: {
   interview?: Interview;
-  date?: Date;
+  date?: string;
   onClose: () => void;
 }) {
   const { user } = useAuth();
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('interviews', onClose, interview?.id);
-  const initial = date ? new Date(date) : new Date();
-  if (!interview) {
-    initial.setHours(10, 0, 0, 0);
-  }
+  const timeZone = useTimeZone();
+  const [timeError, setTimeError] = useState('');
+  const [occurrence, setOccurrence] = useState(
+    interview ? new Date(interview.startsAt).toISOString() : '',
+  );
   const [form, setForm] = useState({
     name: interview?.name || '',
     candidateId: interview?.candidateId || '',
     ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : ''),
     step: interview?.step || 'Screening',
-    datetime: format(interview ? new Date(interview.startsAt) : initial, "yyyy-MM-dd'T'HH:mm"),
+    datetime: interview
+      ? zonedInput(interview.startsAt, timeZone)
+      : `${date || dateInZone(new Date(), timeZone)}T10:00`,
     durationMinutes: interview?.durationMinutes || 60,
     meetingUrl: interview?.meetingUrl || '',
     note: interview?.note || '',
@@ -329,6 +339,8 @@ export function InterviewForm({
   });
   const set = (key: keyof typeof form, value: string | number) =>
     setForm((f) => ({ ...f, [key]: value }));
+  const instants = possibleInstants(form.datetime, timeZone);
+  const startsAt = instants.includes(occurrence) ? occurrence : instants[0];
   const owner = options?.users.find((u) => u.id === form.ownerId);
   const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
   const changeOwner = (id: string) => {
@@ -359,19 +371,26 @@ export function InterviewForm({
         <ErrorState message={error} />
       ) : (
         <form
-          onSubmit={submitHandler(() =>
-            op.save({
+          onSubmit={submitHandler(async () => {
+            if (!startsAt) {
+              setTimeError(
+                'This local time does not exist because the clocks change. Choose another time.',
+              );
+              return;
+            }
+            setTimeError('');
+            return op.save({
               name: form.name,
               candidateId: form.candidateId,
               ownerId: form.ownerId,
               step: form.step,
-              startsAt: new Date(form.datetime).toISOString(),
+              startsAt,
               durationMinutes: Number(form.durationMinutes),
               meetingUrl: form.meetingUrl,
               note: form.note,
               status: form.status,
-            }),
-          )}
+            });
+          })}
         >
           <div className="modal-body">
             <FormSection title="Interview details">
@@ -436,14 +455,37 @@ export function InterviewForm({
               </Field>
             </FormSection>
             <FormSection title="When & where">
-              <Field label="Date & time *" hint={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+              <Field label="Date & time *" hint={timeZone}>
                 <input
                   required
                   type="datetime-local"
                   value={form.datetime}
-                  onChange={(e) => set('datetime', e.target.value)}
+                  onChange={(e) => {
+                    set('datetime', e.target.value);
+                    setTimeError('');
+                  }}
                 />
               </Field>
+              {instants.length > 1 && (
+                <Field
+                  label="Clock change"
+                  hint="This time occurs twice. Choose which occurrence to schedule."
+                >
+                  <select value={startsAt} onChange={(e) => setOccurrence(e.target.value)}>
+                    {instants.map((instant, index) => (
+                      <option key={instant} value={instant}>
+                        {index === 0 ? 'First' : 'Second'} occurrence (
+                        {formatInZone(instant, timeZone, {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          timeZoneName: 'short',
+                        })}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <Field label="Duration">
                 <select
                   value={form.durationMinutes}
@@ -475,7 +517,7 @@ export function InterviewForm({
                 />
               </Field>
             </FormSection>
-            <FormError error={op.error} />
+            <FormError error={timeError || op.error} />
           </div>
           <FormFooter
             onClose={onClose}

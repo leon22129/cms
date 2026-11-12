@@ -1,22 +1,21 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
+import type { Interview, Options } from '../../shared/types';
 import {
   addDays,
   addMonths,
-  eachDayOfInterval,
-  endOfMonth,
-  endOfWeek,
-  format,
-  isSameDay,
-  isSameMonth,
-  startOfDay,
-  startOfMonth,
-  startOfWeek,
-} from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
-import type { Interview, Options } from '../../shared/types';
+  dateInZone,
+  dayBoundary,
+  formatDate,
+  formatInZone,
+  formatTime,
+  validDateKey,
+  weekStart,
+} from '../../shared/time';
+import { eventsOnDay, interviewEnd, overlaps } from '../../shared/calendar';
 import { queryString } from '../api';
-import { useData } from '../hooks';
+import { useData, useTimeZone } from '../hooks';
 import {
   Avatar,
   Badge,
@@ -28,50 +27,49 @@ import {
   ScopeFilters,
 } from '../components';
 import { InterviewForm } from '../forms';
+import { TimeZonePicker } from '../TimeZonePicker';
+import { WeekCalendar, eventClass } from '../WeekCalendar';
 
-function eventClass(interview: Interview) {
-  return interview.status === 'CANCELLED'
-    ? 'event-cancelled'
-    : /technical/i.test(interview.step)
-      ? 'event-purple'
-      : /client|final|offer/i.test(interview.step)
-        ? 'event-orange'
-        : 'event-green';
-}
 export function CalendarPage() {
   const [params, setParams] = useSearchParams();
+  const timeZone = useTimeZone();
+  const today = dateInZone(new Date(), timeZone);
   const dateParam = params.get('date');
-  const parsed =
-    dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
-      ? new Date(`${dateParam}T12:00:00`)
-      : new Date();
-  const current = Number.isFinite(parsed.getTime()) ? parsed : new Date();
-  const [selected, setSelected] = useState(current);
-  const [mode, setMode] = useState<'month' | 'agenda'>(() =>
-    window.matchMedia('(max-width: 760px)').matches ? 'agenda' : 'month',
-  );
+  const current = validDateKey(dateParam) ? dateParam : today;
+  const viewParam = params.get('view');
+  const mode = viewParam === 'month' || viewParam === 'agenda' ? viewParam : 'week';
   const [editor, setEditor] = useState<Interview | 'new' | null>(null);
-  const start = startOfWeek(startOfMonth(current), { weekStartsOn: 1 });
-  const end = endOfWeek(endOfMonth(current), { weekStartsOn: 1 });
+  const monthStart = `${current.slice(0, 7)}-01`;
+  const nextMonth = addMonths(monthStart, 1);
+  const start = weekStart(mode === 'week' ? current : monthStart);
+  const end = mode === 'week' ? addDays(start, 7) : addDays(weekStart(addDays(nextMonth, -1)), 7);
   const filters = queryString({
     adminId: params.get('adminId') || undefined,
     ownerId: params.get('ownerId') || undefined,
-    from: start.toISOString(),
-    to: addDays(startOfDay(end), 1).toISOString(),
+    from: dayBoundary(start, timeZone),
+    to: dayBoundary(end, timeZone),
   });
   const { data, loading, error, retry } = useData<Interview[]>(`/interviews${filters}`);
   const { data: options } = useData<Options>('/options');
-  const days = eachDayOfInterval({ start, end });
-  const dayInterviews = (data || []).filter((i) => isSameDay(new Date(i.startsAt), selected));
-  const monthly = (data || []).filter((i) => isSameMonth(new Date(i.startsAt), current));
-  const targetUser = options?.users.find((u) => u.id === params.get('ownerId'));
-  const targetAdmin = options?.admins.find((u) => u.id === params.get('adminId'));
-  const move = (date: Date) => {
+  const days: string[] = [];
+  for (let day = start; day < end; day = addDays(day, 1)) days.push(day);
+  const dayInterviews = eventsOnDay(data || [], current, timeZone);
+  const visibleFrom = dayBoundary(mode === 'week' ? start : monthStart, timeZone);
+  const visibleTo = dayBoundary(mode === 'week' ? end : nextMonth, timeZone);
+  const visible = (data || []).filter((interview) => overlaps(interview, visibleFrom, visibleTo));
+  const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
+  const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
+  const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
-    next.set('date', format(date, 'yyyy-MM-dd'));
+    next.set(key, value);
     setParams(next);
-    setSelected(date);
   };
+  const move = (date: string) => change('date', date);
+  const time = (instant: string | number) => formatTime(instant, timeZone);
+  const title =
+    mode === 'week'
+      ? `${formatDate(start, { month: 'short', day: 'numeric', ...(start.slice(0, 4) !== addDays(end, -1).slice(0, 4) ? { year: 'numeric' as const } : {}) })} – ${formatDate(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`
+      : formatDate(current, { month: 'long', year: 'numeric' });
   return (
     <>
       <PageHeader
@@ -80,8 +78,7 @@ export function CalendarPage() {
         description="Thoughtfully planned interviews. Meaningful next steps."
         actions={
           <button className="btn btn-primary" onClick={() => setEditor('new')}>
-            <Plus size={17} />
-            Schedule interview
+            <Plus size={17} /> Schedule interview
           </button>
         }
       />
@@ -95,7 +92,7 @@ export function CalendarPage() {
                 ? `${targetAdmin.name}’s team calendar`
                 : 'Interview calendar'}
           </strong>
-          <span className="count-bubble">{monthly.length}</span>
+          <span className="count-bubble">{visible.length}</span>
         </div>
         <ScopeFilters options={options} />
       </div>
@@ -105,87 +102,105 @@ export function CalendarPage() {
           {targetUser
             ? `owned by ${targetUser.name}`
             : `across every user in ${targetAdmin!.name}’s team`}
-          .{' '}
-          <Link to={`/calendar?date=${format(current, 'yyyy-MM-dd')}`}>Clear calendar filter</Link>
+          . <Link to={`/calendar?date=${current}&view=${mode}`}>Clear calendar filter</Link>
         </div>
       )}
       <div className="calendar-layout">
         <section className="panel calendar-panel">
           <div className="calendar-toolbar">
             <div className="month-navigation">
-              <h2>{format(current, 'MMMM yyyy')}</h2>
+              <h2>{title}</h2>
               <button
                 className="icon-button"
-                aria-label="Previous month"
-                onClick={() => move(addMonths(current, -1))}
+                aria-label={`Previous ${mode === 'week' ? 'week' : 'month'}`}
+                onClick={() =>
+                  move(mode === 'week' ? addDays(current, -7) : addMonths(current, -1))
+                }
               >
                 <ChevronLeft size={18} />
               </button>
               <button
                 className="icon-button"
-                aria-label="Next month"
-                onClick={() => move(addMonths(current, 1))}
+                aria-label={`Next ${mode === 'week' ? 'week' : 'month'}`}
+                onClick={() => move(mode === 'week' ? addDays(current, 7) : addMonths(current, 1))}
               >
                 <ChevronRight size={18} />
               </button>
-              <button className="btn btn-secondary btn-small" onClick={() => move(new Date())}>
+              <button className="btn btn-secondary btn-small" onClick={() => move(today)}>
                 Today
               </button>
             </div>
-            <div className="segmented">
-              <button className={mode === 'month' ? 'active' : ''} onClick={() => setMode('month')}>
-                Month
-              </button>
-              <button
-                className={mode === 'agenda' ? 'active' : ''}
-                onClick={() => setMode('agenda')}
-              >
-                Agenda
-              </button>
+            <div className="segmented" aria-label="Calendar view">
+              {(['week', 'month', 'agenda'] as const).map((view) => (
+                <button
+                  key={view}
+                  className={mode === view ? 'active' : ''}
+                  aria-pressed={mode === view}
+                  onClick={() => change('view', view)}
+                >
+                  {view[0].toUpperCase() + view.slice(1)}
+                </button>
+              ))}
             </div>
+          </div>
+          <div className="calendar-preferences">
+            <TimeZonePicker />
+            {mode === 'week' && (
+              <p className="week-scroll-hint">Scroll the calendar to see more days and hours.</p>
+            )}
           </div>
           {loading ? (
             <Loading />
           ) : error ? (
             <ErrorState message={error} retry={retry} />
+          ) : mode === 'week' ? (
+            <WeekCalendar
+              start={start}
+              selected={current}
+              today={today}
+              interviews={data || []}
+              timeZone={timeZone}
+              onSelect={move}
+              onEdit={setEditor}
+            />
           ) : mode === 'month' ? (
             <div className="calendar-scroll">
               <div className="month-grid">
                 <div className="weekdays">
-                  {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d) => (
-                    <span key={d}>{d}</span>
+                  {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((day) => (
+                    <span key={day}>{day}</span>
                   ))}
                 </div>
                 <div className="calendar-days">
                   {days.map((day) => {
-                    const events = (data || []).filter((i) => isSameDay(new Date(i.startsAt), day));
+                    const events = eventsOnDay(data || [], day, timeZone);
                     return (
                       <div
-                        className={`calendar-day ${!isSameMonth(day, current) ? 'outside' : ''} ${isSameDay(day, selected) ? 'selected' : ''}`}
-                        key={day.toISOString()}
+                        className={`calendar-day ${day.slice(0, 7) !== current.slice(0, 7) ? 'outside' : ''} ${day === current ? 'selected' : ''}`}
+                        key={day}
                       >
                         <button
-                          className={`day-number ${isSameDay(day, new Date()) ? 'today' : ''}`}
-                          aria-label={`Select ${format(day, 'MMMM d, yyyy')}`}
-                          aria-pressed={isSameDay(day, selected)}
-                          onClick={() => setSelected(day)}
+                          className={`day-number ${day === today ? 'today' : ''}`}
+                          aria-label={`Select ${formatDate(day, { month: 'long', day: 'numeric', year: 'numeric' })}`}
+                          aria-pressed={day === current}
+                          onClick={() => move(day)}
                         >
-                          {format(day, 'd')}
+                          {Number(day.slice(-2))}
                         </button>
                         <div className="day-events">
-                          {events.slice(0, 3).map((i) => (
+                          {events.slice(0, 3).map((interview) => (
                             <button
-                              className={`calendar-event ${eventClass(i)}`}
-                              key={i.id}
-                              onClick={() => setEditor(i)}
-                              title={`${i.name} · ${i.candidateName}`}
+                              className={`calendar-event ${eventClass(interview)}`}
+                              key={interview.id}
+                              onClick={() => setEditor(interview)}
+                              title={`${interview.name} · ${interview.candidateName}`}
                             >
-                              <span>{format(new Date(i.startsAt), 'h:mm a')}</span>
-                              <strong>{i.name}</strong>
+                              <span>{time(interview.startsAt)}</span>
+                              <strong>{interview.name}</strong>
                             </button>
                           ))}
                           {events.length > 3 && (
-                            <button className="more-events" onClick={() => setSelected(day)}>
+                            <button className="more-events" onClick={() => move(day)}>
                               +{events.length - 3} more
                             </button>
                           )}
@@ -198,25 +213,29 @@ export function CalendarPage() {
             </div>
           ) : (
             <div className="agenda-view">
-              {monthly.length ? (
-                monthly.map((i) => (
-                  <div className="agenda-row" key={i.id}>
+              {visible.length ? (
+                visible.map((interview) => (
+                  <div className="agenda-row" key={interview.id}>
                     <div className="date-block">
-                      <span>{format(new Date(i.startsAt), 'EEE')}</span>
-                      <strong>{format(new Date(i.startsAt), 'dd')}</strong>
+                      <span>
+                        {formatInZone(interview.startsAt, timeZone, { weekday: 'short' })}
+                      </span>
+                      <strong>
+                        {formatInZone(interview.startsAt, timeZone, { day: '2-digit' })}
+                      </strong>
                     </div>
                     <div className="agenda-time">
-                      <strong>{format(new Date(i.startsAt), 'h:mm a')}</strong>
-                      <small>{i.durationMinutes} min</small>
+                      <strong>{time(interview.startsAt)}</strong>
+                      <small>{interview.durationMinutes} min</small>
                     </div>
-                    <button className="agenda-name" onClick={() => setEditor(i)}>
-                      <strong>{i.name}</strong>
+                    <button className="agenda-name" onClick={() => setEditor(interview)}>
+                      <strong>{interview.name}</strong>
                       <span>
-                        {i.candidateName} · {i.ownerName}
+                        {interview.candidateName} · {interview.ownerName}
                       </span>
                     </button>
-                    <Badge value={i.status} />
-                    <MeetingLink url={i.meetingUrl} />
+                    <Badge value={interview.status} />
+                    <MeetingLink url={interview.meetingUrl} />
                   </div>
                 ))
               ) : (
@@ -249,7 +268,7 @@ export function CalendarPage() {
             </div>
             <span>
               <Globe2 size={13} />
-              {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              {timeZone}
             </span>
           </div>
         </section>
@@ -257,7 +276,7 @@ export function CalendarPage() {
           <div className="panel-heading">
             <div>
               <span className="eyebrow">THE DAY AHEAD</span>
-              <h2>{format(selected, 'EEEE, MMM d')}</h2>
+              <h2>{formatDate(current, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>
               <p>
                 {dayInterviews.length} interview{dayInterviews.length === 1 ? '' : 's'} planned
               </p>
@@ -272,30 +291,26 @@ export function CalendarPage() {
           </div>
           {dayInterviews.length ? (
             <div className="day-interview-list">
-              {dayInterviews.map((i) => (
-                <div className="day-interview" key={i.id}>
+              {dayInterviews.map((interview) => (
+                <div className="day-interview" key={interview.id}>
                   <div className="day-time">
                     <Clock3 size={13} />
-                    {format(new Date(i.startsAt), 'h:mm a')} –{' '}
-                    {format(
-                      new Date(new Date(i.startsAt).getTime() + i.durationMinutes * 60_000),
-                      'h:mm a',
-                    )}
+                    {time(interview.startsAt)} – {time(interviewEnd(interview))}
                   </div>
-                  <button className="day-interview-title" onClick={() => setEditor(i)}>
-                    {i.name}
+                  <button className="day-interview-title" onClick={() => setEditor(interview)}>
+                    {interview.name}
                   </button>
-                  <div className="step-label">{i.step}</div>
+                  <div className="step-label">{interview.step}</div>
                   <div className="person-cell">
-                    <Avatar name={i.candidateName} size="small" />
+                    <Avatar name={interview.candidateName} size="small" />
                     <div>
-                      <strong>{i.candidateName}</strong>
-                      <small>Owner: {i.ownerName}</small>
+                      <strong>{interview.candidateName}</strong>
+                      <small>Owner: {interview.ownerName}</small>
                     </div>
                   </div>
-                  {i.status !== 'SCHEDULED' && <Badge value={i.status} />}
-                  <MeetingLink url={i.meetingUrl} />
-                  {i.note && <p className="interview-note">{i.note}</p>}
+                  {interview.status !== 'SCHEDULED' && <Badge value={interview.status} />}
+                  <MeetingLink url={interview.meetingUrl} />
+                  {interview.note && <p className="interview-note">{interview.note}</p>}
                 </div>
               ))}
             </div>
@@ -328,7 +343,7 @@ export function CalendarPage() {
       {editor && (
         <InterviewForm
           interview={editor === 'new' ? undefined : editor}
-          date={selected}
+          date={current}
           onClose={() => setEditor(null)}
         />
       )}

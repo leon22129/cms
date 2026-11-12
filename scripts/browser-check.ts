@@ -111,6 +111,15 @@ export async function runBrowserCheck() {
     await expect(page).toHaveURL(new RegExp(`ownerId=${ids.userA2}`));
     await expect(page.getByText('Eli Bennett’s calendar', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Week', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByRole('region', { name: 'Week calendar' })).toBeVisible();
+    await page.getByLabel('Timezone', { exact: true }).selectOption('America/New_York');
+    await expect(page.getByLabel('Timezone', { exact: true })).toBeEnabled();
+    await page.reload();
+    await expect(page.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
     await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
     await page.getByRole('dialog').getByLabel('Interview name *').fill('Browser team interview');
     await page.getByRole('dialog').getByLabel('Owner', { exact: true }).selectOption(ids.userA);
@@ -178,12 +187,21 @@ export async function runBrowserCheck() {
     await mobile.getByLabel('Password', { exact: true }).fill(password);
     await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
+    await expect(
+      mobile.getByRole('link', { name: 'Users', exact: true, includeHidden: true }),
+    ).toHaveCount(0);
+    await mobile.goto(`${origin}/users`);
+    await expect(mobile).toHaveURL(`${origin}/`);
+    await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
+    expect((await mobile.request.get(`${origin}/api/users`)).status()).toBe(403);
     await mobile.screenshot({ path: '.tmp/browser/overview-mobile.png', fullPage: true });
     const overflow = await mobile.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     if (overflow) throw new Error('Mobile page has horizontal overflow.');
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(mobile.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
+    await expect(mobile.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
     await mobile.getByRole('link', { name: 'Candidates', exact: true }).click();
     await expect(mobile.getByText('Priya Sharma', { exact: true })).toHaveCount(0);
     await expect(mobile.getByText('Jordan Lee', { exact: true })).toBeVisible();

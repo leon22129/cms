@@ -103,9 +103,10 @@ Run the resolve command only after the comparison reports no differences and the
 | ----------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
 | Super admin | All records                                          | All records; filter by admin or owner                                                | Create/edit/delete admins and users        |
 | Admin       | All candidates owned by users assigned to that admin | Every interview/job owned by those users                                             | Create/edit/delete users in their own team |
-| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | Read-only team directory                   |
+| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | No access to the Users page                |
 
 - The API derives scope from the signed-in account on every request. Query parameters cannot expand access.
+- The Users page and member directory API are available only to admins and super admins. Users do not see the navigation item, and direct visits to `/users` redirect to Overview. User account settings and same-admin candidate selection remain available.
 - An interview or job owner and candidate must belong to the same admin team, including when created by the super admin.
 - **View calendar** on an admin opens all interviews under that admin. On a user, it opens only interviews owned by that user.
 - Users can select another user's candidate **within the same admin team** when scheduling interviews. They cannot modify that candidate's profile.
@@ -117,7 +118,7 @@ Run the resolve command only after the comparison reports no differences and the
 
 **Candidates:** name, location, WhatsApp number, Telegram ID, position, tech stacks, user owner, verification (`Testing`, `Verified`, `Senior verified`), job status (`Available`, `In interview`, `Hired`), working hours/timezone, and uploaded photo. PNG, JPEG, and WebP photos are limited to 1 MB and stored with the candidate in PostgreSQL.
 
-**Interviews:** name, candidate, owner, interview step, date/time, duration, meeting URL, note, and status (`Scheduled`, `Completed`, `Cancelled`). Times are stored as `timestamptz` and displayed in the browser's timezone, which is shown on the calendar and scheduling form. Month and agenda views, daily interview details, meeting links, and owner/admin filters are included.
+**Interviews:** name, candidate, owner, interview step, date/time, duration, meeting URL, note, and status (`Scheduled`, `Completed`, `Cancelled`). Week is the default calendar view on desktop and mobile, with Month and Agenda also available. The weekly time grid supports overlapping and overnight interviews. Every role can choose a personal timezone in Calendar or Settings; it saves to their PostgreSQL account and applies across devices. The default follows the device timezone. Interviews are stored as `timestamptz` and displayed/edited in the chosen timezone, including on Overview. Scheduling rejects nonexistent daylight-saving times and lets you choose between repeated times. Daily interview details, meeting links, and owner/admin filters are included.
 
 **Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
 

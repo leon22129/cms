@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import type { Dashboard, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { useAuth, useData } from '../hooks';
+import { useAuth, useData, useTimeZone } from '../hooks';
+import { dateInZone, formatInZone, formatTime } from '../../shared/time';
 import { queryString } from '../api';
 import {
   Avatar,
@@ -30,6 +31,7 @@ import { CandidateForm, InterviewForm } from '../forms';
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const timeZone = useTimeZone();
   const [params] = useSearchParams();
   const filters = queryString({
     adminId: params.get('adminId') || undefined,
@@ -280,17 +282,17 @@ export function DashboardPage() {
                     {data.upcomingInterviews.map((i) => (
                       <div className="upcoming-item" key={i.id}>
                         <div className="date-block">
-                          <span>{format(new Date(i.startsAt), 'MMM')}</span>
-                          <strong>{format(new Date(i.startsAt), 'dd')}</strong>
+                          <span>{formatInZone(i.startsAt, timeZone, { month: 'short' })}</span>
+                          <strong>{formatInZone(i.startsAt, timeZone, { day: '2-digit' })}</strong>
                         </div>
                         <div className="upcoming-info">
                           <Link
-                            to={`/calendar?${new URLSearchParams({ date: format(new Date(i.startsAt), 'yyyy-MM-dd'), ownerId: i.ownerId })}`}
+                            to={`/calendar?${new URLSearchParams({ date: dateInZone(i.startsAt, timeZone), ownerId: i.ownerId })}`}
                           >
                             <strong>{i.name}</strong>
                           </Link>
                           <span>
-                            {i.candidateName} <i>·</i> {format(new Date(i.startsAt), 'h:mm a')}
+                            {i.candidateName} <i>·</i> {formatTime(i.startsAt, timeZone)}
                           </span>
                           <MeetingLink url={i.meetingUrl} />
                         </div>

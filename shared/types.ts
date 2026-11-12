@@ -6,6 +6,7 @@ export interface User {
   role: Role;
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
+  timeZone: string | null;
   adminName?: string | null;
   candidateCount?: number;
   interviewCount?: number;

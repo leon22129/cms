@@ -109,6 +109,26 @@ after(async () => {
 });
 const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
 
+check('every role can save only their own timezone preference', async () => {
+  await supertest(app).put('/api/auth/preferences').send({ timeZone: 'UTC' }).expect(403);
+  await userA.agent.put('/api/auth/preferences').send({ timeZone: 'UTC' }).expect(403);
+  for (const [login, timeZone] of [
+    [root, 'UTC'],
+    [adminA, 'Europe/London'],
+    [userA, 'Asia/Kathmandu'],
+  ] as const) {
+    await put(login, '/api/auth/preferences', { timeZone }).expect(200);
+    assert.equal((await login.agent.get('/api/auth/session')).body.user.timeZone, timeZone);
+  }
+  assert.equal((await userA2.agent.get('/api/auth/session')).body.user.timeZone, null);
+  await put(userA, '/api/auth/preferences', { timeZone: 'Invalid/Zone' }).expect(400);
+  await put(userA, '/api/auth/preferences', { timeZone: 'UTC', id: ids.userA2 }).expect(400);
+  await put(userA, '/api/auth/preferences', { timeZone: 'UTC', role: 'SUPER_ADMIN' }).expect(400);
+  assert.equal((await userA.agent.get('/api/auth/session')).body.user.timeZone, 'Asia/Kathmandu');
+  for (const login of [root, adminA, userA])
+    await put(login, '/api/auth/preferences', { timeZone: null }).expect(200);
+});
+
 check('authentication, CSRF, and origin protections are enforced', async () => {
   await supertest(app).get('/api/candidates').expect(401);
   await userA.agent.post('/api/candidates').send(candidateData(ids.userA)).expect(403);
@@ -151,6 +171,17 @@ check('super admin sees all; admins see their team; users see their own candidat
   assert.deepEqual(spoofed.body, []);
   const spoofedOwner = await userA.agent.get(`/api/candidates?ownerId=${ids.userB}`).expect(200);
   assert.deepEqual(spoofedOwner.body, []);
+});
+check('only admins and super admins can access the member directory', async () => {
+  await root.agent.get('/api/users').expect(200);
+  await adminA.agent.get('/api/users').expect(200);
+  await userA.agent.get('/api/users').expect(403);
+  await userA.agent.get(`/api/users?adminId=${ids.adminA}`).expect(403);
+  const options = await userA.agent.get('/api/options').expect(200);
+  assert.ok(options.body.users.some((user: { id: string }) => user.id === ids.userA));
+  assert.ok(
+    options.body.candidates.some((candidate: { id: string }) => candidate.id === ids.candidates[1]),
+  );
 });
 check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
   await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);
@@ -391,7 +422,11 @@ check(
     const target = (await adminA.agent.get('/api/users')).body.find(
       (u: UserRow) => u.email === registration.email,
     );
-    assert.ok(!(await userA.agent.get('/api/users')).body.some((u: UserRow) => u.id === target.id));
+    assert.ok(
+      !(await userA.agent.get('/api/options').expect(200)).body.users.some(
+        (u: UserRow) => u.id === target.id,
+      ),
+    );
     assert.ok(
       !(await root.agent.get('/api/options')).body.users.some((u: UserRow) => u.id === target.id),
     );

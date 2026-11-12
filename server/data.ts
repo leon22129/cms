@@ -2,7 +2,7 @@ import type { User, Candidate, Interview, Job } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
 import { pool } from './db';
 
-export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
@@ -46,7 +46,9 @@ export async function interviews(user: User, filters: Filters = {}) {
   const s = scope(user, filters);
   if (filters.from) {
     s.values.push(filters.from);
-    s.conditions.push(`i.starts_at >= $${s.values.length}`);
+    s.conditions.push(
+      `i.starts_at + i.duration_minutes * interval '1 minute' > $${s.values.length}::timestamptz`,
+    );
   }
   if (filters.to) {
     s.values.push(filters.to);

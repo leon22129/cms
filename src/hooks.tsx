@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '../shared/types';
 import { api } from './api';
+import { resolveTimeZone } from '../shared/time';
 
 type Session = { user: User | null; csrfToken: string };
 const AuthContext = createContext<{
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useAuth = () => useContext(AuthContext);
+export const useTimeZone = () => resolveTimeZone(useAuth().user?.timeZone);
 export function useData<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);

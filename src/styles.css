@@ -3961,3 +3961,227 @@ svg {
     font-size: 9px;
   }
 }
+
+.calendar-panel {
+  min-width: 0;
+}
+.calendar-panel .calendar-toolbar {
+  flex-wrap: wrap;
+}
+.calendar-panel .month-navigation {
+  flex-wrap: wrap;
+}
+.calendar-preferences {
+  padding: 0 20px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.timezone-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.timezone-picker label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.timezone-picker select {
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  font-size: 12px;
+  padding: 8px 28px 8px 10px;
+}
+.timezone-picker > span {
+  font-size: 12px;
+}
+.timezone-preference {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.timezone-preference p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.week-scroll {
+  overflow: auto;
+  max-height: 660px;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.week-scroll-hint {
+  display: none;
+}
+.week-grid {
+  min-width: 840px;
+}
+.week-header,
+.week-body {
+  display: grid;
+  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+}
+.week-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #fafbf7;
+  border-bottom: 1px solid var(--border);
+}
+.week-corner {
+  position: sticky;
+  left: 0;
+  background: #fafbf7;
+  z-index: 2;
+  font-size: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6c785b;
+}
+.week-day-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 72px;
+  border: 0;
+  border-left: 1px solid #edf1e4;
+  background: transparent;
+  color: #596749;
+}
+.week-day-heading > span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.week-day-heading > strong {
+  font-size: 19px;
+  line-height: 28px;
+  min-width: 28px;
+  border-radius: 50%;
+}
+.week-day-heading.selected {
+  background: #edf3e2;
+  box-shadow: inset 0 -2px #7d9459;
+}
+.week-day-heading.today > strong {
+  color: white;
+  background: #586e39;
+}
+.week-day-heading small {
+  font-size: 9px;
+}
+.week-body {
+  height: 1440px;
+}
+.week-hours {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: #fff;
+}
+.week-hours span {
+  position: absolute;
+  width: 100%;
+  padding: 3px 6px;
+  text-align: right;
+  color: #859471;
+  font-size: 9px;
+}
+.week-day-column {
+  position: relative;
+  border-left: 1px solid #e6ebde;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 29px,
+    #f2f4ee 29px,
+    #f2f4ee 30px,
+    transparent 30px,
+    transparent 59px,
+    #e6ebde 59px,
+    #e6ebde 60px
+  );
+}
+.week-day-column.today {
+  background-color: #fafcf6;
+}
+.week-event {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px 5px;
+  border: 0;
+  border-left: 3px solid currentColor;
+  border-radius: 4px;
+  text-align: left;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 14px;
+  z-index: 1;
+}
+.week-event strong,
+.week-event span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.week-event strong {
+  font-size: 11px;
+}
+.week-event:hover,
+.week-event:focus-visible {
+  z-index: 2;
+  filter: brightness(0.96);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .calendar-panel .calendar-toolbar {
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .calendar-panel .month-navigation {
+    width: 100%;
+  }
+  .calendar-panel .month-navigation h2 {
+    flex: 1 0 100%;
+    white-space: normal;
+    margin: 0 0 8px;
+    font-size: 16px;
+  }
+  .calendar-preferences {
+    padding: 0 16px 14px;
+  }
+  .timezone-picker {
+    align-items: stretch;
+  }
+  .timezone-picker select {
+    flex: 1 1 220px;
+  }
+  .week-scroll {
+    max-height: 580px;
+  }
+  .week-scroll-hint {
+    display: block;
+    font-size: 11px;
+    color: #69785a;
+    margin: 10px 0 0;
+  }
+  .calendar-layout .daily-panel {
+    display: block;
+  }
+  .calendar-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}

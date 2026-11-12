@@ -8,6 +8,7 @@ import { rateLimit } from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { User } from '../shared/types';
+import { isTimeZone } from '../shared/time';
 import { pool } from './db';
 import {
   candidates,
@@ -256,6 +257,22 @@ export function createApp() {
       res.json({ ok: true });
     }),
   );
+  app.put('/api/auth/preferences', async (req, res) => {
+    const { timeZone } = z
+      .object({
+        timeZone: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .refine(isTimeZone, 'Choose a valid timezone.')
+          .nullable(),
+      })
+      .strict()
+      .parse(req.body);
+    await pool.query('UPDATE users SET time_zone=$1 WHERE id=$2', [timeZone, actor(req).id]);
+    res.json({ timeZone });
+  });
   app.put('/api/auth/profile', async (req, res) => {
     const data = z
       .object({
@@ -326,6 +343,7 @@ export function createApp() {
     });
   });
   app.get('/api/users', async (req, res) => {
+    if (actor(req).role === 'USER') throw new HttpError(403, 'Only admins can view team members.');
     res.json(await visibleUsers(actor(req)));
   });
   app.post('/api/users/:id/approval', async (req, res) => {

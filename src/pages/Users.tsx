@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronRight, KeyRound, MoreHorizontal, Plus, Shield } from 'lucide-react';
 import type { User } from '../../shared/types';
-import { useAuth, useData, useToast } from '../hooks';
+import { useAuth, useData, useToast, useTimeZone } from '../hooks';
+import { TimeZonePicker } from '../TimeZonePicker';
 import { api, refreshData } from '../api';
 import {
   Avatar,
@@ -295,6 +296,7 @@ export function UsersPage() {
 }
 export function SettingsPage() {
   const { user, reload } = useAuth();
+  const timeZone = useTimeZone();
   const toast = useToast();
   const [name, setName] = useState(user!.name);
   const [currentPassword, setCurrent] = useState('');
@@ -348,7 +350,7 @@ export function SettingsPage() {
             </div>
             <div>
               <dt>Calendar timezone</dt>
-              <dd>{Intl.DateTimeFormat().resolvedOptions().timeZone}</dd>
+              <dd>{timeZone}</dd>
             </div>
           </dl>
           <div className="info-note">
@@ -369,6 +371,10 @@ export function SettingsPage() {
               <p>A little upkeep keeps your workspace secure.</p>
             </div>
             <KeyRound size={20} />
+          </div>
+          <div className="timezone-preference">
+            <TimeZonePicker />
+            <p>Applies to your calendars and interview times. Changes save automatically.</p>
           </div>
           <form onSubmit={submitHandler(save)}>
             <div className="modal-body">

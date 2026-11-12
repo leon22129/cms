@@ -14,9 +14,9 @@ import {
   X,
   Sprout,
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatInZone } from '../shared/time';
 import { api } from './api';
-import { useAuth, useToast } from './hooks';
+import { useAuth, useToast, useTimeZone } from './hooks';
 import { Avatar, ErrorState, Loading, Logo } from './components';
 import { labels } from '../shared/types';
 import { DashboardPage } from './pages/Dashboard';
@@ -35,11 +35,13 @@ const nav = [
 ];
 function Shell() {
   const { user, reload } = useAuth();
+  const timeZone = useTimeZone();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobile, setMobile] = useState(false);
   const [search, setSearch] = useState('');
+  const canManageUsers = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
   const title =
     [...nav, { to: '/users', label: 'Users' }, { to: '/settings', label: 'Settings' }].find(
       (n) => n.to === location.pathname,
@@ -84,12 +86,14 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
-        <span className="nav-label team-nav">TEAM & ACCOUNT</span>
+        <span className="nav-label team-nav">{canManageUsers ? 'TEAM & ACCOUNT' : 'ACCOUNT'}</span>
         <nav>
-          <NavLink to="/users" onClick={() => setMobile(false)}>
-            <Users size={19} />
-            <span>Users</span>
-          </NavLink>
+          {canManageUsers && (
+            <NavLink to="/users" onClick={() => setMobile(false)}>
+              <Users size={19} />
+              <span>Users</span>
+            </NavLink>
+          )}
           <NavLink to="/settings" onClick={() => setMobile(false)}>
             <Settings size={19} />
             <span>Settings</span>
@@ -155,7 +159,13 @@ function Shell() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </form>
-            <span className="topbar-date">{format(new Date(), 'EEE, MMM d')}</span>
+            <span className="topbar-date">
+              {formatInZone(new Date(), timeZone, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </span>
             <Link to="/settings" aria-label="Account settings">
               <Avatar name={user!.name} size="small" />
             </Link>
@@ -167,7 +177,10 @@ function Shell() {
             <Route path="/candidates" element={<CandidatesPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/jobs" element={<JobsPage />} />
-            <Route path="/users" element={<UsersPage />} />
+            <Route
+              path="/users"
+              element={canManageUsers ? <UsersPage /> : <Navigate to="/" replace />}
+            />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
