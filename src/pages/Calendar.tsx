@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
 import type { Interview, Options } from '../../shared/types';
@@ -29,6 +29,11 @@ import {
 import { InterviewForm } from '../forms';
 import { TimeZonePicker } from '../TimeZonePicker';
 import { WeekCalendar, eventClass } from '../WeekCalendar';
+import {
+  InterviewEventPopover,
+  type InterviewEventActions,
+  type InterviewEventPanel,
+} from '../InterviewEventPopover';
 
 export function CalendarPage() {
   const [params, setParams] = useSearchParams();
@@ -39,6 +44,30 @@ export function CalendarPage() {
   const viewParam = params.get('view');
   const mode = viewParam === 'month' || viewParam === 'agenda' ? viewParam : 'week';
   const [editor, setEditor] = useState<Interview | 'new' | null>(null);
+  const [eventPanel, setEventPanel] = useState<InterviewEventPanel | null>(null);
+  const closeEvent = useCallback(() => setEventPanel(null), []);
+  const calendarQuery = params.toString();
+  useEffect(closeEvent, [calendarQuery, timeZone, closeEvent]);
+  const eventActions: InterviewEventActions = (interview) => ({
+    'aria-haspopup': 'dialog',
+    'aria-expanded': eventPanel?.kind === 'details' && eventPanel.interview.id === interview.id,
+    onClick: (event) => setEventPanel({ kind: 'details', interview, anchor: event.currentTarget }),
+    onContextMenu: (event) => {
+      event.preventDefault();
+      setEventPanel({
+        kind: 'menu',
+        interview,
+        anchor: event.currentTarget,
+        point: event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined,
+      });
+    },
+    onKeyDown: (event) => {
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+        event.preventDefault();
+        setEventPanel({ kind: 'menu', interview, anchor: event.currentTarget });
+      }
+    },
+  });
   const monthStart = `${current.slice(0, 7)}-01`;
   const nextMonth = addMonths(monthStart, 1);
   const start = weekStart(mode === 'week' ? current : monthStart);
@@ -161,7 +190,7 @@ export function CalendarPage() {
               interviews={data || []}
               timeZone={timeZone}
               onSelect={move}
-              onEdit={setEditor}
+              eventActions={eventActions}
             />
           ) : mode === 'month' ? (
             <div className="calendar-scroll">
@@ -192,7 +221,7 @@ export function CalendarPage() {
                             <button
                               className={`calendar-event ${eventClass(interview)}`}
                               key={interview.id}
-                              onClick={() => setEditor(interview)}
+                              {...eventActions(interview)}
                               title={`${interview.name} · ${interview.candidateName}`}
                             >
                               <span>{time(interview.startsAt)}</span>
@@ -228,7 +257,7 @@ export function CalendarPage() {
                       <strong>{time(interview.startsAt)}</strong>
                       <small>{interview.durationMinutes} min</small>
                     </div>
-                    <button className="agenda-name" onClick={() => setEditor(interview)}>
+                    <button className="agenda-name" {...eventActions(interview)}>
                       <strong>{interview.name}</strong>
                       <span>
                         {interview.candidateName} · {interview.ownerName}
@@ -297,7 +326,7 @@ export function CalendarPage() {
                     <Clock3 size={13} />
                     {time(interview.startsAt)} – {time(interviewEnd(interview))}
                   </div>
-                  <button className="day-interview-title" onClick={() => setEditor(interview)}>
+                  <button className="day-interview-title" {...eventActions(interview)}>
                     {interview.name}
                   </button>
                   <div className="step-label">{interview.step}</div>
@@ -340,6 +369,17 @@ export function CalendarPage() {
           </div>
         </aside>
       </div>
+      {eventPanel && (
+        <InterviewEventPopover
+          panel={eventPanel}
+          timeZone={timeZone}
+          onClose={closeEvent}
+          onEdit={() => {
+            setEditor(eventPanel.interview);
+            closeEvent();
+          }}
+        />
+      )}
       {editor && (
         <InterviewForm
           interview={editor === 'new' ? undefined : editor}

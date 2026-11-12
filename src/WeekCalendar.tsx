@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Interview } from '../shared/types';
 import { addDays, dayBoundary, formatDate, formatInZone } from '../shared/time';
 import { interviewEnd, weekSegments } from '../shared/calendar';
+import type { InterviewEventActions } from './InterviewEventPopover';
 
 export function eventClass(interview: Interview) {
   return interview.status === 'CANCELLED'
@@ -20,7 +21,7 @@ export function WeekCalendar({
   interviews,
   timeZone,
   onSelect,
-  onEdit,
+  eventActions,
 }: {
   start: string;
   selected: string;
@@ -28,7 +29,7 @@ export function WeekCalendar({
   interviews: Interview[];
   timeZone: string;
   onSelect: (date: string) => void;
-  onEdit: (interview: Interview) => void;
+  eventActions: InterviewEventActions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -103,7 +104,7 @@ export function WeekCalendar({
                     }}
                     title={description}
                     aria-label={description}
-                    onClick={() => onEdit(interview)}
+                    {...eventActions(interview)}
                   >
                     <strong>{interview.name}</strong>
                     <span>{time(interview.startsAt)}</span>

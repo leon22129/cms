@@ -120,6 +120,8 @@ Run the resolve command only after the comparison reports no differences and the
 
 **Interviews:** name, candidate, owner, interview step, date/time, duration, meeting URL, note, and status (`Scheduled`, `Completed`, `Cancelled`). Week is the default calendar view on desktop and mobile, with Month and Agenda also available. The weekly time grid supports overlapping and overnight interviews. Every role can choose a personal timezone in Calendar or Settings; it saves to their PostgreSQL account and applies across devices. The default follows the device timezone. Interviews are stored as `timestamptz` and displayed/edited in the chosen timezone, including on Overview. Scheduling rejects nonexistent daylight-saving times and lets you choose between repeated times. Daily interview details, meeting links, and owner/admin filters are included.
 
+Click an interview in Week, Month, Agenda, or the daily list to open its details popup. Right-click an event and choose **Edit** to change it. On phones, tap the event and use **Edit interview** in the details popup. Keyboard users can open details with Enter, open the edit menu with Shift+F10, and dismiss either popup with Escape.
+
 **Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
 
 - **Semi-monthly:** two fixed days of each month, such as 15 and 31.

@@ -140,6 +140,32 @@ export async function runBrowserCheck() {
       .click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(page.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
+    const calendarEvent = page
+      .locator('.week-event')
+      .filter({ hasText: 'Browser team interview' })
+      .first();
+    await calendarEvent.click();
+    const details = page.getByRole('dialog', { name: 'Interview details', exact: true });
+    await expect(details).toBeVisible();
+    await expect(details.getByRole('heading', { name: 'Browser team interview' })).toBeVisible();
+    await expect(details).toContainText('A shared candidate within the same admin team.');
+    await expect(details.locator('input, select, textarea')).toHaveCount(0);
+    await expect(details.getByRole('link', { name: 'Join meeting' })).toHaveAttribute(
+      'href',
+      'https://meet.example.com/browser',
+    );
+    await page.keyboard.press('Escape');
+    await expect(details).not.toBeVisible();
+    await calendarEvent.click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Interview actions' })
+      .getByRole('menuitem', { name: 'Edit', exact: true })
+      .click();
+    await expect(page.getByRole('dialog', { name: 'Edit interview', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog').getByLabel('Interview name *')).toHaveValue(
+      'Browser team interview',
+    );
+    await page.getByRole('button', { name: 'Close dialog' }).click();
     await page.screenshot({ path: '.tmp/browser/calendar-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Jobs', exact: true }).click();
     await page.getByRole('button', { name: 'Add job', exact: true }).first().click();

@@ -356,7 +356,7 @@ export function InterviewForm({
   };
   return (
     <Modal
-      title={interview ? 'Interview details' : 'Make the next connection'}
+      title={interview ? 'Edit interview' : 'Make the next connection'}
       subtitle={
         interview
           ? 'Review the interview and update its progress.'
