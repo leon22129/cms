@@ -50,24 +50,24 @@ Super admins can also create other super admins: **Users → Add team member →
 - Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
 - Accounts show Active, Pending, or Rejected in the Users table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
-The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` and `npm start` apply committed Prisma migrations before starting the app.
+The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing, applies committed Prisma migrations, and starts the app. Run `npm run build` again after updating source code to replace an existing build.
 
 ## Run on another laptop
 
 Copy the source code and `package-lock.json`, install Node.js, and configure `.env` with a PostgreSQL connection the new laptop can reach. Then run:
 
 ```powershell
-npm install
-npm run build
-npm run db:setup
+npm install --include=dev
 npm start
 ```
 
-Open **http://127.0.0.1:4000**. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `cms` with PostgreSQL's backup tools before running setup. Copying the source code alone does not transfer database records. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before setup when creating a fresh database.
+Open **http://127.0.0.1:4000**. Startup builds the missing `dist` files and provisions the first super admin if needed. Configure `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before the first startup on a fresh database. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `cms` with PostgreSQL's backup tools before starting the app. Copying the source code alone does not transfer database records.
+
+The `dist/` directory is generated and excluded from source control. If an older copy reports `Cannot find module ... dist/server/index.js`, run `npm run build` successfully, then `npm start`. The current startup command builds automatically. Run `npm start` from the project root instead of running the compiled file directly.
 
 ## Database migrations with Prisma
 
-Prisma Migrate manages the PostgreSQL schema through `prisma/schema.prisma` and the committed SQL files in `prisma/migrations/`. `prisma.config.ts` reads `DATABASE_URL` from `.env`. The API continues to use the `pg` driver for its SQL queries and sessions. Run `npm run build` before the first `db:setup` or `db:seed`; the build compiles both the server and Prisma's super admin seed script.
+Prisma Migrate manages the PostgreSQL schema through `prisma/schema.prisma` and the committed SQL files in `prisma/migrations/`. `prisma.config.ts` reads `DATABASE_URL` from `.env`. The API continues to use the `pg` driver for its SQL queries and sessions. `db:setup` and `db:seed` build missing compiled files automatically before seeding. `npm run build` compiles both the server and Prisma's super admin seed script; run it after changing source code to refresh an existing build.
 
 ```powershell
 npm run db:setup       # Apply migrations and provision the first super admin
