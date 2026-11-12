@@ -10,8 +10,6 @@
     "build": "tsc --noEmit && vite build && tsup server/index.ts --format esm --platform node --out-dir dist/server --external pg-native",
     "start": "node dist/server/index.js",
     "db:setup": "tsx server/scripts/setup.ts",
-    "db:local": "tsx scripts/local-postgres.ts",
-    "db:local:stop": "tsx scripts/local-postgres.ts --stop",
     "db:demo": "tsx server/scripts/demo.ts",
     "test": "tsx --test tests/*.test.ts",
     "test:integration": "tsx --test tests/integration.test.ts",

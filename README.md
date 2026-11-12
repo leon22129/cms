@@ -10,17 +10,19 @@ Requirements: Node.js 22+, npm, and PostgreSQL 16+.
 npm install
 ```
 
-Choose one database setup:
+Start your installed PostgreSQL service. The app connects directly to the server specified by `DATABASE_URL`; it does not start a database inside the project folder.
 
-**Use your existing PostgreSQL server:** copy `.env.example` to `.env`, set `DATABASE_URL` to `postgresql://USERNAME:URL_ENCODED_PASSWORD@127.0.0.1:5432/cms`, and set a random `SESSION_SECRET` (at least 32 characters). The database account needs permission to create `cms`, or you can create `cms` yourself first.
+Copy `.env.example` to `.env`, set your PostgreSQL username and password, and set a random `SESSION_SECRET` (at least 32 characters). For the `bidtracker` account and the `cms` database on port 5432:
 
-**Use an isolated local database on Windows:** if PostgreSQL is installed, run:
-
-```powershell
-npm run db:local
+```dotenv
+DATABASE_URL="postgresql://bidtracker:YOUR_PASSWORD@127.0.0.1:5432/cms?schema=public"
 ```
 
-This starts a separate, password-protected PostgreSQL instance at **127.0.0.1:55432**, creates `cms` and `cms_test`, and generates `.env` if it does not already exist. It does not change the PostgreSQL service running on port 5432. Its data and generated credentials live in the ignored `.local/` directory. Set `PG_BIN` if PostgreSQL is installed in a custom directory. Run `npm run db:local` again after restarting Windows; stop it with `npm run db:local:stop`.
+URL-encode reserved characters in the database password. The account needs permission to create `cms`, or you can create the database yourself first. It also needs permission to create tables in the `public` schema. If `cms` already exists and the account cannot create tables, connect to **cms** as its PostgreSQL administrator and run:
+
+```sql
+GRANT USAGE, CREATE ON SCHEMA public TO bidtracker;
+```
 
 Then:
 
@@ -48,6 +50,19 @@ Super admins can also create other super admins: **Users → Add team member →
 - Accounts show Active, Pending, or Rejected in the Users table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
 The API runs on port 4000. Vite proxies `/api` to it. Database schema creation also runs automatically on API startup.
+
+## Run on another laptop
+
+Copy the source code and `package-lock.json`, install Node.js, and configure `.env` with a PostgreSQL connection the new laptop can reach. Then run:
+
+```powershell
+npm install
+npm run db:setup
+npm run build
+npm start
+```
+
+Open **http://127.0.0.1:4000**. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `cms` with PostgreSQL's backup tools before running setup. Copying the source code alone does not transfer database records. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before setup when creating a fresh database.
 
 ## Access rules
 
