@@ -1,0 +1,122 @@
+export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
+  adminId: string | null;
+  adminName?: string | null;
+  candidateCount?: number;
+  interviewCount?: number;
+  createdAt?: string;
+}
+export type CandidateStatus = 'TESTING' | 'VERIFIED' | 'SENIOR_VERIFIED';
+export type JobStatus = 'AVAILABLE' | 'IN_INTERVIEW' | 'HIRED';
+export interface Candidate {
+  id: string;
+  name: string;
+  location: string;
+  whatsappNumber: string;
+  telegramId: string;
+  position: string;
+  stacks: string[];
+  ownerId: string;
+  ownerName: string;
+  adminId: string;
+  adminName: string;
+  status: CandidateStatus;
+  jobStatus: JobStatus;
+  workingHours: string;
+  photo: string;
+  createdAt: string;
+}
+export interface Interview {
+  id: string;
+  name: string;
+  candidateId: string;
+  candidateName: string;
+  candidatePosition: string;
+  ownerId: string;
+  ownerName: string;
+  adminId: string;
+  adminName: string;
+  step: string;
+  startsAt: string;
+  durationMinutes: number;
+  meetingUrl: string;
+  note: string;
+  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+}
+export type PayFrequency = 'SEMI_MONTHLY' | 'BI_WEEKLY' | 'MONTHLY';
+export interface Job {
+  id: string;
+  company: string;
+  role: string;
+  candidateId: string;
+  candidateName: string;
+  ownerId: string;
+  ownerName: string;
+  adminId: string;
+  adminName: string;
+  status: 'ACTIVE' | 'ON_HOLD' | 'ENDED';
+  backgroundCheck: 'PENDING' | 'IN_PROGRESS' | 'CLEARED' | 'FAILED';
+  laptopStatus: 'NOT_REQUESTED' | 'REQUESTED' | 'ORDERED' | 'SHIPPED' | 'DELIVERED' | 'RETURNED';
+  laptopAddress: string;
+  payFrequency: PayFrequency;
+  payDay1: number | null;
+  payDay2: number | null;
+  payAnchor: string | null;
+  nextPayDate: string | null;
+  startDate: string;
+  note: string;
+}
+export interface Options {
+  users: User[];
+  admins: User[];
+  candidates: Candidate[];
+}
+export interface Dashboard {
+  stats: {
+    candidates: number;
+    verified: number;
+    interviews: number;
+    activeJobs: number;
+    users: number;
+  };
+  pipeline: { available: number; inInterview: number; hired: number };
+  recentCandidates: Candidate[];
+  upcomingInterviews: Interview[];
+  upcomingPay: Job[];
+}
+export const labels: Record<string, string> = {
+  SUPER_ADMIN: 'Super admin',
+  ADMIN: 'Admin',
+  USER: 'User',
+  TESTING: 'Testing',
+  VERIFIED: 'Verified',
+  SENIOR_VERIFIED: 'Senior verified',
+  AVAILABLE: 'Available',
+  IN_INTERVIEW: 'In interview',
+  HIRED: 'Hired',
+  SCHEDULED: 'Scheduled',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+  ACTIVE: 'Active',
+  ON_HOLD: 'On hold',
+  ENDED: 'Ended',
+  PENDING: 'Pending',
+  IN_PROGRESS: 'In progress',
+  CLEARED: 'Cleared',
+  FAILED: 'Failed',
+  NOT_REQUESTED: 'Not requested',
+  REQUESTED: 'Requested',
+  ORDERED: 'Ordered',
+  SHIPPED: 'Shipped',
+  DELIVERED: 'Delivered',
+  RETURNED: 'Returned',
+  SEMI_MONTHLY: 'Semi-monthly',
+  BI_WEEKLY: 'Bi-weekly',
+  MONTHLY: 'Monthly',
+  REJECTED: 'Rejected',
+};

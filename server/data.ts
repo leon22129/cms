@@ -1,0 +1,138 @@
+import type { User, Candidate, Interview, Job } from '../shared/types';
+import { nextPayDate } from '../shared/pay';
+import { pool } from './db';
+
+export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.created_at AS "createdAt"`;
+export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
+  c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName",
+  c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
+  FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
+export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
+  i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", i.step,
+  i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
+  FROM interviews i JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
+export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
+  o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck",
+  j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
+  j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
+  to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note
+  FROM jobs j JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=o.admin_id`;
+
+export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
+/** Super admins have global access. Only users belong to admin teams; creation/approval history never limits access. */
+export function scope(user: User, filters: Filters = {}, team = false) {
+  const values: string[] = [];
+  const conditions: string[] = [];
+  const add = (sql: string, value: string) => {
+    values.push(value);
+    conditions.push(`${sql} $${values.length}`);
+  };
+  if (user.role === 'ADMIN') add('o.admin_id =', user.id);
+  if (user.role === 'USER') add(team ? 'o.admin_id =' : 'o.id =', team ? user.adminId! : user.id);
+  if (filters.adminId) add('o.admin_id =', filters.adminId);
+  if (filters.ownerId) add('o.id =', filters.ownerId);
+  return { values, conditions, where: conditions.length ? conditions.join(' AND ') : 'TRUE' };
+}
+export async function candidates(user: User, filters: Filters = {}, team = false) {
+  const s = scope(user, filters, team);
+  return (
+    await pool.query<Candidate>(
+      `${candidateSelect} WHERE ${s.where} ORDER BY c.created_at DESC`,
+      s.values,
+    )
+  ).rows;
+}
+export async function interviews(user: User, filters: Filters = {}) {
+  const s = scope(user, filters);
+  if (filters.from) {
+    s.values.push(filters.from);
+    s.conditions.push(`i.starts_at >= $${s.values.length}`);
+  }
+  if (filters.to) {
+    s.values.push(filters.to);
+    s.conditions.push(`i.starts_at < $${s.values.length}`);
+  }
+  return (
+    await pool.query<Interview>(
+      `${interviewSelect} WHERE ${s.conditions.join(' AND ') || 'TRUE'} ORDER BY i.starts_at`,
+      s.values,
+    )
+  ).rows;
+}
+export async function jobs(user: User, filters: Filters = {}) {
+  const s = scope(user, filters);
+  return (
+    await pool.query<Job>(`${jobSelect} WHERE ${s.where} ORDER BY j.created_at DESC`, s.values)
+  ).rows.map((j) => ({ ...j, nextPayDate: nextPayDate(j) }));
+}
+export async function visibleUsers(user: User) {
+  const values: string[] = [];
+  let where = 'TRUE';
+  // Every super admin sees the same directory, regardless of who created or approved an admin.
+  if (user.role !== 'SUPER_ADMIN') {
+    values.push(user.role === 'ADMIN' ? user.id : user.adminId!);
+    where = '(u.admin_id=$1 OR u.id=$1)';
+  }
+  if (user.role === 'USER') where += " AND u.account_status='ACTIVE'";
+  return (
+    await pool.query<User>(
+      `SELECT ${userColumns},
+    (SELECT count(*)::integer FROM candidates c JOIN users co ON co.id=c.owner_id WHERE u.role='SUPER_ADMIN' OR co.id=u.id OR (u.role='ADMIN' AND co.admin_id=u.id)) AS "candidateCount",
+    (SELECT count(*)::integer FROM interviews i JOIN users io ON io.id=i.owner_id WHERE u.role='SUPER_ADMIN' OR io.id=u.id OR (u.role='ADMIN' AND io.admin_id=u.id)) AS "interviewCount"
+    FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE ${where} ORDER BY CASE u.role WHEN 'SUPER_ADMIN' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END, u.name`,
+      values,
+    )
+  ).rows;
+}
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export async function assertOwner(actor: User, ownerId: string) {
+  const owner = (
+    await pool.query<User>(
+      `SELECT ${userColumns} FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE u.id=$1 AND u.role='USER' AND u.account_status='ACTIVE' AND a.account_status='ACTIVE'`,
+      [ownerId],
+    )
+  ).rows[0];
+  if (
+    !owner ||
+    (actor.role === 'ADMIN' && owner.adminId !== actor.id) ||
+    (actor.role === 'USER' && owner.id !== actor.id)
+  )
+    throw new HttpError(403, 'Choose a user you are allowed to manage.');
+  return owner;
+}
+export async function assertCandidateTeam(candidateId: string, owner: User) {
+  const row = (
+    await pool.query(
+      `SELECT o.admin_id FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
+      [candidateId],
+    )
+  ).rows[0];
+  if (!row || row.admin_id !== owner.adminId)
+    throw new HttpError(
+      403,
+      'The candidate and interview or job owner must belong to the same admin.',
+    );
+}
+export async function assertRecord(
+  actor: User,
+  table: 'candidates' | 'interviews' | 'jobs',
+  id: string,
+) {
+  const s = scope(actor);
+  s.values.push(id);
+  const row = (
+    await pool.query(
+      `SELECT r.*, o.admin_id FROM ${table} r JOIN users o ON o.id=r.owner_id WHERE ${s.where} AND r.id=$${s.values.length}`,
+      s.values,
+    )
+  ).rows[0];
+  if (!row) throw new HttpError(404, 'Record not found.');
+  return row;
+}

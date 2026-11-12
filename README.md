@@ -1,0 +1,137 @@
+# Gather — Candidate Management System
+
+A single-system React + TypeScript application with an Express API and PostgreSQL database named **cms**. Includes candidate profiles, a month/agenda interview calendar, team management, registration approvals, placements, equipment tracking, and recurring pay schedules. There is one shared system and no workspace creation flow.
+
+## Run locally
+
+Requirements: Node.js 22+, npm, and PostgreSQL 16+.
+
+```powershell
+npm install
+```
+
+Choose one database setup:
+
+**Use your existing PostgreSQL server:** copy `.env.example` to `.env`, set `DATABASE_URL` to `postgresql://USERNAME:URL_ENCODED_PASSWORD@127.0.0.1:5432/cms`, and set a random `SESSION_SECRET` (at least 32 characters). The database account needs permission to create `cms`, or you can create `cms` yourself first.
+
+**Use an isolated local database on Windows:** if PostgreSQL is installed, run:
+
+```powershell
+npm run db:local
+```
+
+This starts a separate, password-protected PostgreSQL instance at **127.0.0.1:55432**, creates `cms` and `cms_test`, and generates `.env` if it does not already exist. It does not change the PostgreSQL service running on port 5432. Its data and generated credentials live in the ignored `.local/` directory. Set `PG_BIN` if PostgreSQL is installed in a custom directory. Run `npm run db:local` again after restarting Windows; stop it with `npm run db:local:stop`.
+
+Then:
+
+```powershell
+npm run db:setup
+npm run dev
+```
+
+Open **http://127.0.0.1:5173** and sign in with email and password. The server provisions the initial super admin automatically. Its default email is `superadmin@cms.com`. Configure `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (at least 8 characters), and optionally `SUPER_ADMIN_NAME` in `.env` before the first startup. If no local password is configured, a random password is saved in `.local/superadmin-credentials.txt`. Existing super admin accounts and passwords are preserved on restart. There is no public owner registration, setup token, or workspace creation screen.
+
+The super admin creates admins from **Users**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate and interview owners must be users. Create candidates before scheduling interviews or adding jobs.
+
+Super admins can also create other super admins: **Users → Add team member → Role: Super admin**. Every super admin has the same full-system access, can create more super admins, and can approve admin registrations. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
+
+**Super admin is a global role.** Admin accounts belong to the system and are never assigned to a specific super admin. Every super admin can see and manage every admin, regardless of who created or approved the account. Only users are assigned to admins, and candidates are owned by users. The stored approval reviewer is an audit record and never determines ownership or access.
+
+## Registration and approval
+
+- Anyone can choose **Create an account** from the sign-in page.
+- A **user** selects an approved admin. The new account stays **Pending** until that selected admin approves it.
+- An **admin** registers without selecting a team. The account stays **Pending** until the super admin approves it.
+- The responsible reviewer sees the request in **Users → Pending approval** and can **Approve** or **Reject** it.
+- Pending and rejected accounts cannot sign in, use authenticated APIs, or be selected as record owners. Pending admins do not appear in the registration admin selector.
+- Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
+- Accounts show Active, Pending, or Rejected in the Users table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
+
+The API runs on port 4000. Vite proxies `/api` to it. Database schema creation also runs automatically on API startup.
+
+## Access rules
+
+| Role        | Candidates                                           | Interviews and jobs                                                                  | Team management                            |
+| ----------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| Super admin | All records                                          | All records; filter by admin or owner                                                | Create/edit/delete admins and users        |
+| Admin       | All candidates owned by users assigned to that admin | Every interview/job owned by those users                                             | Create/edit/delete users in their own team |
+| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | Read-only team directory                   |
+
+- The API derives scope from the signed-in account on every request. Query parameters cannot expand access.
+- An interview or job owner and candidate must belong to the same admin team, including when created by the super admin.
+- **View calendar** on an admin opens all interviews under that admin. On a user, it opens only interviews owned by that user.
+- Users can select another user's candidate **within the same admin team** when scheduling interviews. They cannot modify that candidate's profile.
+- User roles and admin assignments are immutable after creation to preserve record relationships. Candidate ownership can be reassigned by an admin/super admin within the existing team.
+- Referenced accounts and candidates cannot be deleted until their dependent records are reassigned or deleted. The super admin cannot be deleted.
+- Account passwords are hashed with bcrypt. Sessions are stored in PostgreSQL; cookies are HTTP-only and SameSite=Lax. Mutations require a session-bound CSRF token. Sign-in and registration are rate limited. Resetting a user's password revokes their sessions. Account approval is checked on every authenticated request.
+
+## Fields and behavior
+
+**Candidates:** name, location, WhatsApp number, Telegram ID, position, tech stacks, user owner, verification (`Testing`, `Verified`, `Senior verified`), job status (`Available`, `In interview`, `Hired`), working hours/timezone, and uploaded photo. PNG, JPEG, and WebP photos are limited to 1 MB and stored with the candidate in PostgreSQL.
+
+**Interviews:** name, candidate, owner, interview step, date/time, duration, meeting URL, note, and status (`Scheduled`, `Completed`, `Cancelled`). Times are stored as `timestamptz` and displayed in the browser's timezone, which is shown on the calendar and scheduling form. Month and agenda views, daily interview details, meeting links, and owner/admin filters are included.
+
+**Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
+
+- **Semi-monthly:** two fixed days of each month, such as 15 and 31.
+- **Bi-weekly:** every 14 calendar days from a reference payday.
+- **Monthly:** one fixed day each month.
+- Day 31 falls on the last day of shorter months. A next payday never precedes the job's start date. Calendar dates do not shift with daylight saving. Pay dates are inclusive of today and do not adjust for bank holidays.
+
+Candidate and job tables support search, filters, and CSV export. Account settings allow name and password changes after verifying the current password. There is no email invitation service: admins create accounts and provide credentials through their own secure channel.
+
+## Optional demo data
+
+Demo data is never loaded automatically. To populate a new, empty development database with fictional candidates, two admin teams, interviews, and jobs, run this before the first server startup or `db:setup`:
+
+```powershell
+$env:DEMO_PASSWORD = 'choose-your-own-private-demo-password'
+npm run db:demo
+```
+
+Sign in as `superadmin@gather.local` with the password you chose. Other demo accounts: `maya@gather.local` and `oliver@gather.local` (admins), `nora@gather.local`, `eli@gather.local`, `sofia@gather.local`, and `james@gather.local` (users). All use your chosen demo password. The seed refuses a nonempty database and refuses production mode.
+
+## Verification
+
+```powershell
+npm run build
+npm test
+```
+
+`npm test` runs pay-date tests. With `TEST_DATABASE_URL` set to a separate database named **cms_test**, it also runs API integration tests and, after a build, browser workflows. Integration tests and browser checks create their own unique schemas and drop only those schemas afterward. They do not modify `cms` or other test schemas.
+
+Browser checks use installed Chrome or Edge on Windows. Set `BROWSER_PATH` for a different executable; on other platforms install Playwright Chromium (`npx playwright install chromium`). The suite exercises the provisioned super admin login, admin and user registration approvals, candidate creation/editing, same-team candidate selection, admin/user calendar links, placements and pay schedules, direct user creation, session persistence, and mobile layouts. Screenshots are saved under `.tmp/browser/`.
+
+```powershell
+npm run test:integration
+npm run test:browser
+npm run typecheck
+```
+
+## Production
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Deploy the Node server and PostgreSQL together or use managed PostgreSQL. The server serves the compiled frontend and `/api` from the same origin. Configure `DATABASE_URL`, `SESSION_SECRET`, `NODE_ENV=production`, and an HTTPS `APP_ORIGIN` in your host's environment. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` to provision the first super admin in production. These never overwrite an existing account. Do not set `NODE_ENV=development` in `.env`, because Vite builds should use production React.
+
+The server listens on loopback by default. Set `HOST=0.0.0.0` on container hosting that requires it. Terminate HTTPS at a reverse proxy; set `TRUST_PROXY=1` only when exactly one trusted proxy sits in front of the server. Production session cookies require HTTPS. Use `DATABASE_SSL=true` only when your database requires TLS; certificate verification remains enabled. Provider-supplied `sslmode` connection options can also be used.
+
+Back up the PostgreSQL database, including candidate photos. Keep `.env` and `.local/` private. No code deployment or external publication is performed by local setup.
+
+## Layout
+
+```text
+src/                  React pages, forms, styling, and API client
+server/app.ts         Authentication, authorization, and CRUD API
+server/bootstrap.ts   Server-side provisioning of the initial super admin
+server/data.ts        Tenant-scoped queries and ownership checks
+server/schema.ts      PostgreSQL schema and transactional setup
+server/validation.ts  Validated request schemas
+shared/               Types, status labels, and pay-date calculations
+tests/                Payroll, API, and browser verification
+scripts/              Local PostgreSQL and browser helpers
+```

@@ -1,0 +1,567 @@
+import 'dotenv/config';
+import { before, after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import pg from 'pg';
+import supertest from 'supertest';
+import type { Express } from 'express';
+import type { seedDemo as seedType } from '../server/demo-data';
+
+const configured = Boolean(process.env.TEST_DATABASE_URL);
+const schemaName = `cms_verify_${crypto.randomBytes(8).toString('hex')}`;
+let adminClient: pg.Client;
+let db: pg.Pool;
+let app: Express;
+let ids: Awaited<ReturnType<typeof seedType>>;
+const pass = 'Test-only-password-2026!';
+type Agent = ReturnType<typeof supertest.agent>;
+type Login = { agent: Agent; csrf: string };
+let root: Login;
+let adminA: Login;
+let userA: Login;
+let userA2: Login;
+let userB: Login;
+async function signIn(email: string, password = pass) {
+  const agent = supertest.agent(app);
+  const session = await agent.get('/api/auth/session').expect(200);
+  const login = await agent
+    .post('/api/auth/login')
+    .set('X-CSRF-Token', session.body.csrfToken)
+    .send({ email, password })
+    .expect(200);
+  return { agent, csrf: login.body.csrfToken } as Login;
+}
+const post = (login: Login, url: string, data: object) =>
+  login.agent.post(url).set('X-CSRF-Token', login.csrf).send(data);
+const put = (login: Login, url: string, data: object) =>
+  login.agent.put(url).set('X-CSRF-Token', login.csrf).send(data);
+const candidateData = (ownerId: string) => ({
+  name: 'Test candidate',
+  location: 'Boston',
+  position: 'Engineer',
+  stacks: ['TypeScript'],
+  ownerId,
+  status: 'TESTING',
+  jobStatus: 'AVAILABLE',
+  workingHours: '9–5 Eastern',
+  photo: '',
+});
+const interviewData = (candidateId: string, ownerId: string) => ({
+  name: 'Technical interview',
+  candidateId,
+  ownerId,
+  step: 'Technical interview',
+  startsAt: '2026-12-12T15:00:00.000Z',
+  durationMinutes: 60,
+  meetingUrl: 'https://meet.example.com/interview',
+  note: 'Testing team boundaries.',
+  status: 'SCHEDULED',
+});
+const jobData = (candidateId: string, ownerId: string) => ({
+  company: 'Test Company',
+  role: 'Engineer',
+  candidateId,
+  ownerId,
+  status: 'ACTIVE',
+  backgroundCheck: 'PENDING',
+  laptopStatus: 'SHIPPED',
+  laptopAddress: '123 Test Street',
+  payFrequency: 'BI_WEEKLY',
+  payDay1: null,
+  payDay2: null,
+  payAnchor: '2026-12-01',
+  startDate: '2026-11-01',
+  note: '',
+});
+before(async () => {
+  if (!configured) return;
+  const url = new URL(process.env.TEST_DATABASE_URL!);
+  if (decodeURIComponent(url.pathname) !== '/cms_test')
+    throw new Error('Integration tests require a separate cms_test database.');
+  adminClient = new pg.Client({ connectionString: url.toString() });
+  await adminClient.connect();
+  await adminClient.query(`CREATE SCHEMA ${schemaName}`);
+  url.searchParams.set('options', `-c search_path=${schemaName}`);
+  process.env.DATABASE_URL = url.toString();
+  process.env.SESSION_SECRET = crypto.randomBytes(48).toString('hex');
+  process.env.NODE_ENV = 'test';
+  const dbModule = await import('../server/db');
+  db = dbModule.pool;
+  const { migrate } = await import('../server/schema');
+  await migrate(db);
+  const { seedDemo } = await import('../server/demo-data');
+  ids = await seedDemo(db, pass);
+  const { createApp } = await import('../server/app');
+  app = createApp();
+  root = await signIn('superadmin@gather.local');
+  adminA = await signIn('maya@gather.local');
+  userA = await signIn('nora@gather.local');
+  userA2 = await signIn('eli@gather.local');
+  userB = await signIn('sofia@gather.local');
+});
+after(async () => {
+  if (!configured) return;
+  if (db) await db.end();
+  if (adminClient) {
+    await adminClient.query(`DROP SCHEMA IF EXISTS ${schemaName} CASCADE`);
+    await adminClient.end();
+  }
+});
+const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
+
+check('authentication, CSRF, and origin protections are enforced', async () => {
+  await supertest(app).get('/api/candidates').expect(401);
+  await userA.agent.post('/api/candidates').send(candidateData(ids.userA)).expect(403);
+  await userA.agent
+    .post('/api/candidates')
+    .set('X-CSRF-Token', userA.csrf)
+    .set('Origin', 'https://evil.example')
+    .send(candidateData(ids.userA))
+    .expect(403);
+  const anon = supertest.agent(app);
+  const session = await anon.get('/api/auth/session');
+  await anon
+    .post('/api/auth/login')
+    .set('X-CSRF-Token', session.body.csrfToken)
+    .send({ email: 'nora@gather.local', password: 'incorrect' })
+    .expect(401);
+  await post(root, '/api/auth/setup', {
+    name: 'Intruder',
+    email: 'intruder@example.com',
+    password: pass,
+  }).expect(404);
+  const { ensureSuperAdmin } = await import('../server/bootstrap');
+  const bootstrap = await ensureSuperAdmin(db, { email: 'other-root@example.com', password: pass });
+  assert.equal(bootstrap.created, false);
+  assert.equal(bootstrap.id, ids.root);
+});
+check('super admin sees all; admins see their team; users see their own candidates', async () => {
+  const all = await root.agent.get('/api/candidates').expect(200);
+  assert.equal(all.body.length, 8);
+  const team = await adminA.agent.get('/api/candidates').expect(200);
+  assert.equal(team.body.length, 5);
+  assert.ok(team.body.every((c: { adminId: string }) => c.adminId === ids.adminA));
+  const own = await userA.agent.get('/api/candidates').expect(200);
+  assert.equal(own.body.length, 3);
+  assert.ok(own.body.every((c: { ownerId: string }) => c.ownerId === ids.userA));
+  const options = await userA.agent.get('/api/options').expect(200);
+  assert.equal(options.body.candidates.length, 5);
+  assert.ok(options.body.candidates.every((c: { adminId: string }) => c.adminId === ids.adminA));
+  const spoofed = await userA.agent.get(`/api/candidates?adminId=${ids.adminB}`).expect(200);
+  assert.deepEqual(spoofed.body, []);
+  const spoofedOwner = await userA.agent.get(`/api/candidates?ownerId=${ids.userB}`).expect(200);
+  assert.deepEqual(spoofedOwner.body, []);
+});
+check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
+  await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);
+  await put(userA, `/api/candidates/${ids.candidates[1]}`, candidateData(ids.userA)).expect(404);
+  await put(adminA, `/api/candidates/${ids.candidates[3]}`, candidateData(ids.userA)).expect(404);
+  await put(root, `/api/candidates/${ids.candidates[0]}`, candidateData(ids.userB)).expect(400);
+  const created = await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201);
+  await put(userA, `/api/candidates/${created.body.id}`, {
+    ...candidateData(ids.userA),
+    status: 'VERIFIED',
+    photo: 'data:image/svg+xml;base64,PHN2Zz4=',
+  }).expect(400);
+  const photo =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await put(userA, `/api/candidates/${created.body.id}`, {
+    ...candidateData(ids.userA),
+    status: 'VERIFIED',
+    photo,
+    whatsappNumber: '+1 202 555 0199',
+    telegramId: '@qa',
+  }).expect(200);
+  const saved = (await userA.agent.get('/api/candidates').expect(200)).body.find(
+    (c: { id: string }) => c.id === created.body.id,
+  );
+  assert.equal(saved.photo, photo);
+  assert.equal(saved.whatsappNumber, '+1 202 555 0199');
+  assert.equal(saved.telegramId, '@qa');
+  await userA.agent
+    .delete(`/api/candidates/${created.body.id}`)
+    .set('X-CSRF-Token', userA.csrf)
+    .expect(200);
+});
+check(
+  'users can schedule teammates’ candidates but never candidates in another admin team',
+  async () => {
+    const result = await post(
+      userA,
+      '/api/interviews',
+      interviewData(ids.candidates[1], ids.userA),
+    ).expect(201);
+    await post(userA, '/api/interviews', interviewData(ids.candidates[3], ids.userA)).expect(403);
+    await post(userA, '/api/interviews', interviewData(ids.candidates[1], ids.userA2)).expect(403);
+    await post(root, '/api/interviews', interviewData(ids.candidates[3], ids.userA)).expect(403);
+    await put(userA, `/api/interviews/${result.body.id}`, {
+      ...interviewData(ids.candidates[1], ids.userA),
+      meetingUrl: 'javascript:alert(1)',
+    }).expect(400);
+    await put(
+      userB,
+      `/api/interviews/${result.body.id}`,
+      interviewData(ids.candidates[3], ids.userB),
+    ).expect(404);
+    await userA.agent
+      .delete(`/api/interviews/${result.body.id}`)
+      .set('X-CSRF-Token', userA.csrf)
+      .expect(200);
+  },
+);
+check('admin and user calendar links have the correct scope', async () => {
+  const adminCalendar = await root.agent.get(`/api/interviews?adminId=${ids.adminA}`).expect(200);
+  assert.equal(adminCalendar.body.length, 5);
+  assert.ok(adminCalendar.body.every((i: { adminId: string }) => i.adminId === ids.adminA));
+  const individual = await root.agent.get(`/api/interviews?ownerId=${ids.userA2}`).expect(200);
+  assert.equal(individual.body.length, 2);
+  assert.ok(individual.body.every((i: { ownerId: string }) => i.ownerId === ids.userA2));
+  const denied = await adminA.agent.get(`/api/interviews?adminId=${ids.adminB}`).expect(200);
+  assert.deepEqual(denied.body, []);
+  const own = await userA2.agent.get('/api/interviews').expect(200);
+  assert.equal(own.body.length, 2);
+  await root.agent.get('/api/interviews?from=not-a-date').expect(400);
+});
+check('jobs reject cross-team candidates and preserve validated payroll schedules', async () => {
+  await post(userA, '/api/jobs', jobData(ids.candidates[3], ids.userA)).expect(403);
+  const created = await post(userA, '/api/jobs', jobData(ids.candidates[1], ids.userA)).expect(201);
+  const own = await userA.agent.get('/api/jobs').expect(200);
+  const job = own.body.find((j: { id: string }) => j.id === created.body.id);
+  assert.equal(job.laptopAddress, '123 Test Street');
+  assert.equal(job.payFrequency, 'BI_WEEKLY');
+  assert.match(job.nextPayDate, /^\d{4}-\d{2}-\d{2}$/);
+  await put(userB, `/api/jobs/${created.body.id}`, jobData(ids.candidates[3], ids.userB)).expect(
+    404,
+  );
+  await put(userA, `/api/jobs/${created.body.id}`, {
+    ...jobData(ids.candidates[1], ids.userA),
+    payFrequency: 'SEMI_MONTHLY',
+    payDay1: 25,
+    payDay2: 15,
+    payAnchor: null,
+  }).expect(400);
+  await put(userA, `/api/jobs/${created.body.id}`, {
+    ...jobData(ids.candidates[1], ids.userA),
+    payFrequency: 'MONTHLY',
+    payDay1: 31,
+    payAnchor: null,
+  }).expect(200);
+  await userA.agent
+    .delete(`/api/jobs/${created.body.id}`)
+    .set('X-CSRF-Token', userA.csrf)
+    .expect(200);
+});
+check('account hierarchy cannot be escalated or changed through update payloads', async () => {
+  const input = {
+    name: 'New user',
+    email: 'new@example.com',
+    password: pass,
+    role: 'USER',
+    adminId: ids.adminA,
+  };
+  await post(userA, '/api/users', input).expect(403);
+  await post(adminA, '/api/users', { ...input, role: 'ADMIN', adminId: null }).expect(403);
+  await post(adminA, '/api/users', { ...input, role: 'SUPER_ADMIN', adminId: null }).expect(403);
+  const created = await post(adminA, '/api/users', { ...input, adminId: ids.adminB }).expect(201);
+  const row = (await db.query('SELECT role,admin_id FROM users WHERE id=$1', [created.body.id]))
+    .rows[0];
+  assert.equal(row.admin_id, ids.adminA);
+  await put(adminA, `/api/users/${created.body.id}`, {
+    ...input,
+    role: 'SUPER_ADMIN',
+    adminId: ids.adminB,
+  }).expect(200);
+  const updated = (await db.query('SELECT role,admin_id FROM users WHERE id=$1', [created.body.id]))
+    .rows[0];
+  assert.equal(updated.role, 'USER');
+  assert.equal(updated.admin_id, ids.adminA);
+  await adminA.agent
+    .delete(`/api/users/${created.body.id}`)
+    .set('X-CSRF-Token', adminA.csrf)
+    .expect(200);
+  await root.agent.delete(`/api/users/${ids.root}`).set('X-CSRF-Token', root.csrf).expect(403);
+  const newAdmin = await post(root, '/api/users', {
+    name: 'New Admin',
+    email: 'new.admin@example.com',
+    password: pass,
+    role: 'ADMIN',
+  }).expect(201);
+  const subordinate = await post(root, '/api/users', {
+    ...input,
+    email: 'subordinate@example.com',
+    adminId: newAdmin.body.id,
+  }).expect(201);
+  const existingTeam = await adminA.agent.get('/api/users').expect(200);
+  assert.ok(!existingTeam.body.some((u: { id: string }) => u.id === subordinate.body.id));
+  await root.agent
+    .delete(`/api/users/${subordinate.body.id}`)
+    .set('X-CSRF-Token', root.csrf)
+    .expect(200);
+  await root.agent
+    .delete(`/api/users/${newAdmin.body.id}`)
+    .set('X-CSRF-Token', root.csrf)
+    .expect(200);
+});
+check('referenced records cannot be deleted and malformed IDs fail cleanly', async () => {
+  await root.agent.delete(`/api/users/${ids.adminA}`).set('X-CSRF-Token', root.csrf).expect(409);
+  await userA.agent
+    .delete(`/api/candidates/${ids.candidates[0]}`)
+    .set('X-CSRF-Token', userA.csrf)
+    .expect(409);
+  await userA.agent
+    .delete('/api/candidates/not-a-uuid')
+    .set('X-CSRF-Token', userA.csrf)
+    .expect(400);
+});
+check('logout ends the authenticated session', async () => {
+  const login = await signIn('james@gather.local');
+  await post(login, '/api/auth/logout', {}).expect(200);
+  await login.agent.get('/api/jobs').expect(401);
+});
+
+async function visitor() {
+  const agent = supertest.agent(app);
+  const session = await agent.get('/api/auth/session').expect(200);
+  return { agent, csrf: session.body.csrfToken } as Login;
+}
+check(
+  'admin self-registration requires super admin approval and cannot elevate its own status',
+  async () => {
+    const applicant = await visitor();
+    const registration = {
+      name: 'Pending Admin',
+      email: 'pending.admin@example.com',
+      password: pass,
+      role: 'ADMIN',
+      adminId: null,
+    };
+    await post(applicant, '/api/auth/register', { ...registration, role: 'SUPER_ADMIN' }).expect(
+      400,
+    );
+    await post(applicant, '/api/auth/register', {
+      ...registration,
+      accountStatus: 'ACTIVE',
+      reviewedBy: ids.root,
+    }).expect(201);
+    const target = (await root.agent.get('/api/users').expect(200)).body.find(
+      (u: UserRow) => u.email === registration.email,
+    );
+    assert.equal(target.accountStatus, 'PENDING');
+    const login = await post(applicant, '/api/auth/login', {
+      email: registration.email,
+      password: pass,
+    }).expect(403);
+    assert.match(login.body.error, /super admin approval/);
+    await applicant.agent.get('/api/candidates').expect(401);
+    const choices = await applicant.agent.get('/api/auth/admins').expect(200);
+    assert.ok(!choices.body.some((u: UserRow) => u.id === target.id));
+    assert.ok(choices.body.every((u: object) => Object.keys(u).sort().join(',') === 'id,name'));
+    assert.ok(
+      !(await root.agent.get('/api/options')).body.admins.some((u: UserRow) => u.id === target.id),
+    );
+    await post(adminA, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
+    await post(userA, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
+    await post(root, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(200);
+    await post(root, `/api/users/${target.id}/approval`, { decision: 'REJECT' }).expect(409);
+    const approved = await signIn(registration.email);
+    assert.equal((await approved.agent.get('/api/auth/session')).body.user.role, 'ADMIN');
+    await root.agent.delete(`/api/users/${target.id}`).set('X-CSRF-Token', root.csrf).expect(200);
+  },
+);
+type UserRow = { id: string; email: string; accountStatus: string };
+check(
+  'users choose an approved admin and only that admin can approve their registration',
+  async () => {
+    const applicant = await visitor();
+    const registration = {
+      name: 'Pending User',
+      email: 'pending.user@example.com',
+      password: pass,
+      role: 'USER',
+      adminId: ids.adminA,
+    };
+    await post(applicant, '/api/auth/register', { ...registration, adminId: null }).expect(400);
+    await post(applicant, '/api/auth/register', { ...registration, adminId: ids.userA }).expect(
+      400,
+    );
+    await post(applicant, '/api/auth/register', registration).expect(201);
+    await post(applicant, '/api/auth/login', { email: registration.email, password: pass }).expect(
+      403,
+    );
+    const target = (await adminA.agent.get('/api/users')).body.find(
+      (u: UserRow) => u.email === registration.email,
+    );
+    assert.ok(!(await userA.agent.get('/api/users')).body.some((u: UserRow) => u.id === target.id));
+    assert.ok(
+      !(await root.agent.get('/api/options')).body.users.some((u: UserRow) => u.id === target.id),
+    );
+    await post(root, '/api/candidates', candidateData(target.id)).expect(403);
+    const otherAdmin = await signIn('oliver@gather.local');
+    await post(otherAdmin, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
+    await post(root, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
+    await put(adminA, `/api/users/${target.id}`, {
+      name: registration.name,
+      email: registration.email,
+      accountStatus: 'ACTIVE',
+    }).expect(200);
+    assert.equal(
+      (await db.query('SELECT account_status FROM users WHERE id=$1', [target.id])).rows[0]
+        .account_status,
+      'PENDING',
+    );
+    await post(adminA, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(200);
+    const approved = await signIn(registration.email);
+    assert.equal((await approved.agent.get('/api/auth/session')).body.user.adminId, ids.adminA);
+    await db.query("UPDATE users SET account_status='PENDING' WHERE id=$1", [target.id]);
+    await approved.agent.get('/api/candidates').expect(401);
+    await root.agent.delete(`/api/users/${target.id}`).set('X-CSRF-Token', root.csrf).expect(200);
+  },
+);
+check('rejected registrations cannot sign in or be silently re-approved', async () => {
+  const applicant = await visitor();
+  const registration = {
+    name: 'Rejected User',
+    email: 'rejected.user@example.com',
+    password: pass,
+    role: 'USER',
+    adminId: ids.adminA,
+  };
+  await post(applicant, '/api/auth/register', registration).expect(201);
+  const target = (await adminA.agent.get('/api/users')).body.find(
+    (u: UserRow) => u.email === registration.email,
+  );
+  await post(adminA, `/api/users/${target.id}/approval`, { decision: 'REJECT' }).expect(200);
+  const denied = await post(applicant, '/api/auth/login', {
+    email: registration.email,
+    password: pass,
+  }).expect(403);
+  assert.match(denied.body.error, /rejected/);
+  await post(adminA, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(409);
+  await post(applicant, '/api/auth/register', registration).expect(409);
+  const row = (
+    await db.query('SELECT account_status,reviewed_by,reviewed_at FROM users WHERE id=$1', [
+      target.id,
+    ])
+  ).rows[0];
+  assert.equal(row.account_status, 'REJECTED');
+  assert.equal(row.reviewed_by, ids.adminA);
+  assert.ok(row.reviewed_at);
+  await root.agent.delete(`/api/users/${target.id}`).set('X-CSRF-Token', root.csrf).expect(200);
+});
+
+check(
+  'super admins can create peers with identical access and eight-character passwords',
+  async () => {
+    const peerInput = {
+      name: 'Second Super Admin',
+      email: 'second.super@example.com',
+      password: 'Test123!',
+      role: 'SUPER_ADMIN',
+      adminId: ids.adminA,
+    };
+    await post(userA, '/api/users', peerInput).expect(403);
+    await post(adminA, '/api/users', peerInput).expect(403);
+    await post(root, '/api/users', { ...peerInput, password: 'short!' }).expect(400);
+    const created = await post(root, '/api/users', peerInput).expect(201);
+    const row = (
+      await db.query('SELECT role,account_status,admin_id,password_hash FROM users WHERE id=$1', [
+        created.body.id,
+      ])
+    ).rows[0];
+    assert.equal(row.role, 'SUPER_ADMIN');
+    assert.equal(row.account_status, 'ACTIVE');
+    assert.equal(row.admin_id, null);
+    assert.notEqual(row.password_hash, peerInput.password);
+    const peer = await signIn(peerInput.email, peerInput.password);
+    assert.equal((await peer.agent.get('/api/auth/session')).body.user.role, 'SUPER_ADMIN');
+    for (const route of ['/api/candidates', '/api/interviews', '/api/jobs', '/api/users']) {
+      const expected = await root.agent.get(route).expect(200);
+      const actual = await peer.agent.get(route).expect(200);
+      assert.deepEqual(
+        actual.body.map((r: { id: string }) => r.id).sort(),
+        expected.body.map((r: { id: string }) => r.id).sort(),
+      );
+    }
+    const third = await post(peer, '/api/users', {
+      ...peerInput,
+      name: 'Third Super Admin',
+      email: 'third.super@example.com',
+      adminId: null,
+    }).expect(201);
+    // Admins created by different super admins share one global directory.
+    const adminFromRoot = await post(root, '/api/users', {
+      name: 'Global Admin A',
+      email: 'global.admin.a@example.com',
+      password: pass,
+      role: 'ADMIN',
+    }).expect(201);
+    const adminFromPeer = await post(peer, '/api/users', {
+      name: 'Global Admin B',
+      email: 'global.admin.b@example.com',
+      password: pass,
+      role: 'ADMIN',
+    }).expect(201);
+    const adminIds = [adminFromRoot.body.id, adminFromPeer.body.id];
+    const ownership = (
+      await db.query('SELECT id,admin_id,reviewed_by FROM users WHERE id=ANY($1::uuid[])', [
+        adminIds,
+      ])
+    ).rows;
+    assert.ok(ownership.every((admin) => admin.admin_id === null));
+    assert.equal(
+      ownership.find((admin) => admin.id === adminFromRoot.body.id).reviewed_by,
+      ids.root,
+    );
+    assert.equal(
+      ownership.find((admin) => admin.id === adminFromPeer.body.id).reviewed_by,
+      created.body.id,
+    );
+    for (const superAdmin of [root, peer]) {
+      const directory = await superAdmin.agent.get('/api/users').expect(200);
+      const options = await superAdmin.agent.get('/api/options').expect(200);
+      for (const id of adminIds) {
+        assert.ok(directory.body.some((admin: UserRow) => admin.id === id));
+        assert.ok(options.body.admins.some((admin: UserRow) => admin.id === id));
+      }
+    }
+    await put(root, `/api/users/${adminFromPeer.body.id}`, {
+      name: 'Managed by any super admin',
+      email: 'global.admin.b@example.com',
+    }).expect(200);
+    await put(peer, `/api/users/${adminFromRoot.body.id}`, {
+      name: 'Managed by another super admin',
+      email: 'global.admin.a@example.com',
+    }).expect(200);
+    await root.agent
+      .delete(`/api/users/${adminFromPeer.body.id}`)
+      .set('X-CSRF-Token', root.csrf)
+      .expect(200);
+    await peer.agent
+      .delete(`/api/users/${adminFromRoot.body.id}`)
+      .set('X-CSRF-Token', peer.csrf)
+      .expect(200);
+    const { migrate } = await import('../server/schema');
+    await migrate(db);
+    assert.equal(
+      (await db.query("SELECT count(*)::integer AS count FROM users WHERE role='SUPER_ADMIN'"))
+        .rows[0].count,
+      3,
+    );
+    const applicant = await visitor();
+    await post(applicant, '/api/auth/register', {
+      name: 'Peer Approved Admin',
+      email: 'peer.approved@example.com',
+      password: pass,
+      role: 'ADMIN',
+    }).expect(201);
+    const pending = (await peer.agent.get('/api/users')).body.find(
+      (u: UserRow) => u.email === 'peer.approved@example.com',
+    );
+    await post(peer, `/api/users/${pending.id}/approval`, { decision: 'APPROVE' }).expect(200);
+    // Approval by one super admin does not restrict another super admin's access.
+    await root.agent.delete(`/api/users/${pending.id}`).set('X-CSRF-Token', root.csrf).expect(200);
+    await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [
+      [created.body.id, third.body.id],
+    ]);
+  },
+);

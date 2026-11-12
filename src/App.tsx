@@ -1,0 +1,202 @@
+import { useState } from 'react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  ChevronRight,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  Users,
+  UsersRound,
+  X,
+  Sprout,
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { api } from './api';
+import { useAuth, useToast } from './hooks';
+import { Avatar, ErrorState, Loading, Logo } from './components';
+import { labels } from '../shared/types';
+import { DashboardPage } from './pages/Dashboard';
+import { CandidatesPage } from './pages/Candidates';
+import { CalendarPage } from './pages/Calendar';
+import { JobsPage } from './pages/Jobs';
+import { UsersPage, SettingsPage } from './pages/Users';
+
+import { Login } from './pages/Login';
+
+const nav = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/candidates', label: 'Candidates', icon: UsersRound },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
+];
+function Shell() {
+  const { user, reload } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mobile, setMobile] = useState(false);
+  const [search, setSearch] = useState('');
+  const title =
+    [...nav, { to: '/users', label: 'Users' }, { to: '/settings', label: 'Settings' }].find(
+      (n) => n.to === location.pathname,
+    )?.label || 'Workspace';
+  async function logout() {
+    try {
+      await api('/auth/logout', { method: 'POST' });
+      await reload();
+      navigate('/');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  }
+  return (
+    <div className="app-shell">
+      {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
+      <aside className={`sidebar ${mobile ? 'is-open' : ''}`}>
+        <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
+          <Logo />
+        </Link>
+        <button
+          className="mobile-close icon-button"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        >
+          <X size={20} />
+        </button>
+        <div className="workspace-switch">
+          <span className="workspace-mark">G</span>
+          <div>
+            <strong>Candidate management</strong>
+            <small>One team. One system.</small>
+          </div>
+        </div>
+        <span className="nav-label">MANAGEMENT</span>
+        <nav>
+          {nav.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
+              <Icon size={19} />
+              <span>{label}</span>
+              {to === '/candidates' && <span className="nav-dot" />}
+            </NavLink>
+          ))}
+        </nav>
+        <span className="nav-label team-nav">TEAM & ACCOUNT</span>
+        <nav>
+          <NavLink to="/users" onClick={() => setMobile(false)}>
+            <Users size={19} />
+            <span>Users</span>
+          </NavLink>
+          <NavLink to="/settings" onClick={() => setMobile(false)}>
+            <Settings size={19} />
+            <span>Settings</span>
+          </NavLink>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="sidebar-message">
+            <span className="sprout">
+              <Sprout size={24} />
+            </span>
+            <strong>
+              People first.
+              <br />
+              Possibilities next.
+            </strong>
+            <p>A little care goes a long way.</p>
+          </div>
+          <div className="sidebar-profile">
+            <Avatar name={user!.name} size="small" />
+            <div>
+              <strong>{user!.name}</strong>
+              <small>{labels[user!.role]}</small>
+            </div>
+            <button
+              className="icon-button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={() => void logout()}
+            >
+              <LogOut size={17} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="main-shell">
+        <header className="topbar">
+          <div className="breadcrumbs">
+            <button
+              className="icon-button mobile-menu"
+              aria-label="Open navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu size={21} />
+            </button>
+            <span>CMS</span>
+            <ChevronRight size={13} />
+            <strong>{title}</strong>
+          </div>
+          <div className="topbar-right">
+            <form
+              className="global-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigate(`/candidates?q=${encodeURIComponent(search)}`);
+                setSearch('');
+              }}
+            >
+              <Search size={16} />
+              <input
+                aria-label="Search candidates globally"
+                placeholder="Search candidates…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </form>
+            <span className="topbar-date">{format(new Date(), 'EEE, MMM d')}</span>
+            <Link to="/settings" aria-label="Account settings">
+              <Avatar name={user!.name} size="small" />
+            </Link>
+          </div>
+        </header>
+        <main className="main-content">
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/candidates" element={<CandidatesPage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          <footer className="workspace-footer">
+            <span>Made for meaningful connections.</span>
+            <span>
+              Gather CMS <span className="footer-dot">•</span> {new Date().getFullYear()}
+            </span>
+          </footer>
+        </main>
+      </div>
+    </div>
+  );
+}
+export function App() {
+  const { user, loading, error, reload } = useAuth();
+  if (loading)
+    return (
+      <div className="boot-screen">
+        <Logo />
+        <Loading />
+      </div>
+    );
+  if (error)
+    return (
+      <div className="boot-screen">
+        <Logo />
+        <ErrorState message={error} retry={() => void reload()} />
+      </div>
+    );
+  return user ? <Shell /> : <Login />;
+}

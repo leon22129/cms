@@ -1,0 +1,533 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import type { User } from '../shared/types';
+import { pool } from './db';
+import {
+  candidates,
+  interviews,
+  jobs,
+  visibleUsers,
+  userColumns,
+  HttpError,
+  assertOwner,
+  assertCandidateTeam,
+  assertRecord,
+} from './data';
+import {
+  candidateSchema,
+  interviewSchema,
+  jobSchema,
+  userCreateSchema,
+  userUpdateSchema,
+  loginSchema,
+  registrationSchema,
+  filtersSchema,
+  password,
+} from './validation';
+
+declare module 'express-session' {
+  interface SessionData {
+    userId?: string;
+    csrfToken?: string;
+  }
+}
+declare global {
+  namespace Express {
+    interface Request {
+      actor?: User;
+    }
+  }
+}
+
+const regenerate = (req: Request) =>
+  new Promise<void>((resolve, reject) =>
+    req.session.regenerate((err) => (err ? reject(err) : resolve())),
+  );
+const saveSession = (req: Request) =>
+  new Promise<void>((resolve, reject) =>
+    req.session.save((err) => (err ? reject(err) : resolve())),
+  );
+const secureEqual = (a: string, b: string) =>
+  Buffer.byteLength(a) === Buffer.byteLength(b) &&
+  crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const actor = (req: Request) => req.actor!;
+const recordId = (req: Request) => z.string().uuid().parse(req.params.id);
+
+async function saveRecord(
+  table: 'candidates' | 'interviews' | 'jobs',
+  data: Record<string, unknown>,
+  id?: string,
+) {
+  // Only objects parsed by the strict field schemas are passed here; column identifiers are never request inputs.
+  const entries = Object.entries(data);
+  const columns = entries.map(([key]) => key.replace(/([a-z])([A-Z0-9])/g, '$1_$2').toLowerCase());
+  const values = entries.map(([, value]) => value);
+  const result = id
+    ? await pool.query(
+        `UPDATE ${table} SET ${columns.map((c, i) => `${c}=$${i + 1}`).join(',')} ${table === 'candidates' ? ', updated_at=now()' : ''} WHERE id=$${values.length + 1} RETURNING id`,
+        [...values, id],
+      )
+    : await pool.query(
+        `INSERT INTO ${table} (${columns.join(',')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id`,
+        values,
+      );
+  return result.rows[0];
+}
+
+export function createApp() {
+  const app = express();
+  const production = process.env.NODE_ENV === 'production';
+  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)
+    throw new Error('Set SESSION_SECRET to at least 32 random characters in .env.');
+  if (production && !process.env.APP_ORIGIN?.startsWith('https://'))
+    throw new Error('Production requires an https:// APP_ORIGIN.');
+  app.disable('x-powered-by');
+  if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: production
+        ? {
+            directives: {
+              'img-src': ["'self'", 'data:'],
+              'style-src': ["'self'", "'unsafe-inline'"],
+              'script-src': ["'self'"],
+            },
+          }
+        : false,
+      strictTransportSecurity: production ? undefined : false,
+    }),
+  );
+  app.use(express.json({ limit: '2mb' }));
+  const PgStore = connectPgSimple(session);
+  app.use(
+    '/api',
+    session({
+      name: 'cms.sid',
+      secret: process.env.SESSION_SECRET,
+      store: new PgStore({ pool, tableName: 'sessions', createTableIfMissing: false }),
+      resave: false,
+      saveUninitialized: false,
+      cookie: { httpOnly: true, sameSite: 'lax', secure: production, maxAge: 1000 * 60 * 60 * 12 },
+    }),
+  );
+  app.use('/api', async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.session.userId) {
+      req.actor = (
+        await pool.query<User>(
+          `SELECT ${userColumns} FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE u.id=$1 AND u.account_status='ACTIVE' AND (u.role<>'USER' OR a.account_status='ACTIVE')`,
+          [req.session.userId],
+        )
+      ).rows[0];
+      if (!req.actor) delete req.session.userId;
+    }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.get('origin');
+      const allowedOrigin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173';
+      if (
+        origin &&
+        origin !== allowedOrigin &&
+        !(
+          !production &&
+          ['http://localhost:5173', 'http://127.0.0.1:4000', 'http://localhost:4000'].includes(
+            origin,
+          )
+        )
+      )
+        throw new HttpError(403, 'This request came from an untrusted origin.');
+      const csrf = req.get('x-csrf-token') || '';
+      if (!req.session.csrfToken || !secureEqual(csrf, req.session.csrfToken))
+        throw new HttpError(403, 'Your session expired. Refresh the page and try again.');
+    }
+    next();
+  });
+  const loginLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many sign-in attempts. Try again in 15 minutes.' },
+  });
+  app.get('/api/health', async (_req, res) => {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', database: 'connected' });
+  });
+  app.get('/api/auth/session', async (req, res) => {
+    req.session.csrfToken ||= crypto.randomBytes(32).toString('hex');
+    await saveSession(req);
+    res.json({
+      user: req.actor || null,
+      csrfToken: req.session.csrfToken,
+    });
+  });
+  app.get('/api/auth/admins', async (_req, res) => {
+    res.json(
+      (
+        await pool.query(
+          "SELECT id,name FROM users WHERE role='ADMIN' AND account_status='ACTIVE' ORDER BY name",
+        )
+      ).rows,
+    );
+  });
+  const registrationLimit = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 15,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many registration attempts. Please try again later.' },
+  });
+  app.post('/api/auth/register', registrationLimit, async (req, res) => {
+    const data = registrationSchema.parse(req.body);
+    if (
+      data.role === 'USER' &&
+      !(
+        await pool.query(
+          "SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'",
+          [data.adminId],
+        )
+      ).rowCount
+    ) {
+      throw new HttpError(400, 'Choose an approved admin.');
+    }
+    // Never accept approval state or reviewer identity from a registration payload.
+    await pool.query(
+      "INSERT INTO users(name,email,password_hash,role,admin_id,account_status) VALUES($1,$2,$3,$4,$5,'PENDING')",
+      [
+        data.name,
+        data.email,
+        await bcrypt.hash(data.password, 12),
+        data.role,
+        data.role === 'USER' ? data.adminId : null,
+      ],
+    );
+    res.status(201).json({
+      accountStatus: 'PENDING',
+      message:
+        data.role === 'ADMIN'
+          ? 'Your account is waiting for super admin approval.'
+          : 'Your account is waiting for approval from your selected admin.',
+    });
+  });
+  app.post('/api/auth/login', loginLimit, async (req, res) => {
+    const data = loginSchema.parse(req.body);
+    const user = (
+      await pool.query(
+        'SELECT u.id,u.password_hash,u.account_status,u.role,a.account_status AS admin_status FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE u.email=$1',
+        [data.email],
+      )
+    ).rows[0];
+    const valid = await bcrypt.compare(
+      data.password,
+      user?.password_hash || '$2b$12$J7UNVncmB1xVEC6a.KX/4.Gg5YoY0.mr89gC0JiJUPKTQhTRZaXKi',
+    );
+    if (!user || !valid) throw new HttpError(401, 'Email or password is incorrect.');
+    if (user.account_status === 'PENDING')
+      throw new HttpError(
+        403,
+        user.role === 'ADMIN'
+          ? 'Your account is waiting for super admin approval.'
+          : 'Your account is waiting for approval from your selected admin.',
+      );
+    if (user.account_status !== 'ACTIVE')
+      throw new HttpError(403, 'Your registration was rejected. Contact your admin for help.');
+    if (user.role === 'USER' && user.admin_status !== 'ACTIVE')
+      throw new HttpError(403, 'Your admin account is not active. Contact the super admin.');
+    await regenerate(req);
+    req.session.userId = user.id;
+    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
+    await saveSession(req);
+    res.json({ csrfToken: req.session.csrfToken });
+  });
+  app.use('/api', (req, _res, next) => {
+    if (!req.actor) throw new HttpError(401, 'Please sign in to continue.');
+    next();
+  });
+  app.post('/api/auth/logout', (req, res, next) =>
+    req.session.destroy((error) => {
+      if (error) return next(error);
+      res.clearCookie('cms.sid', { path: '/' });
+      res.json({ ok: true });
+    }),
+  );
+  app.put('/api/auth/profile', async (req, res) => {
+    const data = z
+      .object({
+        name: z.string().trim().min(1).max(120),
+        currentPassword: z.string().min(1).max(200),
+        newPassword: z.union([z.literal(''), password]),
+      })
+      .parse(req.body);
+    const row = (await pool.query('SELECT password_hash FROM users WHERE id=$1', [actor(req).id]))
+      .rows[0];
+    if (!(await bcrypt.compare(data.currentPassword, row.password_hash)))
+      throw new HttpError(400, 'Current password is incorrect.');
+    await pool.query('UPDATE users SET name=$1, password_hash=$2 WHERE id=$3', [
+      data.name,
+      data.newPassword ? await bcrypt.hash(data.newPassword, 12) : row.password_hash,
+      actor(req).id,
+    ]);
+    if (data.newPassword)
+      await pool.query(`DELETE FROM sessions WHERE sess->>'userId'=$1 AND sid<>$2`, [
+        actor(req).id,
+        req.sessionID,
+      ]);
+    res.json({ ok: true });
+  });
+  app.get('/api/options', async (req, res) => {
+    const [users, teamCandidates] = await Promise.all([
+      visibleUsers(actor(req)),
+      candidates(actor(req), {}, true),
+    ]);
+    res.json({
+      users: users.filter((u) => u.role === 'USER' && u.accountStatus === 'ACTIVE'),
+      admins: users.filter((u) => u.role === 'ADMIN' && u.accountStatus === 'ACTIVE'),
+      candidates: teamCandidates,
+    });
+  });
+  app.get('/api/dashboard', async (req, res) => {
+    const filters = filtersSchema.parse(req.query);
+    const [c, i, j, u] = await Promise.all([
+      candidates(actor(req), filters),
+      interviews(actor(req), filters),
+      jobs(actor(req), filters),
+      visibleUsers(actor(req)),
+    ]);
+    const upcoming = i.filter(
+      (x) =>
+        x.status === 'SCHEDULED' &&
+        new Date(x.startsAt).getTime() + x.durationMinutes * 60_000 >= Date.now(),
+    );
+    res.json({
+      stats: {
+        candidates: c.length,
+        verified: c.filter((x) => x.status !== 'TESTING').length,
+        interviews: upcoming.length,
+        activeJobs: j.filter((x) => x.status === 'ACTIVE').length,
+        users: u.filter((x) => x.role === 'USER' && x.accountStatus === 'ACTIVE').length,
+      },
+      pipeline: {
+        available: c.filter((x) => x.jobStatus === 'AVAILABLE').length,
+        inInterview: c.filter((x) => x.jobStatus === 'IN_INTERVIEW').length,
+        hired: c.filter((x) => x.jobStatus === 'HIRED').length,
+      },
+      recentCandidates: c.slice(0, 5),
+      upcomingInterviews: upcoming.slice(0, 4),
+      upcomingPay: j
+        .filter((x) => x.status === 'ACTIVE')
+        .sort((a, b) => (a.nextPayDate || '').localeCompare(b.nextPayDate || ''))
+        .slice(0, 4),
+    });
+  });
+  app.get('/api/users', async (req, res) => {
+    res.json(await visibleUsers(actor(req)));
+  });
+  app.post('/api/users/:id/approval', async (req, res) => {
+    const id = recordId(req);
+    const { decision } = z.object({ decision: z.enum(['APPROVE', 'REJECT']) }).parse(req.body);
+    const me = actor(req);
+    if (me.role === 'USER')
+      throw new HttpError(403, 'Only the responsible admin can review this request.');
+    // Approval and authorization are one atomic conditional update. An admin can never review another team's request.
+    const target = (await visibleUsers(me)).find((u) => u.id === id);
+    if (
+      !target ||
+      !(
+        (target.role === 'ADMIN' && me.role === 'SUPER_ADMIN') ||
+        (target.role === 'USER' && me.role === 'ADMIN' && target.adminId === me.id)
+      )
+    ) {
+      throw new HttpError(403, 'Only the responsible admin can review this request.');
+    }
+    const result = await pool.query(
+      "UPDATE users SET account_status=$1,reviewed_by=$2,reviewed_at=now() WHERE id=$3 AND account_status='PENDING' RETURNING id",
+      [decision === 'APPROVE' ? 'ACTIVE' : 'REJECTED', me.id, id],
+    );
+    if (!result.rowCount) throw new HttpError(409, 'This registration has already been reviewed.');
+    res.json({ id, accountStatus: decision === 'APPROVE' ? 'ACTIVE' : 'REJECTED' });
+  });
+  app.post('/api/users', async (req, res) => {
+    if (actor(req).role === 'USER')
+      throw new HttpError(403, 'Only admins can create team members.');
+    const data = userCreateSchema.parse(req.body);
+    if (actor(req).role === 'ADMIN' && data.role !== 'USER')
+      throw new HttpError(403, 'Only a super admin can create admins or super admins.');
+    const adminId =
+      data.role !== 'USER' ? null : actor(req).role === 'ADMIN' ? actor(req).id : data.adminId;
+    if (
+      data.role === 'USER' &&
+      (!adminId ||
+        !(
+          await pool.query(
+            `SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'`,
+            [adminId],
+          )
+        ).rowCount)
+    )
+      throw new HttpError(400, 'Select an admin for this user.');
+    const result = await pool.query(
+      "INSERT INTO users(name,email,password_hash,role,admin_id,account_status,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,'ACTIVE',$6,now()) RETURNING id",
+      [
+        data.name,
+        data.email,
+        await bcrypt.hash(data.password, 12),
+        data.role,
+        adminId,
+        actor(req).id,
+      ],
+    );
+    res.status(201).json(result.rows[0]);
+  });
+  app.put('/api/users/:id', async (req, res) => {
+    const id = recordId(req);
+    const me = actor(req);
+    const target = (await visibleUsers(me)).find((u) => u.id === id);
+    if (
+      !target ||
+      me.role === 'USER' ||
+      target.role === 'SUPER_ADMIN' ||
+      (me.role === 'ADMIN' && target.adminId !== me.id)
+    )
+      throw new HttpError(403, 'You cannot edit this account.');
+    const data = userUpdateSchema.parse(req.body);
+    await pool.query('UPDATE users SET name=$1,email=$2 WHERE id=$3', [data.name, data.email, id]);
+    if (data.password) {
+      await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [
+        await bcrypt.hash(data.password, 12),
+        id,
+      ]);
+      await pool.query(`DELETE FROM sessions WHERE sess->>'userId'=$1`, [id]);
+    }
+    res.json({ id });
+  });
+  app.delete('/api/users/:id', async (req, res) => {
+    const id = recordId(req);
+    const me = actor(req);
+    const target = (await visibleUsers(me)).find((u) => u.id === id);
+    if (
+      !target ||
+      me.role === 'USER' ||
+      target.role === 'SUPER_ADMIN' ||
+      (me.role === 'ADMIN' && target.adminId !== me.id)
+    )
+      throw new HttpError(403, 'You cannot delete this account.');
+    await pool.query('DELETE FROM users WHERE id=$1', [id]);
+    await pool.query(`DELETE FROM sessions WHERE sess->>'userId'=$1`, [id]);
+    res.json({ ok: true });
+  });
+  app.get('/api/candidates', async (req, res) => {
+    res.json(await candidates(actor(req), filtersSchema.parse(req.query)));
+  });
+  app.post('/api/candidates', async (req, res) => {
+    const data = candidateSchema.parse(req.body);
+    await assertOwner(actor(req), data.ownerId);
+    res.status(201).json(await saveRecord('candidates', data));
+  });
+  app.put('/api/candidates/:id', async (req, res) => {
+    const id = recordId(req);
+    const previous = await assertRecord(actor(req), 'candidates', id);
+    const data = candidateSchema.parse(req.body);
+    const owner = await assertOwner(actor(req), data.ownerId);
+    if (previous.admin_id !== owner.adminId)
+      throw new HttpError(
+        400,
+        'Candidates can only be reassigned within their current admin’s team.',
+      );
+    res.json(await saveRecord('candidates', data, id));
+  });
+  app.get('/api/interviews', async (req, res) => {
+    res.json(await interviews(actor(req), filtersSchema.parse(req.query)));
+  });
+  app.post('/api/interviews', async (req, res) => {
+    const data = interviewSchema.parse(req.body);
+    const owner = await assertOwner(actor(req), data.ownerId);
+    await assertCandidateTeam(data.candidateId, owner);
+    res.status(201).json(await saveRecord('interviews', data));
+  });
+  app.put('/api/interviews/:id', async (req, res) => {
+    const id = recordId(req);
+    await assertRecord(actor(req), 'interviews', id);
+    const data = interviewSchema.parse(req.body);
+    const owner = await assertOwner(actor(req), data.ownerId);
+    await assertCandidateTeam(data.candidateId, owner);
+    res.json(await saveRecord('interviews', data, id));
+  });
+  app.get('/api/jobs', async (req, res) => {
+    res.json(await jobs(actor(req), filtersSchema.parse(req.query)));
+  });
+  app.post('/api/jobs', async (req, res) => {
+    const data = jobSchema.parse(req.body);
+    const owner = await assertOwner(actor(req), data.ownerId);
+    await assertCandidateTeam(data.candidateId, owner);
+    res.status(201).json(await saveRecord('jobs', data));
+  });
+  app.put('/api/jobs/:id', async (req, res) => {
+    const id = recordId(req);
+    await assertRecord(actor(req), 'jobs', id);
+    const data = jobSchema.parse(req.body);
+    const owner = await assertOwner(actor(req), data.ownerId);
+    await assertCandidateTeam(data.candidateId, owner);
+    res.json(await saveRecord('jobs', data, id));
+  });
+  for (const table of ['candidates', 'interviews', 'jobs'] as const) {
+    app.delete(`/api/${table}/:id`, async (req, res) => {
+      const id = recordId(req);
+      await assertRecord(actor(req), table, id);
+      await pool.query(`DELETE FROM ${table} WHERE id=$1`, [id]);
+      res.json({ ok: true });
+    });
+  }
+  app.use('/api', (_req, _res) => {
+    throw new HttpError(404, 'API route not found.');
+  });
+  app.use(express.static(path.resolve('dist/client')));
+  app.get('/{*path}', (_req, res, next) =>
+    res.sendFile(path.resolve('dist/client/index.html'), (error) => {
+      if (error) next(error);
+    }),
+  );
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof z.ZodError) {
+      res.status(400).json({
+        error: error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join(' '),
+        fields: error.flatten().fieldErrors,
+      });
+      return;
+    }
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    const pgError = error as { code?: string; status?: number; type?: string };
+    if (pgError.code === '23505') {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+    if (pgError.code === '23503') {
+      res.status(409).json({
+        error:
+          'This record is still used by team members, candidates, interviews, or jobs. Remove or reassign those records first.',
+      });
+      return;
+    }
+    if (pgError.type === 'entity.too.large') {
+      res.status(413).json({ error: 'This upload is too large. Use a photo smaller than 1 MB.' });
+      return;
+    }
+    if (pgError.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON request.' });
+      return;
+    }
+    console.error('Request failed:', error instanceof Error ? error.message : error);
+    res
+      .status(500)
+      .json({ error: 'The server could not complete this request. Please try again.' });
+  });
+  return app;
+}

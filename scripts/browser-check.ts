@@ -1,0 +1,322 @@
+import crypto from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { once } from 'node:events';
+import path from 'node:path';
+import type { Server } from 'node:http';
+import pg from 'pg';
+import { chromium, expect, type Browser } from '@playwright/test';
+
+export async function runBrowserCheck() {
+  if (!process.env.TEST_DATABASE_URL)
+    throw new Error('Set TEST_DATABASE_URL to a dedicated cms_test database.');
+  const url = new URL(process.env.TEST_DATABASE_URL);
+  if (decodeURIComponent(url.pathname) !== '/cms_test')
+    throw new Error('Browser checks only run in cms_test.');
+  const schema = `cms_browser_${crypto.randomBytes(8).toString('hex')}`;
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  await client.query(`CREATE SCHEMA ${schema}`);
+  url.searchParams.set('options', `-c search_path=${schema}`);
+  process.env.DATABASE_URL = url.toString();
+  process.env.SESSION_SECRET = crypto.randomBytes(48).toString('hex');
+  process.env.NODE_ENV = 'test';
+  let browser: Browser | undefined;
+  let server: Server | undefined;
+  let db: pg.Pool | undefined;
+  const password = 'Browser-only-test-password!';
+  const errors: string[] = [];
+  mkdirSync('.tmp/browser', { recursive: true });
+  try {
+    const { pool } = await import('../server/db');
+    db = pool;
+    const { migrate } = await import('../server/schema');
+    await migrate(pool);
+    const { ensureSuperAdmin } = await import('../server/bootstrap');
+    await ensureSuperAdmin(pool, { email: 'first@example.com', password, name: 'First Owner' });
+    const { createApp } = await import('../server/app');
+    server = createApp().listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No test server address.');
+    const origin = `http://127.0.0.1:${address.port}`;
+    process.env.APP_ORIGIN = origin;
+    const executable =
+      process.env.BROWSER_PATH ||
+      [
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      ].find(existsSync);
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: executable,
+      args: ['--disable-gpu-shader-disk-cache'],
+    });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(origin);
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.locator('input')).toHaveCount(2);
+    await expect(page.getByText('Create your workspace')).toHaveCount(0);
+    await expect(page.getByLabel('Workspace setup token', { exact: false })).toHaveCount(0);
+    await page.screenshot({ path: '.tmp/browser/login-desktop.png', fullPage: true });
+    await page.getByLabel('Email address').fill('first@example.com');
+    await page.getByLabel('Password', { exact: false }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome back, First.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+    // Reset only this disposable test schema after checking the provisioned owner login.
+    await pool.query('DELETE FROM sessions');
+    await pool.query('DELETE FROM users');
+    const { seedDemo } = await import('../server/demo-data');
+    const ids = await seedDemo(pool, password);
+    await page.reload();
+    await page.getByLabel('Email address').fill('superadmin@gather.local');
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Alex.' })).toBeVisible();
+    await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/overview-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Candidates', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your next great connection.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Full name *', { exact: true }).fill('Browser Candidate');
+    await dialog.getByLabel('Position *', { exact: true }).fill('QA Engineer');
+    await dialog.getByLabel('Location', { exact: true }).fill('New York, United States');
+    await dialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await dialog.getByLabel('Tech stacks', { exact: false }).fill('Playwright, TypeScript');
+    await dialog.getByLabel('WhatsApp number').fill('+1 202 555 0199');
+    await dialog.getByLabel('Telegram ID').fill('@browser.candidate');
+    await dialog.getByLabel('Working hours', { exact: false }).fill('9 AM–5 PM Eastern');
+    await dialog.getByLabel('Verification status').selectOption('VERIFIED');
+    await dialog.getByRole('button', { name: 'Add candidate', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText('Browser Candidate', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit Browser Candidate' }).click();
+    await page.getByRole('dialog').getByLabel('Job status').selectOption('IN_INTERVIEW');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
+    // Admin links show every user under that admin; user links show the individual's interviews.
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
+    let row = page.getByRole('row').filter({ hasText: 'maya@gather.local' });
+    await row.getByRole('link', { name: 'View calendar' }).click();
+    await expect(page).toHaveURL(new RegExp(`adminId=${ids.adminA}`));
+    await expect(page.getByText('Maya Chen’s team calendar', { exact: true })).toBeVisible();
+    await expect(page.getByText('Backend screening', { exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
+    row = page.getByRole('row').filter({ hasText: 'eli@gather.local' });
+    await row.getByRole('link', { name: 'View calendar' }).click();
+    await expect(page).toHaveURL(new RegExp(`ownerId=${ids.userA2}`));
+    await expect(page.getByText('Eli Bennett’s calendar', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    await page.getByRole('dialog').getByLabel('Interview name *').fill('Browser team interview');
+    await page.getByRole('dialog').getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    const picker = page.getByRole('dialog').getByLabel('Candidate', { exact: true });
+    await expect(picker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
+    await picker.selectOption(ids.candidates[1]);
+    await page
+      .getByRole('dialog')
+      .getByLabel('Meeting URL')
+      .fill('https://meet.example.com/browser');
+    await page
+      .getByRole('dialog')
+      .getByLabel('Notes', { exact: true })
+      .fill('A shared candidate within the same admin team.');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Schedule interview', exact: true })
+      .click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/calendar-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Jobs', exact: true }).click();
+    await page.getByRole('button', { name: 'Add job', exact: true }).first().click();
+    const jobDialog = page.getByRole('dialog');
+    await jobDialog.getByLabel('Company *').fill('Browser Company');
+    await jobDialog.getByLabel('Role *', { exact: true }).fill('Frontend engineer');
+    await jobDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await jobDialog.getByLabel('Candidate', { exact: true }).selectOption(ids.candidates[1]);
+    await jobDialog.getByLabel('Current laptop address').fill('123 Browser Avenue, New York, NY');
+    await jobDialog.getByLabel('Pay frequency').selectOption('BI_WEEKLY');
+    await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill('2026-11-13');
+    await jobDialog.getByRole('button', { name: 'Add job', exact: true }).click();
+    await expect(jobDialog).not.toBeVisible();
+    await expect(page.getByText('Browser Company', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    await page.getByRole('dialog').getByLabel('Pay frequency').selectOption('MONTHLY');
+    await page.getByRole('dialog').getByLabel('Pay day of month *').fill('31');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'Browser Company' })
+        .getByText('Monthly', { exact: true }),
+    ).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/jobs-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
+    await page.getByRole('button', { name: 'Add team member' }).click();
+    await page.getByRole('dialog').getByLabel('Full name *').fill('Browser User');
+    await page.getByRole('dialog').getByLabel('Email address *').fill('browser.user@example.com');
+    await page.getByRole('dialog').getByLabel('Password *', { exact: false }).fill(password);
+    await page.getByRole('dialog').getByLabel('Role', { exact: true }).selectOption('USER');
+    await page.getByRole('dialog').getByLabel('Admin *').selectOption(ids.adminA);
+    await page.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByText('browser.user@example.com')).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/users-desktop.png', fullPage: true });
+    const mobile = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 1,
+    });
+    await mobile.goto(origin);
+    await mobile.screenshot({ path: '.tmp/browser/login-mobile.png', fullPage: true });
+    await mobile.getByLabel('Email address').fill('nora@gather.local');
+    await mobile.getByLabel('Password', { exact: true }).fill(password);
+    await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
+    await mobile.screenshot({ path: '.tmp/browser/overview-mobile.png', fullPage: true });
+    const overflow = await mobile.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    if (overflow) throw new Error('Mobile page has horizontal overflow.');
+    await mobile.getByRole('button', { name: 'Open navigation' }).click();
+    await mobile.getByRole('link', { name: 'Candidates', exact: true }).click();
+    await expect(mobile.getByText('Priya Sharma', { exact: true })).toHaveCount(0);
+    await expect(mobile.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await mobile.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
+    await expect(mobile.getByRole('dialog').getByLabel('Owner', { exact: true })).toBeDisabled();
+    await mobile.getByRole('button', { name: 'Close dialog' }).click();
+    await mobile.getByRole('button', { name: 'Open navigation' }).click();
+    await mobile.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await mobile.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    const mobilePicker = mobile.getByRole('dialog').getByLabel('Candidate', { exact: true });
+    await expect(mobilePicker.locator(`option[value="${ids.candidates[1]}"]`)).toHaveCount(1);
+    await expect(mobilePicker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
+    await mobile.getByRole('button', { name: 'Close dialog' }).click();
+    await mobile.screenshot({ path: '.tmp/browser/calendar-mobile.png', fullPage: true });
+    await mobile.close();
+    // Admin registration -> super admin review -> approved admin login.
+    const applicant = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await applicant.goto(origin);
+    await applicant.getByRole('button', { name: 'Create an account', exact: true }).click();
+    await applicant.getByLabel('Account type').selectOption('ADMIN');
+    await applicant.getByLabel('Full name', { exact: true }).fill('Approval Admin');
+    await applicant.getByLabel('Email address').fill('approval.admin@example.com');
+    await applicant.getByLabel('Password', { exact: true }).fill(password);
+    await applicant.getByRole('button', { name: 'Submit registration' }).click();
+    await expect(applicant.getByRole('heading', { name: 'Registration submitted' })).toBeVisible();
+    await expect(
+      applicant.getByText('Your account is waiting for super admin approval.'),
+    ).toBeVisible();
+    await applicant.getByRole('button', { name: 'Back to sign in' }).click();
+    await applicant.getByLabel('Password', { exact: true }).fill(password);
+    await applicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(applicant.getByRole('alert')).toContainText('super admin approval');
+    await page.reload();
+    const adminRequest = page
+      .locator('.approval-request')
+      .filter({ hasText: 'approval.admin@example.com' });
+    await expect(adminRequest).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/admin-approvals.png', fullPage: true });
+    await adminRequest.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(adminRequest).toHaveCount(0);
+    await applicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(applicant.getByRole('heading', { name: 'Welcome back, Approval.' })).toBeVisible();
+    // User registration chooses an admin; the selected admin reviews it.
+    const userApplicant = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await userApplicant.goto(origin);
+    await userApplicant.getByRole('button', { name: 'Create an account', exact: true }).click();
+    await userApplicant.getByLabel('Full name', { exact: true }).fill('Approval User');
+    await userApplicant.getByLabel('Email address').fill('approval.user@example.com');
+    await userApplicant.getByLabel('Password', { exact: true }).fill(password);
+    await userApplicant
+      .getByLabel('Your admin', { exact: true })
+      .selectOption({ label: 'Approval Admin' });
+    await userApplicant.screenshot({ path: '.tmp/browser/register-mobile.png', fullPage: true });
+    await userApplicant.getByRole('button', { name: 'Submit registration' }).click();
+    await expect(
+      userApplicant.getByText('Your account is waiting for approval from your selected admin.'),
+    ).toBeVisible();
+    await applicant.getByRole('link', { name: 'Users', exact: true }).click();
+    const userRequest = applicant
+      .locator('.approval-request')
+      .filter({ hasText: 'approval.user@example.com' });
+    await userRequest.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(userRequest).toHaveCount(0);
+    await userApplicant.getByRole('button', { name: 'Back to sign in' }).click();
+    await userApplicant.getByLabel('Password', { exact: true }).fill(password);
+    await userApplicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+      userApplicant.getByRole('heading', { name: 'Welcome back, Approval.' }),
+    ).toBeVisible();
+    // An admin can also create an active user directly, without an approval request.
+    await applicant.getByRole('button', { name: 'Add team member' }).click();
+    await applicant.getByRole('dialog').getByLabel('Full name *').fill('Direct User');
+    await applicant
+      .getByRole('dialog')
+      .getByLabel('Email address *')
+      .fill('direct.user@example.com');
+    await applicant.getByRole('dialog').getByLabel('Password *', { exact: false }).fill(password);
+    await applicant.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
+    await expect(applicant.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      applicant
+        .getByRole('row')
+        .filter({ hasText: 'direct.user@example.com' })
+        .getByText('Active', { exact: true }),
+    ).toBeVisible();
+    await applicant.close();
+    await userApplicant.close();
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'The people behind the people.' }),
+    ).toBeVisible();
+    // A super admin can create another super admin, who receives the same management options.
+    await page.getByRole('button', { name: 'Add team member' }).click();
+    const peerDialog = page.getByRole('dialog');
+    await peerDialog.getByLabel('Full name *').fill('Peer Owner');
+    await peerDialog.getByLabel('Email address *').fill('peer.owner@example.com');
+    await peerDialog.getByLabel('Password *', { exact: false }).fill('Test123!');
+    await peerDialog.getByLabel('Role', { exact: true }).selectOption('SUPER_ADMIN');
+    await expect(peerDialog.getByLabel('Admin *')).toHaveCount(0);
+    await peerDialog.getByRole('button', { name: 'Create account' }).click();
+    await expect(peerDialog).not.toBeVisible();
+    const peerPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await peerPage.goto(origin);
+    await peerPage.getByLabel('Email address').fill('peer.owner@example.com');
+    await peerPage.getByLabel('Password', { exact: true }).fill('Test123!');
+    await peerPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
+    await peerPage.getByRole('link', { name: 'Users', exact: true }).click();
+    await expect(
+      peerPage.getByRole('row').filter({ hasText: 'superadmin@gather.local' }),
+    ).toBeVisible();
+    await expect(peerPage.getByRole('row').filter({ hasText: 'maya@gather.local' })).toBeVisible();
+    await expect(
+      peerPage.getByRole('row').filter({ hasText: 'oliver@gather.local' }),
+    ).toBeVisible();
+    await peerPage.getByRole('button', { name: 'Add team member' }).click();
+    await expect(
+      peerPage
+        .getByRole('dialog')
+        .getByLabel('Role', { exact: true })
+        .locator('option[value="SUPER_ADMIN"]'),
+    ).toHaveCount(1);
+    await peerPage.close();
+    if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
+    console.log(`Browser checks passed. Screenshots: ${path.resolve('.tmp/browser')}`);
+  } finally {
+    await browser?.close();
+    if (server)
+      await new Promise<void>((resolve, reject) =>
+        server!.close((error) => (error ? reject(error) : resolve())),
+      );
+    await db?.end();
+    await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await client.end();
+  }
+}

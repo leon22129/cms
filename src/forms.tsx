@@ -1,0 +1,840 @@
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
+import type { Candidate, Interview, Job, Options, User } from '../shared/types';
+import { nextPayDate } from '../shared/pay';
+import { api, refreshData } from './api';
+import { useAuth, useData, useToast } from './hooks';
+import {
+  Avatar,
+  ErrorState,
+  Field,
+  FormFooter,
+  Loading,
+  Modal,
+  SelectOptions,
+  submitHandler,
+} from './components';
+
+function useSave(resource: string, onClose: () => void, id?: string) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const toast = useToast();
+  const save = async (data: unknown) => {
+    setSaving(true);
+    setError('');
+    try {
+      await api(`/${resource}${id ? `/${id}` : ''}`, {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(data),
+      });
+      refreshData();
+      toast(id ? 'Changes saved.' : 'Record created.');
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm('Delete this record? This action cannot be undone.')) return;
+    setSaving(true);
+    setError('');
+    try {
+      await api(`/${resource}/${id}`, { method: 'DELETE' });
+      refreshData();
+      toast('Record deleted.');
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return { saving, error, setError, save, remove };
+}
+function FormError({ error }: { error: string }) {
+  return error ? (
+    <div className="form-error" role="alert">
+      {error}
+    </div>
+  ) : null;
+}
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="form-section">
+      <h3>{title}</h3>
+      <div className="form-grid">{children}</div>
+    </section>
+  );
+}
+function OwnerField({
+  options,
+  value,
+  onChange,
+  adminId,
+}: {
+  options: Options;
+  value: string;
+  onChange: (id: string) => void;
+  adminId?: string;
+}) {
+  const { user } = useAuth();
+  const users = options.users.filter(
+    (u) => (user!.role !== 'USER' || u.id === user!.id) && (!adminId || u.adminId === adminId),
+  );
+  return (
+    <Field label="Owner *">
+      <select
+        required
+        aria-label="Owner"
+        value={value}
+        disabled={user!.role === 'USER'}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">Select a user</option>
+        {users.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name}
+            {user!.role === 'SUPER_ADMIN' ? ` · ${u.adminName}` : ''}
+          </option>
+        ))}
+      </select>
+      {!users.length && (
+        <small>
+          Add a user in the <Link to="/users">Users page</Link> first.
+        </small>
+      )}
+    </Field>
+  );
+}
+export function CandidateForm({
+  candidate,
+  onClose,
+}: {
+  candidate?: Candidate;
+  onClose: () => void;
+}) {
+  const { user } = useAuth();
+  const { data: options, loading, error: loadError } = useData<Options>('/options');
+  const op = useSave('candidates', onClose, candidate?.id);
+  const [form, setForm] = useState({
+    name: candidate?.name || '',
+    location: candidate?.location || '',
+    whatsappNumber: candidate?.whatsappNumber || '',
+    telegramId: candidate?.telegramId || '',
+    position: candidate?.position || '',
+    stacks: candidate?.stacks.join(', ') || '',
+    ownerId: candidate?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    status: candidate?.status || 'TESTING',
+    jobStatus: candidate?.jobStatus || 'AVAILABLE',
+    workingHours: candidate?.workingHours || '',
+    photo: candidate?.photo || '',
+  });
+  const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const readPhoto = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 1_048_576) {
+      op.setError('Choose a PNG, JPG, or WebP image under 1 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      set('photo', String(reader.result));
+      op.setError('');
+    };
+    reader.onerror = () => op.setError('Could not read this image. Please try another file.');
+    reader.readAsDataURL(file);
+  };
+  return (
+    <Modal
+      title={candidate ? 'Edit candidate' : 'A new connection'}
+      subtitle={
+        candidate
+          ? 'Keep their profile and progress up to date.'
+          : 'Add someone great to your talent network.'
+      }
+      onClose={onClose}
+      wide
+    >
+      {loading ? (
+        <Loading />
+      ) : loadError ? (
+        <ErrorState message={loadError} />
+      ) : (
+        <form
+          onSubmit={submitHandler(() =>
+            op.save({
+              ...form,
+              stacks: [
+                ...new Set(
+                  form.stacks
+                    .split(',')
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                ),
+              ],
+            }),
+          )}
+        >
+          <div className="modal-body">
+            <div className="photo-upload">
+              <Avatar name={form.name || 'New Candidate'} photo={form.photo} size="large" />
+              <div>
+                <label className="btn btn-secondary btn-small">
+                  <Upload size={14} />
+                  Upload photo
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="visually-hidden"
+                    onChange={(e) => readPhoto(e.target.files?.[0])}
+                  />
+                </label>
+                <small>JPG, PNG or WebP. Up to 1 MB.</small>
+              </div>
+              {form.photo && (
+                <button type="button" className="text-button" onClick={() => set('photo', '')}>
+                  Remove
+                </button>
+              )}
+              <Camera className="photo-decor" size={23} />
+            </div>
+            <FormSection title="The essentials">
+              <Field label="Full name *">
+                <input
+                  autoFocus
+                  required
+                  maxLength={120}
+                  value={form.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  placeholder="e.g. Jordan Lee"
+                />
+              </Field>
+              <Field label="Position *">
+                <input
+                  required
+                  maxLength={160}
+                  value={form.position}
+                  onChange={(e) => set('position', e.target.value)}
+                  placeholder="e.g. Senior frontend engineer"
+                />
+              </Field>
+              <Field label="Location">
+                <input
+                  maxLength={200}
+                  value={form.location}
+                  onChange={(e) => set('location', e.target.value)}
+                  placeholder="City, country"
+                />
+              </Field>
+              <OwnerField
+                options={options!}
+                value={form.ownerId}
+                onChange={(v) => set('ownerId', v)}
+                adminId={candidate?.adminId}
+              />
+              <Field label="Tech stacks" hint="Separate skills with commas." className="span-2">
+                <input
+                  value={form.stacks}
+                  onChange={(e) => set('stacks', e.target.value)}
+                  placeholder="React, TypeScript, Node.js"
+                />
+              </Field>
+            </FormSection>
+            <FormSection title="Contact & availability">
+              <Field label="WhatsApp number">
+                <input
+                  type="tel"
+                  maxLength={40}
+                  value={form.whatsappNumber}
+                  onChange={(e) => set('whatsappNumber', e.target.value)}
+                  placeholder="+1 555 000 0000"
+                />
+              </Field>
+              <Field label="Telegram ID">
+                <input
+                  maxLength={100}
+                  value={form.telegramId}
+                  onChange={(e) => set('telegramId', e.target.value)}
+                  placeholder="@username"
+                />
+              </Field>
+              <Field
+                label="Working hours"
+                className="span-2"
+                hint="Include the timezone so everyone is on the same page."
+              >
+                <input
+                  maxLength={200}
+                  value={form.workingHours}
+                  onChange={(e) => set('workingHours', e.target.value)}
+                  placeholder="9:00 AM – 5:00 PM, America/New_York"
+                />
+              </Field>
+            </FormSection>
+            <FormSection title="Progress">
+              <Field label="Verification status">
+                <select value={form.status} onChange={(e) => set('status', e.target.value)}>
+                  <SelectOptions values={['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']} />
+                </select>
+              </Field>
+              <Field label="Job status">
+                <select value={form.jobStatus} onChange={(e) => set('jobStatus', e.target.value)}>
+                  <SelectOptions values={['AVAILABLE', 'IN_INTERVIEW', 'HIRED']} />
+                </select>
+              </Field>
+            </FormSection>
+            <FormError error={op.error} />
+          </div>
+          <FormFooter
+            onClose={onClose}
+            saving={op.saving}
+            label={candidate ? 'Save changes' : 'Add candidate'}
+            onDelete={candidate ? () => void op.remove() : undefined}
+          />
+        </form>
+      )}
+    </Modal>
+  );
+}
+export function InterviewForm({
+  interview,
+  date,
+  onClose,
+}: {
+  interview?: Interview;
+  date?: Date;
+  onClose: () => void;
+}) {
+  const { user } = useAuth();
+  const { data: options, loading, error } = useData<Options>('/options');
+  const op = useSave('interviews', onClose, interview?.id);
+  const initial = date ? new Date(date) : new Date();
+  if (!interview) {
+    initial.setHours(10, 0, 0, 0);
+  }
+  const [form, setForm] = useState({
+    name: interview?.name || '',
+    candidateId: interview?.candidateId || '',
+    ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    step: interview?.step || 'Screening',
+    datetime: format(interview ? new Date(interview.startsAt) : initial, "yyyy-MM-dd'T'HH:mm"),
+    durationMinutes: interview?.durationMinutes || 60,
+    meetingUrl: interview?.meetingUrl || '',
+    note: interview?.note || '',
+    status: interview?.status || 'SCHEDULED',
+  });
+  const set = (key: keyof typeof form, value: string | number) =>
+    setForm((f) => ({ ...f, [key]: value }));
+  const owner = options?.users.find((u) => u.id === form.ownerId);
+  const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
+  const changeOwner = (id: string) => {
+    const next = options?.users.find((u) => u.id === id);
+    setForm((f) => ({
+      ...f,
+      ownerId: id,
+      candidateId:
+        available.find((c) => c.id === f.candidateId)?.adminId === next?.adminId
+          ? f.candidateId
+          : '',
+    }));
+  };
+  return (
+    <Modal
+      title={interview ? 'Interview details' : 'Make the next connection'}
+      subtitle={
+        interview
+          ? 'Review the interview and update its progress.'
+          : 'Bring the right people together at the right time.'
+      }
+      onClose={onClose}
+      wide
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <ErrorState message={error} />
+      ) : (
+        <form
+          onSubmit={submitHandler(() =>
+            op.save({
+              name: form.name,
+              candidateId: form.candidateId,
+              ownerId: form.ownerId,
+              step: form.step,
+              startsAt: new Date(form.datetime).toISOString(),
+              durationMinutes: Number(form.durationMinutes),
+              meetingUrl: form.meetingUrl,
+              note: form.note,
+              status: form.status,
+            }),
+          )}
+        >
+          <div className="modal-body">
+            <FormSection title="Interview details">
+              <Field label="Interview name *" className="span-2">
+                <input
+                  autoFocus
+                  required
+                  maxLength={180}
+                  value={form.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  placeholder="e.g. Acme · Frontend technical interview"
+                />
+              </Field>
+              <OwnerField options={options!} value={form.ownerId} onChange={changeOwner} />
+              <Field
+                label="Candidate *"
+                hint={
+                  !form.ownerId
+                    ? 'Choose an owner first.'
+                    : 'Candidates from the owner’s admin team only.'
+                }
+              >
+                <select
+                  required
+                  aria-label="Candidate"
+                  value={form.candidateId}
+                  onChange={(e) => set('candidateId', e.target.value)}
+                  disabled={!form.ownerId}
+                >
+                  <option value="">Select a candidate</option>
+                  {available.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.position}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Interview step *">
+                <input
+                  required
+                  list="interview-steps"
+                  maxLength={100}
+                  value={form.step}
+                  onChange={(e) => set('step', e.target.value)}
+                />
+                <datalist id="interview-steps">
+                  {[
+                    'Screening',
+                    'Technical interview',
+                    'Client interview',
+                    'Final interview',
+                    'Offer discussion',
+                  ].map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="Status">
+                <select value={form.status} onChange={(e) => set('status', e.target.value)}>
+                  <SelectOptions values={['SCHEDULED', 'COMPLETED', 'CANCELLED']} />
+                </select>
+              </Field>
+            </FormSection>
+            <FormSection title="When & where">
+              <Field label="Date & time *" hint={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+                <input
+                  required
+                  type="datetime-local"
+                  value={form.datetime}
+                  onChange={(e) => set('datetime', e.target.value)}
+                />
+              </Field>
+              <Field label="Duration">
+                <select
+                  value={form.durationMinutes}
+                  onChange={(e) => set('durationMinutes', Number(e.target.value))}
+                >
+                  {[15, 30, 45, 60, 90, 120, 180, 240, 480].map((v) => (
+                    <option key={v} value={v}>
+                      {v} minutes
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Meeting URL" className="span-2">
+                <input
+                  type="url"
+                  maxLength={2000}
+                  value={form.meetingUrl}
+                  onChange={(e) => set('meetingUrl', e.target.value)}
+                  placeholder="https://meet.google.com/…"
+                />
+              </Field>
+              <Field label="Notes" className="span-2">
+                <textarea
+                  maxLength={5000}
+                  rows={3}
+                  value={form.note}
+                  onChange={(e) => set('note', e.target.value)}
+                  placeholder="Preparation, topics to cover, or anything helpful…"
+                />
+              </Field>
+            </FormSection>
+            <FormError error={op.error} />
+          </div>
+          <FormFooter
+            onClose={onClose}
+            saving={op.saving}
+            label={interview ? 'Save changes' : 'Schedule interview'}
+            onDelete={interview ? () => void op.remove() : undefined}
+          />
+        </form>
+      )}
+    </Modal>
+  );
+}
+export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
+  const { user } = useAuth();
+  const { data: options, loading, error } = useData<Options>('/options');
+  const op = useSave('jobs', onClose, job?.id);
+  const [form, setForm] = useState({
+    company: job?.company || '',
+    role: job?.role || '',
+    candidateId: job?.candidateId || '',
+    ownerId: job?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    status: job?.status || 'ACTIVE',
+    backgroundCheck: job?.backgroundCheck || 'PENDING',
+    laptopStatus: job?.laptopStatus || 'NOT_REQUESTED',
+    laptopAddress: job?.laptopAddress || '',
+    payFrequency: job?.payFrequency || 'SEMI_MONTHLY',
+    payDay1: String(job?.payDay1 || 15),
+    payDay2: String(job?.payDay2 || 31),
+    payAnchor: job?.payAnchor || '',
+    startDate: job?.startDate || format(new Date(), 'yyyy-MM-dd'),
+    note: job?.note || '',
+  });
+  const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const owner = options?.users.find((u) => u.id === form.ownerId);
+  const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
+  const payload = {
+    ...form,
+    payDay1: form.payFrequency === 'BI_WEEKLY' ? null : Number(form.payDay1),
+    payDay2: form.payFrequency === 'SEMI_MONTHLY' ? Number(form.payDay2) : null,
+    payAnchor: form.payFrequency === 'BI_WEEKLY' ? form.payAnchor : null,
+  };
+  const nextPay = nextPayDate(payload);
+  return (
+    <Modal
+      title={job ? 'Placement details' : 'A new opportunity'}
+      subtitle="Track the placement, equipment, and pay schedule in one place."
+      onClose={onClose}
+      wide
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <ErrorState message={error} />
+      ) : (
+        <form onSubmit={submitHandler(() => op.save(payload))}>
+          <div className="modal-body">
+            <FormSection title="The opportunity">
+              <Field label="Company *">
+                <input
+                  autoFocus
+                  required
+                  maxLength={160}
+                  value={form.company}
+                  onChange={(e) => set('company', e.target.value)}
+                  placeholder="Company name"
+                />
+              </Field>
+              <Field label="Role *">
+                <input
+                  required
+                  maxLength={160}
+                  value={form.role}
+                  onChange={(e) => set('role', e.target.value)}
+                  placeholder="Job title"
+                />
+              </Field>
+              <OwnerField
+                options={options!}
+                value={form.ownerId}
+                onChange={(id) => {
+                  set('ownerId', id);
+                  set('candidateId', '');
+                }}
+              />
+              <Field label="Candidate *">
+                <select
+                  required
+                  aria-label="Candidate"
+                  disabled={!form.ownerId}
+                  value={form.candidateId}
+                  onChange={(e) => set('candidateId', e.target.value)}
+                >
+                  <option value="">Select a candidate</option>
+                  {available.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Start date *">
+                <input
+                  required
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => set('startDate', e.target.value)}
+                />
+              </Field>
+              <Field label="Job status">
+                <select value={form.status} onChange={(e) => set('status', e.target.value)}>
+                  <SelectOptions values={['ACTIVE', 'ON_HOLD', 'ENDED']} />
+                </select>
+              </Field>
+            </FormSection>
+            <FormSection title="Onboarding & equipment">
+              <Field label="Background check">
+                <select
+                  value={form.backgroundCheck}
+                  onChange={(e) => set('backgroundCheck', e.target.value)}
+                >
+                  <SelectOptions values={['PENDING', 'IN_PROGRESS', 'CLEARED', 'FAILED']} />
+                </select>
+              </Field>
+              <Field label="Laptop status">
+                <select
+                  value={form.laptopStatus}
+                  onChange={(e) => set('laptopStatus', e.target.value)}
+                >
+                  <SelectOptions
+                    values={[
+                      'NOT_REQUESTED',
+                      'REQUESTED',
+                      'ORDERED',
+                      'SHIPPED',
+                      'DELIVERED',
+                      'RETURNED',
+                    ]}
+                  />
+                </select>
+              </Field>
+              <Field label="Current laptop address" className="span-2">
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={form.laptopAddress}
+                  onChange={(e) => set('laptopAddress', e.target.value)}
+                  placeholder="Current delivery or storage address"
+                />
+              </Field>
+            </FormSection>
+            <FormSection title="Pay schedule">
+              <Field label="Pay frequency">
+                <select
+                  value={form.payFrequency}
+                  onChange={(e) => set('payFrequency', e.target.value)}
+                >
+                  <SelectOptions values={['SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']} />
+                </select>
+              </Field>
+              {form.payFrequency === 'BI_WEEKLY' ? (
+                <Field label="First / reference pay date *" hint="Every 14 days from this date.">
+                  <input
+                    required
+                    type="date"
+                    value={form.payAnchor}
+                    onChange={(e) => set('payAnchor', e.target.value)}
+                  />
+                </Field>
+              ) : (
+                <Field
+                  label={
+                    form.payFrequency === 'SEMI_MONTHLY' ? 'First pay day *' : 'Pay day of month *'
+                  }
+                >
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={form.payDay1}
+                    onChange={(e) => set('payDay1', e.target.value)}
+                  />
+                </Field>
+              )}
+              {form.payFrequency === 'SEMI_MONTHLY' && (
+                <Field label="Second pay day *">
+                  <input
+                    required
+                    type="number"
+                    min={Number(form.payDay1) + 1}
+                    max={31}
+                    value={form.payDay2}
+                    onChange={(e) => set('payDay2', e.target.value)}
+                  />
+                </Field>
+              )}
+              <div className="pay-preview span-2">
+                <CalendarClock size={20} />
+                <div>
+                  <strong>
+                    {nextPay
+                      ? `Next pay date: ${format(new Date(`${nextPay}T12:00:00`), 'MMMM d, yyyy')}`
+                      : 'Choose a pay schedule'}
+                  </strong>
+                  <small>
+                    {form.payFrequency === 'BI_WEEKLY'
+                      ? 'A consistent 14-day cycle, including across months.'
+                      : 'Day 31 means the last day in shorter months. Calendar dates do not adjust for bank holidays.'}
+                  </small>
+                </div>
+              </div>
+              <Field label="Notes" className="span-2">
+                <textarea
+                  rows={2}
+                  maxLength={5000}
+                  value={form.note}
+                  onChange={(e) => set('note', e.target.value)}
+                  placeholder="Placement notes…"
+                />
+              </Field>
+            </FormSection>
+            <FormError error={op.error} />
+          </div>
+          <FormFooter
+            onClose={onClose}
+            saving={op.saving}
+            label={job ? 'Save changes' : 'Add job'}
+            onDelete={job ? () => void op.remove() : undefined}
+          />
+        </form>
+      )}
+    </Modal>
+  );
+}
+export function UserForm({ member, onClose }: { member?: User; onClose: () => void }) {
+  const { user } = useAuth();
+  const { data: options, loading, error } = useData<Options>('/options');
+  const op = useSave('users', onClose, member?.id);
+  const [form, setForm] = useState({
+    name: member?.name || '',
+    email: member?.email || '',
+    password: '',
+    role: member?.role || (user!.role === 'SUPER_ADMIN' ? 'ADMIN' : 'USER'),
+    adminId: member?.adminId || (user!.role === 'ADMIN' ? user!.id : ''),
+  });
+  const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  return (
+    <Modal
+      title={member ? 'Edit team member' : 'Grow your team'}
+      subtitle={
+        member
+          ? 'Update account details or set a new password.'
+          : 'Accounts you create are active immediately.'
+      }
+      onClose={onClose}
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <ErrorState message={error} />
+      ) : (
+        <form
+          onSubmit={submitHandler(() =>
+            op.save({ ...form, adminId: form.role === 'USER' ? form.adminId : null }),
+          )}
+        >
+          <div className="modal-body">
+            <div className="form-grid">
+              <Field label="Full name *" className="span-2">
+                <input
+                  autoFocus
+                  required
+                  maxLength={120}
+                  value={form.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  placeholder="Full name"
+                />
+              </Field>
+              <Field label="Email address *" className="span-2">
+                <input
+                  required
+                  type="email"
+                  maxLength={254}
+                  value={form.email}
+                  onChange={(e) => set('email', e.target.value)}
+                  autoComplete="off"
+                  placeholder="name@company.com"
+                />
+              </Field>
+              <Field
+                label={member ? 'New password' : 'Password *'}
+                hint={
+                  member
+                    ? 'Leave empty to keep the current password. At least 8 characters.'
+                    : 'At least 8 characters. Share it securely with the team member.'
+                }
+                className="span-2"
+              >
+                <input
+                  type="password"
+                  required={!member}
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => set('password', e.target.value)}
+                />
+              </Field>
+              <Field label="Role">
+                <select
+                  aria-label="Role"
+                  disabled={!!member || user!.role === 'ADMIN'}
+                  value={form.role}
+                  onChange={(e) => set('role', e.target.value)}
+                >
+                  <SelectOptions
+                    values={user!.role === 'ADMIN' ? ['USER'] : ['USER', 'ADMIN', 'SUPER_ADMIN']}
+                  />
+                </select>
+              </Field>
+              {form.role === 'USER' && (
+                <Field label="Admin *">
+                  <select
+                    required
+                    disabled={!!member || user!.role === 'ADMIN'}
+                    value={form.adminId}
+                    onChange={(e) => set('adminId', e.target.value)}
+                  >
+                    <option value="">Select an admin</option>
+                    {options!.admins.map((a) => (
+                      <option value={a.id} key={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+            <div className="info-note">
+              <Info size={17} />
+              <p>
+                {form.role === 'SUPER_ADMIN'
+                  ? 'Super admins have full access to every admin, user, candidate, interview, and job. They can create other super admins and approve admin registrations.'
+                  : form.role === 'ADMIN'
+                    ? 'Admins manage their own users and their team’s candidates, interviews, and jobs. Every super admin can manage this admin account.'
+                    : 'Users manage their own records and can schedule interviews with candidates in the same admin team.'}
+                {member && ' Role and team are fixed to preserve record ownership.'}
+              </p>
+            </div>
+            <FormError error={op.error} />
+          </div>
+          <FormFooter
+            onClose={onClose}
+            saving={op.saving}
+            label={member ? 'Save changes' : 'Create account'}
+            onDelete={member ? () => void op.remove() : undefined}
+          />
+        </form>
+      )}
+    </Modal>
+  );
+}
