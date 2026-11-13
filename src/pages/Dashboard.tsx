@@ -118,39 +118,6 @@ export function DashboardPage() {
               ))}
             </div>
             <div className="overview-middle">
-              <section className="welcome-banner">
-                <div className="welcome-banner-content">
-                  <div className="banner-pill">
-                    <Sparkles size={13} />
-                    Room for your next great hire
-                  </div>
-                  <h2>
-                    Good people.
-                    <br />
-                    Great possibilities.
-                  </h2>
-                  <p>
-                    Your next connection could be the start
-                    <br className="desktop-break" /> of something exceptional.
-                  </p>
-                  <Link to="/candidates" className="banner-link">
-                    Explore your talent pool <ArrowUpRight size={17} />
-                  </Link>
-                </div>
-                <div className="banner-art" aria-hidden="true">
-                  <div className="art-grid">
-                    <span />
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  <span className="floating-tag">
-                    <Check size={13} />
-                    Made for connection
-                  </span>
-                  <span className="art-small-circle" />
-                </div>
-              </section>
               <section className="panel pipeline-panel">
                 <div className="panel-heading">
                   <div>

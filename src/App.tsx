@@ -108,13 +108,6 @@ function Shell() {
           </button>
         </div>
         <div className="sidebar-content">
-          <div className="workspace-switch">
-            <span className="workspace-mark">W</span>
-            <div>
-              <strong>Candidate management</strong>
-              <small>One team. One system.</small>
-            </div>
-          </div>
           <span className="nav-label">MANAGEMENT</span>
           <nav>
             {nav.map(({ to, label, icon: Icon }) => (
@@ -140,19 +133,6 @@ function Shell() {
               <span>Settings</span>
             </NavLink>
           </nav>
-          <div className="sidebar-bottom">
-            <div className="sidebar-message">
-              <span className="sprout">
-                <Sprout size={24} />
-              </span>
-              <strong>
-                People first.
-                <br />
-                Possibilities next.
-              </strong>
-              <p>A little care goes a long way.</p>
-            </div>
-          </div>
         </div>
         <div className="sidebar-actions">
           <div className="sidebar-profile">
