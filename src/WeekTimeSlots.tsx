@@ -25,8 +25,7 @@ export function WeekTimeSlots({
   const [focused, setFocused] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const active = useRef<Drag | null>(null);
-  const touchMinute = useRef<number | null>(null);
-  const suppressClick = useRef(false);
+  const touching = useRef(false);
   const preview = useRef<HTMLSpanElement>(null);
   const range = drag
     ? selectedTimeRange(drag.anchor, drag.current, drag.moved)
@@ -47,21 +46,19 @@ export function WeekTimeSlots({
       className="week-time-slots"
       aria-label={`Schedule interview on ${formatDate(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}. ${description}. Use Up and Down to choose a time, then Enter.`}
       onFocus={() => {
-        if (touchMinute.current === null) setFocused(true);
+        if (!touching.current) setFocused(true);
       }}
       onBlur={() => {
         setFocused(false);
         clear();
       }}
       onPointerDown={(event) => {
-        suppressClick.current = false;
-        touchMinute.current = null;
+        touching.current = false;
         if (event.button !== 0 || !event.isPrimary) return;
         const minute = minuteAt(event.currentTarget, event.clientY);
         if (event.pointerType === 'touch') {
-          // Remember the tapped time before native focus can scroll the large grid button.
-          // Do not capture/prevent the gesture: touch scrolling must remain available.
-          touchMinute.current = minute;
+          // Keep native touch scrolling available without scheduling on a tap.
+          touching.current = true;
           setCursor(snapMinute(minute));
           setFocused(false);
           return;
@@ -94,9 +91,9 @@ export function WeekTimeSlots({
       onPointerUp={(event) => {
         const selection = active.current;
         if (!selection || selection.pointerId !== event.pointerId) return;
-        suppressClick.current = true;
         clear();
         event.currentTarget.releasePointerCapture(event.pointerId);
+        if (!selection.moved) return;
         onSelect(
           slotFromRange(
             date,
@@ -106,29 +103,22 @@ export function WeekTimeSlots({
         );
       }}
       onPointerCancel={() => {
-        suppressClick.current = false;
-        touchMinute.current = null;
+        touching.current = false;
         setFocused(false);
         clear();
       }}
       onLostPointerCapture={clear}
       onClick={(event) => {
-        if (suppressClick.current && event.detail !== 0) {
-          suppressClick.current = false;
+        // Pointer scheduling happens only after a drag; retain keyboard/assistive activation.
+        if (event.detail !== 0 || touching.current) {
+          touching.current = false;
           return;
         }
-        suppressClick.current = false;
-        const minute =
-          event.detail === 0
-            ? cursor
-            : (touchMinute.current ?? minuteAt(event.currentTarget, event.clientY));
-        touchMinute.current = null;
-        onSelect(slotFromRange(date, selectedTimeRange(minute, minute, false), timeZone));
+        onSelect(slotFromRange(date, selectedTimeRange(cursor, cursor, false), timeZone));
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && active.current) {
           event.preventDefault();
-          suppressClick.current = true;
           setFocused(false);
           clear();
         } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {

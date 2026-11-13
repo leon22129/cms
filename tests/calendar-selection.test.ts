@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { selectedTimeRange, slotFromRange } from '../shared/calendar-selection';
 
-test('clicking creates an hour; forward and backward drags choose the interval at 15-minute precision', () => {
+test('keyboard activation defaults to an hour; forward and backward drags use 15-minute precision', () => {
   assert.deepEqual(selectedTimeRange(607, 607, false), { start: 600, end: 660 });
   assert.deepEqual(selectedTimeRange(600, 675, true), { start: 600, end: 675 });
   assert.deepEqual(selectedTimeRange(675, 600, true), { start: 600, end: 675 });

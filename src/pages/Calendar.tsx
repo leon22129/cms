@@ -228,8 +228,8 @@ export function CalendarPage() {
           </div>
           {mode === 'week' && (
             <p className="week-selection-hint">
-              Click an empty time to schedule, or drag to select a duration. On touchscreens, tap a
-              time.
+              Drag across an empty time range to schedule an interview. On touchscreens, use the
+              Schedule interview button.
             </p>
           )}
           {loading ? (
