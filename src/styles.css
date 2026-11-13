@@ -1941,14 +1941,18 @@ svg {
 .jobs-table .payday-badge {
   margin-top: 7px;
 }
-.payment-profile {
+.payment-profile,
+.payment-owner,
+.payment-bank {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin: 4px 0;
 }
-.payment-profile-badge {
+.payment-profile-badge,
+.payment-owner-badge,
+.payment-bank-badge {
   display: inline-block;
   max-width: 100%;
   padding: 3px 10px;

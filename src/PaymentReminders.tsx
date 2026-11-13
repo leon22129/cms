@@ -21,9 +21,15 @@ function PaymentJobDetails({ job }: { job: Job }) {
         </small>
       )}
       {job.employmentType && <small>{labels[job.employmentType]}</small>}
-      <small>Owner: {job.ownerName}</small>
+      <small className="payment-owner">
+        Owner: <span className="payment-owner-badge">{job.ownerName}</span>
+      </small>
       {job.candidateName && <small>Candidate: {job.candidateName}</small>}
-      {job.bankName && <small>Bank: {job.bankName}</small>}
+      {job.bankName && (
+        <small className="payment-bank">
+          Bank: <span className="payment-bank-badge">{job.bankName}</span>
+        </small>
+      )}
     </div>
   );
 }
