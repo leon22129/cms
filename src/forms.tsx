@@ -819,14 +819,34 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
     password: '',
     role: member?.role || (user!.role === 'SUPER_ADMIN' ? 'ADMIN' : 'USER'),
     adminId: member?.adminId || (user!.role === 'ADMIN' ? user!.id : ''),
+    replacementOwnerId: '',
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const promoting = member?.role === 'USER' && form.role === 'ADMIN';
+  const demoting = member?.role === 'ADMIN' && form.role === 'USER';
+  const roleChanged = !!member && member.role !== form.role;
+  const ownedRecords =
+    (member?.candidateCount || 0) + (member?.interviewCount || 0) + (member?.jobCount || 0);
+  const countLabel = (count: number, label: string) => `${count} ${label}${count === 1 ? '' : 's'}`;
+  const ownedSummary = `${countLabel(member?.candidateCount || 0, 'candidate')}, ${countLabel(member?.interviewCount || 0, 'interview')}, and ${countLabel(member?.jobCount || 0, 'job')}`;
+  const replacementOwners = (options?.users || []).filter(
+    (owner) => owner.id !== member?.id && owner.adminId === member?.adminId,
+  );
+  const changeRole = (role: User['role']) =>
+    setForm((current) => ({
+      ...current,
+      role,
+      adminId: member ? (member.role === 'USER' ? member.adminId || '' : '') : current.adminId,
+      replacementOwnerId: '',
+    }));
   return (
     <Modal
       title={member ? 'Edit team member' : 'Grow your team'}
       subtitle={
         member
-          ? 'Update account details or set a new password.'
+          ? user!.role === 'SUPER_ADMIN'
+            ? 'Update account details, role, or password.'
+            : 'Update account details or set a new password.'
           : 'Accounts you create are active immediately.'
       }
       onClose={onClose}
@@ -838,7 +858,12 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
       ) : (
         <form
           onSubmit={submitHandler(() =>
-            op.save({ ...form, adminId: form.role === 'USER' ? form.adminId : null }),
+            op.save({
+              ...form,
+              adminId: form.role === 'USER' ? form.adminId : null,
+              expectedRole: member?.role,
+              replacementOwnerId: promoting ? form.replacementOwnerId || undefined : undefined,
+            }),
           )}
         >
           <div className="modal-body">
@@ -886,33 +911,89 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
               <Field label="Role">
                 <select
                   aria-label="Role"
-                  disabled={!!member || user!.role === 'ADMIN'}
+                  disabled={user!.role !== 'SUPER_ADMIN'}
                   value={form.role}
-                  onChange={(e) => set('role', e.target.value)}
+                  onChange={(e) => changeRole(e.target.value as User['role'])}
                 >
                   <SelectOptions
-                    values={user!.role === 'ADMIN' ? ['USER'] : ['USER', 'ADMIN', 'SUPER_ADMIN']}
+                    values={
+                      user!.role === 'ADMIN'
+                        ? ['USER']
+                        : member
+                          ? ['USER', 'ADMIN']
+                          : ['USER', 'ADMIN', 'SUPER_ADMIN']
+                    }
                   />
                 </select>
               </Field>
               {form.role === 'USER' && (
-                <Field label="Admin *">
+                <Field
+                  label="Admin *"
+                  hint={
+                    demoting
+                      ? 'This account and all its existing team members will be assigned to this admin.'
+                      : undefined
+                  }
+                >
                   <select
                     required
-                    disabled={!!member || user!.role === 'ADMIN'}
+                    aria-label="Admin"
+                    disabled={user!.role === 'ADMIN' || (!!member && !demoting)}
                     value={form.adminId}
                     onChange={(e) => set('adminId', e.target.value)}
                   >
                     <option value="">Select an admin</option>
-                    {options!.admins.map((a) => (
-                      <option value={a.id} key={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    {options!.admins
+                      .filter((a) => a.id !== member?.id)
+                      .map((a) => (
+                        <option value={a.id} key={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
                   </select>
                 </Field>
               )}
+              {promoting && (
+                <Field
+                  label={`Replacement owner${ownedRecords ? ' *' : ''}`}
+                  className="span-2"
+                  hint={`Choose a user in ${member?.adminName || 'the current admin team'} to receive any existing candidates, interviews, and jobs.`}
+                >
+                  <select
+                    aria-label="Replacement owner"
+                    required={ownedRecords > 0}
+                    value={form.replacementOwnerId}
+                    onChange={(event) => set('replacementOwnerId', event.target.value)}
+                  >
+                    <option value="">
+                      {ownedRecords ? 'Select a replacement owner' : 'No records to transfer'}
+                    </option>
+                    {replacementOwners.map((owner) => (
+                      <option key={owner.id} value={owner.id}>
+                        {owner.name}
+                      </option>
+                    ))}
+                  </select>
+                  {ownedRecords > 0 && !replacementOwners.length && (
+                    <small>
+                      Create another user in this admin team before promoting this account.
+                    </small>
+                  )}
+                </Field>
+              )}
             </div>
+            {roleChanged && (
+              <div className="info-note" role="status">
+                <Info size={17} />
+                <p>
+                  {promoting
+                    ? `${ownedSummary} will transfer to the selected owner. ${member!.name} will become an admin with a new team.`
+                    : `${countLabel(member!.teamMemberCount || 0, 'team member')} will move to the selected admin, keeping their candidates, interviews, and jobs. ${member!.name} will become a user under that admin.`}{' '}
+                  Affected accounts will need to sign in again. Account approval status stays the
+                  same.
+                </p>
+              </div>
+            )}
             <div className="info-note">
               <Info size={17} />
               <p>
@@ -921,7 +1002,6 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
                   : form.role === 'ADMIN'
                     ? 'Admins manage their own users and their team’s candidates, interviews, and jobs. Every super admin can manage this admin account.'
                     : 'Users manage their own records and can schedule interviews with candidates in the same admin team.'}
-                {member && ' Role and team are fixed to preserve record ownership.'}
               </p>
             </div>
             <FormError error={op.error} />

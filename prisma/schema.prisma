@@ -1,4 +1,5 @@
 // PostgreSQL CHECK constraints are preserved in prisma/migrations/0_init/migration.sql.
+// Cross-table role/owner guards are maintained in the role_relationship_guards migration.
 datasource db {
   provider = "postgresql"
 }

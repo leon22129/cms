@@ -11,6 +11,7 @@ import type { User } from '../shared/types';
 import { isTimeZone } from '../shared/time';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
+import { updateUser } from './user-management';
 import {
   candidates,
   interviews,
@@ -299,10 +300,13 @@ export function createApp() {
     res.json({ ok: true });
   });
   app.get('/api/options', async (req, res) => {
-    const [users, teamCandidates] = await Promise.all([
-      visibleUsers(actor(req)),
-      candidates(actor(req), {}, true),
-    ]);
+    const me = actor(req);
+    const [users, teamCandidates] = await Promise.all([visibleUsers(me), candidates(me, {}, true)]);
+    // Every candidate selector puts the signed-in user's candidates before teammates'.
+    // Stable sorting retains the existing newest-first order within each group.
+    if (me.role === 'USER') {
+      teamCandidates.sort((a, b) => Number(b.ownerId === me.id) - Number(a.ownerId === me.id));
+    }
     res.json({
       users: users.filter((u) => u.role === 'USER' && u.accountStatus === 'ACTIVE'),
       admins: users.filter((u) => u.role === 'ADMIN' && u.accountStatus === 'ACTIVE'),
@@ -406,24 +410,9 @@ export function createApp() {
   app.put('/api/users/:id', async (req, res) => {
     const id = recordId(req);
     const me = actor(req);
-    const target = (await visibleUsers(me)).find((u) => u.id === id);
-    if (
-      !target ||
-      me.role === 'USER' ||
-      target.role === 'SUPER_ADMIN' ||
-      (me.role === 'ADMIN' && target.adminId !== me.id)
-    )
-      throw new HttpError(403, 'You cannot edit this account.');
+    if (me.role === 'USER') throw new HttpError(403, 'You cannot edit this account.');
     const data = userUpdateSchema.parse(req.body);
-    await pool.query('UPDATE users SET name=$1,email=$2 WHERE id=$3', [data.name, data.email, id]);
-    if (data.password) {
-      await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [
-        await bcrypt.hash(data.password, 12),
-        id,
-      ]);
-      await pool.query(`DELETE FROM sessions WHERE sess->>'userId'=$1`, [id]);
-    }
-    res.json({ id });
+    res.json(await updateUser(me.id, id, data));
   });
   app.delete('/api/users/:id', async (req, res) => {
     const id = recordId(req);
@@ -572,7 +561,26 @@ export function createApp() {
       res.status(error.status).json({ error: error.message });
       return;
     }
-    const pgError = error as { code?: string; status?: number; type?: string };
+    const pgError = error as {
+      code?: string;
+      status?: number;
+      type?: string;
+      constraint?: string;
+      message?: string;
+    };
+    if (pgError.code === '40P01' || pgError.code === '40001') {
+      res
+        .status(409)
+        .json({ error: 'Another account or record is being updated. Please try again.' });
+      return;
+    }
+    if (
+      pgError.code === '23514' &&
+      ['users_role_relationships', 'records_owner_role'].includes(pgError.constraint || '')
+    ) {
+      res.status(409).json({ error: pgError.message });
+      return;
+    }
     if (pgError.code === '23505') {
       res.status(409).json({ error: 'An account with this email already exists.' });
       return;

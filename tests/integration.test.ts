@@ -21,8 +21,8 @@ let adminA: Login;
 let userA: Login;
 let userA2: Login;
 let userB: Login;
-async function signIn(email: string, password = pass) {
-  const agent = supertest.agent(app);
+async function signIn(email: string, password = pass, targetApp = app) {
+  const agent = supertest.agent(targetApp);
   const session = await agent.get('/api/auth/session').expect(200);
   const login = await agent
     .post('/api/auth/login')
@@ -731,5 +731,153 @@ check(
     await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [
       [created.body.id, third.body.id],
     ]);
+  },
+);
+
+check(
+  'role changes require super-admin access and transfer all owned records atomically',
+  async () => {
+    const roleApp = (await import('../server/app')).createApp();
+    const createUser = async (name: string) =>
+      (
+        await post(root, '/api/users', {
+          name,
+          email: `${name}@roles.example.com`,
+          password: pass,
+          role: 'USER',
+          adminId: ids.adminA,
+        }).expect(201)
+      ).body.id as string;
+    const promoted = await createUser('promoted');
+    const replacement = await createUser('replacement');
+    const login = await signIn('promoted@roles.example.com', pass, roleApp);
+    const c = (
+      await post(root, '/api/candidates', {
+        ...candidateData(promoted),
+        workingHours: '00:00-24:00, UTC',
+      }).expect(201)
+    ).body.id;
+    const i = (
+      await post(root, '/api/interviews', {
+        ...interviewData(c, promoted),
+        confirmAvailability: true,
+      }).expect(201)
+    ).body.id;
+    const j = (await post(root, '/api/jobs', jobData(null, promoted)).expect(201)).body.id;
+    const change = {
+      name: 'Promoted',
+      email: 'promoted@roles.example.com',
+      role: 'ADMIN',
+      adminId: null,
+      expectedRole: 'USER',
+    };
+    await put(adminA, `/api/users/${promoted}`, change).expect(403);
+    await put(login, `/api/users/${promoted}`, change).expect(403);
+    await put(root, `/api/users/${promoted}`, change).expect(400);
+    await put(root, `/api/users/${promoted}`, { ...change, replacementOwnerId: promoted }).expect(
+      400,
+    );
+    await put(root, `/api/users/${promoted}`, { ...change, replacementOwnerId: ids.userB }).expect(
+      400,
+    );
+    await put(root, `/api/users/${promoted}`, {
+      ...change,
+      replacementOwnerId: replacement,
+      email: 'replacement@roles.example.com',
+    }).expect(409);
+    assert.equal(
+      (await db.query('SELECT owner_id FROM candidates WHERE id=$1', [c])).rows[0].owner_id,
+      promoted,
+    );
+    const before = (
+      await db.query('SELECT calendar_color,account_status FROM users WHERE id=$1', [promoted])
+    ).rows[0];
+    await put(root, `/api/users/${promoted}`, {
+      ...change,
+      replacementOwnerId: replacement,
+    }).expect(200);
+    for (const [table, id] of [
+      ['candidates', c],
+      ['interviews', i],
+      ['jobs', j],
+    ]) {
+      assert.equal(
+        (await db.query(`SELECT owner_id FROM ${table} WHERE id=$1`, [id])).rows[0].owner_id,
+        replacement,
+      );
+    }
+    const after = (
+      await db.query('SELECT role,admin_id,calendar_color,account_status FROM users WHERE id=$1', [
+        promoted,
+      ])
+    ).rows[0];
+    assert.equal(after.role, 'ADMIN');
+    assert.equal(after.admin_id, null);
+    assert.equal(after.calendar_color, before.calendar_color);
+    assert.equal(after.account_status, before.account_status);
+    await login.agent.get('/api/users').expect(401);
+    await put(root, `/api/users/${promoted}`, {
+      ...change,
+      role: 'USER',
+      adminId: ids.adminA,
+    }).expect(409);
+  },
+);
+
+check(
+  'demoting an admin moves the whole team and preserves record links and approval statuses',
+  async () => {
+    const roleApp = (await import('../server/app')).createApp();
+    const admin = (
+      await post(root, '/api/users', {
+        name: 'Demote admin',
+        email: 'demote@roles.example.com',
+        password: pass,
+        role: 'ADMIN',
+      }).expect(201)
+    ).body.id;
+    const member = (
+      await post(root, '/api/users', {
+        name: 'Moved member',
+        email: 'moved@roles.example.com',
+        password: pass,
+        role: 'USER',
+        adminId: admin,
+      }).expect(201)
+    ).body.id;
+    const adminLogin = await signIn('demote@roles.example.com', pass, roleApp);
+    const memberLogin = await signIn('moved@roles.example.com', pass, roleApp);
+    const c = (await post(root, '/api/candidates', candidateData(member)).expect(201)).body.id;
+    const change = {
+      name: 'Demoted',
+      email: 'demote@roles.example.com',
+      role: 'USER',
+      expectedRole: 'ADMIN',
+    };
+    await put(root, `/api/users/${admin}`, change).expect(400);
+    await put(root, `/api/users/${admin}`, { ...change, adminId: admin }).expect(400);
+    await put(root, `/api/users/${admin}`, { ...change, adminId: member }).expect(400);
+    await put(root, `/api/users/${admin}`, { ...change, adminId: ids.adminB }).expect(200);
+    const rows = (
+      await db.query('SELECT id,role,admin_id,account_status FROM users WHERE id=ANY($1::uuid[])', [
+        [admin, member],
+      ])
+    ).rows;
+    assert.ok(
+      rows.every(
+        (row) =>
+          row.role === 'USER' && row.admin_id === ids.adminB && row.account_status === 'ACTIVE',
+      ),
+    );
+    assert.equal(
+      (await db.query('SELECT owner_id FROM candidates WHERE id=$1', [c])).rows[0].owner_id,
+      member,
+    );
+    await adminLogin.agent.get('/api/users').expect(401);
+    await memberLogin.agent.get('/api/candidates').expect(401);
+    const newLogin = await signIn('demote@roles.example.com', pass, roleApp);
+    await newLogin.agent.get('/api/users').expect(403);
+    const options = await newLogin.agent.get('/api/options').expect(200);
+    assert.ok(options.body.candidates.some((candidate: { id: string }) => candidate.id === c));
   },
 );

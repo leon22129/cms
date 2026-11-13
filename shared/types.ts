@@ -11,6 +11,8 @@ export interface User {
   adminName?: string | null;
   candidateCount?: number;
   interviewCount?: number;
+  jobCount?: number;
+  teamMemberCount?: number;
   createdAt?: string;
 }
 export type CandidateStatus = 'TESTING' | 'VERIFIED' | 'SENIOR_VERIFIED';

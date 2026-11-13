@@ -80,7 +80,9 @@ export async function visibleUsers(user: User) {
     await pool.query<User>(
       `SELECT ${userColumns},
     (SELECT count(*)::integer FROM candidates c JOIN users co ON co.id=c.owner_id WHERE u.role='SUPER_ADMIN' OR co.id=u.id OR (u.role='ADMIN' AND co.admin_id=u.id)) AS "candidateCount",
-    (SELECT count(*)::integer FROM interviews i JOIN users io ON io.id=i.owner_id WHERE u.role='SUPER_ADMIN' OR io.id=u.id OR (u.role='ADMIN' AND io.admin_id=u.id)) AS "interviewCount"
+    (SELECT count(*)::integer FROM interviews i JOIN users io ON io.id=i.owner_id WHERE u.role='SUPER_ADMIN' OR io.id=u.id OR (u.role='ADMIN' AND io.admin_id=u.id)) AS "interviewCount",
+    (SELECT count(*)::integer FROM jobs j JOIN users jo ON jo.id=j.owner_id WHERE u.role='SUPER_ADMIN' OR jo.id=u.id OR (u.role='ADMIN' AND jo.admin_id=u.id)) AS "jobCount",
+    (SELECT count(*)::integer FROM users member WHERE member.admin_id=u.id) AS "teamMemberCount"
     FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE ${where} ORDER BY CASE u.role WHEN 'SUPER_ADMIN' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END, u.name`,
       values,
     )

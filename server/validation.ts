@@ -45,6 +45,10 @@ export const userUpdateSchema = z.object({
   name: required(120),
   email: z.string().trim().email().max(254).toLowerCase(),
   password: z.union([z.literal(''), password]).optional(),
+  role: z.enum(['ADMIN', 'USER']).optional(),
+  adminId: uuid.nullable().optional(),
+  replacementOwnerId: uuid.nullable().optional(),
+  expectedRole: z.enum(['ADMIN', 'USER']).optional(),
 });
 const photo = z
   .string()
