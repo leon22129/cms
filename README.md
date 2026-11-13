@@ -119,17 +119,17 @@ Run the resolve command only after the comparison reports no differences and the
 
 ## Access rules
 
-| Role        | Candidates                                           | Interviews and jobs                                                                  | Team management                            |
-| ----------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
-| Super admin | All records                                          | All records; filter by admin or owner                                                | Create/edit/delete admins and users        |
-| Admin       | All candidates owned by users assigned to that admin | Every interview/job owned by those users                                             | Create/edit/delete users in their own team |
-| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | No access to the Members page             |
+| Role        | Candidates                                                                             | Interviews and jobs                                                                  | Team management                            |
+| ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| Super admin | All records                                                                            | All records; filter by admin or owner                                                | Create/edit/delete admins and users        |
+| Admin       | All candidates owned by users assigned to that admin                                   | Every interview/job owned by those users                                             | Create/edit/delete users in their own team |
+| User        | View all candidates in their admin team; create, edit, and delete their own candidates | Manage their own interviews/jobs; choose any candidate belonging to their admin team | No access to the Members page              |
 
 - The API derives scope from the signed-in account on every request. Query parameters cannot expand access.
 - The Members page and member directory API are available only to admins and super admins. Users do not see the navigation item, and direct visits to `/users` redirect to Overview. User account settings and same-admin candidate selection remain available.
 - An interview owner and candidate must belong to the same admin team, including when created by the super admin. Jobs are owned by users; if a candidate is linked, it must belong to that owner's admin team.
 - **View calendar** on an admin opens all interviews under that admin. On a user, it opens only interviews owned by that user.
-- Users can select another user's candidate **within the same admin team** when scheduling interviews. They cannot modify that candidate's profile.
+- All members of an admin team see the same candidates in the Candidates page, dashboard totals, and candidate selectors. Users can open teammates' profiles and select their candidates when scheduling interviews or linking jobs. Only the owner and authorized admins can edit or delete a candidate; other admin teams remain separate.
 - Super admins can change **Admin ↔ User** in **Members → Edit → Role**. Promoting a user with records requires choosing another active user in the same team to receive all their candidates, interviews, and jobs. Demoting an admin requires choosing an active admin for that account and its entire team; existing record owners and candidate links are preserved. The form shows the affected record/member counts before saving. Changes are atomic, preserve account approval status and calendar color assignments, and sign affected accounts out. Existing super admin accounts cannot be changed through this control.
 - Admins can edit their users' account details but cannot change roles. Moving a user between teams independently is not supported. Candidate ownership can be reassigned by an admin/super admin within the existing team.
 - Referenced accounts and candidates cannot be deleted until their dependent records are reassigned or deleted. The super admin cannot be deleted.

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, MapPin, MoreHorizontal, Plus, ShieldCheck, UsersRound } from 'lucide-react';
+import { Download, Eye, MapPin, MoreHorizontal, Plus, ShieldCheck, UsersRound } from 'lucide-react';
 import type { Candidate, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { useData } from '../hooks';
+import { useAuth, useData } from '../hooks';
 import { queryString } from '../api';
 import {
   Avatar,
@@ -18,12 +18,15 @@ import {
   exportCsv,
 } from '../components';
 import { CandidateForm } from '../forms';
+import { CandidateDetails } from '../CandidateDetails';
 
 export function CandidatesPage() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState('');
   const [editor, setEditor] = useState<Candidate | 'new' | null>(null);
+  const canEdit = (candidate: Candidate) => user!.role !== 'USER' || candidate.ownerId === user!.id;
   const { data, loading, error, retry } = useData<Candidate[]>(
     `/candidates${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
   );
@@ -224,10 +227,10 @@ export function CandidatesPage() {
                       <td>
                         <button
                           className="icon-button"
-                          aria-label={`Edit ${c.name}`}
+                          aria-label={`${canEdit(c) ? 'Edit' : 'View'} ${c.name}`}
                           onClick={() => setEditor(c)}
                         >
-                          <MoreHorizontal size={20} />
+                          {canEdit(c) ? <MoreHorizontal size={20} /> : <Eye size={20} />}
                         </button>
                       </td>
                     </tr>
@@ -244,12 +247,15 @@ export function CandidatesPage() {
           </>
         )}
       </section>
-      {editor && (
-        <CandidateForm
-          candidate={editor === 'new' ? undefined : editor}
-          onClose={() => setEditor(null)}
-        />
-      )}
+      {editor &&
+        (editor !== 'new' && !canEdit(editor) ? (
+          <CandidateDetails candidate={editor} onClose={() => setEditor(null)} />
+        ) : (
+          <CandidateForm
+            candidate={editor === 'new' ? undefined : editor}
+            onClose={() => setEditor(null)}
+          />
+        ))}
     </>
   );
 }

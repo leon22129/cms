@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import path from 'node:path';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import pg from 'pg';
 import { chromium, expect, type Browser } from '@playwright/test';
 
@@ -34,12 +34,13 @@ export async function runBrowserCheck() {
     const { ensureSuperAdmin } = await import('../server/bootstrap');
     await ensureSuperAdmin(pool, { email: 'first@example.com', password, name: 'First Owner' });
     const { createApp } = await import('../server/app');
-    server = createApp().listen(0, '127.0.0.1');
+    server = createServer().listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('No test server address.');
     const origin = `http://127.0.0.1:${address.port}`;
     process.env.APP_ORIGIN = origin;
+    server.on('request', createApp());
     const executable =
       process.env.BROWSER_PATH ||
       [
@@ -196,7 +197,7 @@ export async function runBrowserCheck() {
     await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill('2026-11-13');
     await jobDialog.getByRole('button', { name: 'Add job', exact: true }).click();
     await expect(jobDialog).not.toBeVisible();
-    await expect(page.getByText('Browser Company', { exact: true })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Browser Company' })).toBeVisible();
     await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
     await page.getByRole('dialog').getByLabel('Pay frequency').selectOption('MONTHLY');
     await page.getByRole('dialog').getByLabel('Pay day of month *').fill('31');
@@ -215,7 +216,7 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByLabel('Email address *').fill('browser.user@example.com');
     await page.getByRole('dialog').getByLabel('Password *', { exact: false }).fill(password);
     await page.getByRole('dialog').getByLabel('Role', { exact: true }).selectOption('USER');
-    await page.getByRole('dialog').getByLabel('Admin *').selectOption(ids.adminA);
+    await page.getByRole('dialog').getByLabel('Admin', { exact: true }).selectOption(ids.adminA);
     await page.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(page.getByText('browser.user@example.com')).toBeVisible();
@@ -248,6 +249,30 @@ export async function runBrowserCheck() {
     await mobile.getByRole('link', { name: 'Candidates', exact: true }).click();
     await expect(mobile.getByText('Priya Sharma', { exact: true })).toHaveCount(0);
     await expect(mobile.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await expect(mobile.getByText('Amelia Brooks', { exact: true })).toBeVisible();
+    await expect(mobile.getByText('Isabella Rossi', { exact: true })).toBeVisible();
+    await expect(
+      mobile.getByRole('button', { name: 'Edit Amelia Brooks', exact: true }),
+    ).toHaveCount(0);
+    await mobile.getByRole('button', { name: 'View Amelia Brooks', exact: true }).click();
+    const sharedProfile = mobile.getByRole('dialog', { name: 'Amelia Brooks', exact: true });
+    await expect(sharedProfile.getByText('Eli Bennett', { exact: true })).toBeVisible();
+    await expect(sharedProfile.getByText('@amelia.brooks', { exact: true })).toBeVisible();
+    await expect(sharedProfile.getByText('+1 202 555 0101', { exact: true })).toBeVisible();
+    await expect(
+      sharedProfile.getByText('9:00 AM – 5:00 PM, America/New_York', { exact: true }),
+    ).toBeVisible();
+    await expect(sharedProfile.locator('input, select, textarea')).toHaveCount(0);
+    await expect(sharedProfile.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+    await expect(sharedProfile.getByRole('button', { name: 'Delete record' })).toHaveCount(0);
+    await mobile.screenshot({ path: '.tmp/browser/shared-candidate-mobile.png', fullPage: true });
+    await sharedProfile.getByRole('button', { name: 'Close', exact: true }).click();
+    await mobile.getByRole('button', { name: 'Edit Jordan Lee', exact: true }).click();
+    await expect(mobile.getByRole('dialog', { name: 'Edit candidate', exact: true })).toBeVisible();
+    await expect(
+      mobile.getByRole('dialog').getByRole('button', { name: 'Save changes' }),
+    ).toBeVisible();
+    await mobile.getByRole('button', { name: 'Close dialog' }).click();
     await mobile.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
     await expect(mobile.getByRole('dialog').getByLabel('Owner', { exact: true })).toBeDisabled();
     await mobile.getByRole('button', { name: 'Close dialog' }).click();
@@ -346,7 +371,7 @@ export async function runBrowserCheck() {
     await peerDialog.getByLabel('Email address *').fill('peer.owner@example.com');
     await peerDialog.getByLabel('Password *', { exact: false }).fill('Test123!');
     await peerDialog.getByLabel('Role', { exact: true }).selectOption('SUPER_ADMIN');
-    await expect(peerDialog.getByLabel('Admin *')).toHaveCount(0);
+    await expect(peerDialog.getByLabel('Admin', { exact: true })).toHaveCount(0);
     await peerDialog.getByRole('button', { name: 'Create account' }).click();
     await expect(peerDialog).not.toBeVisible();
     const peerPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });

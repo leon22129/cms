@@ -293,7 +293,7 @@ export function createApp() {
   });
   app.get('/api/options', async (req, res) => {
     const me = actor(req);
-    const [users, teamCandidates] = await Promise.all([visibleUsers(me), candidates(me, {}, true)]);
+    const [users, teamCandidates] = await Promise.all([visibleUsers(me), candidates(me)]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
     // Stable sorting retains the existing newest-first order within each group.
     if (me.role === 'USER') {

@@ -33,8 +33,9 @@ export function scope(user: User, filters: Filters = {}, team = false) {
   if (filters.ownerId) add('o.id =', filters.ownerId);
   return { values, conditions, where: conditions.length ? conditions.join(' AND ') : 'TRUE' };
 }
-export async function candidates(user: User, filters: Filters = {}, team = false) {
-  const s = scope(user, filters, team);
+export async function candidates(user: User, filters: Filters = {}) {
+  // Candidate profiles are shared with the whole admin team; writes still use assertRecord.
+  const s = scope(user, filters, true);
   return (
     await pool.query<Candidate>(
       `${candidateSelect} WHERE ${s.where} ORDER BY c.created_at DESC`,

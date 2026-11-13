@@ -156,23 +156,45 @@ check('authentication, CSRF, and origin protections are enforced', async () => {
   assert.equal(bootstrap.created, false);
   assert.equal(bootstrap.id, ids.root);
 });
-check('super admin sees all; admins see their team; users see their own candidates', async () => {
-  const all = await root.agent.get('/api/candidates').expect(200);
-  assert.equal(all.body.length, 8);
-  const team = await adminA.agent.get('/api/candidates').expect(200);
-  assert.equal(team.body.length, 5);
-  assert.ok(team.body.every((c: { adminId: string }) => c.adminId === ids.adminA));
-  const own = await userA.agent.get('/api/candidates').expect(200);
-  assert.equal(own.body.length, 3);
-  assert.ok(own.body.every((c: { ownerId: string }) => c.ownerId === ids.userA));
-  const options = await userA.agent.get('/api/options').expect(200);
-  assert.equal(options.body.candidates.length, 5);
-  assert.ok(options.body.candidates.every((c: { adminId: string }) => c.adminId === ids.adminA));
-  const spoofed = await userA.agent.get(`/api/candidates?adminId=${ids.adminB}`).expect(200);
-  assert.deepEqual(spoofed.body, []);
-  const spoofedOwner = await userA.agent.get(`/api/candidates?ownerId=${ids.userB}`).expect(200);
-  assert.deepEqual(spoofedOwner.body, []);
-});
+check(
+  'super admins see all candidates; every member sees all candidates in their admin team',
+  async () => {
+    const all = await root.agent.get('/api/candidates').expect(200);
+    assert.equal(all.body.length, 8);
+    const team = await adminA.agent.get('/api/candidates').expect(200);
+    assert.equal(team.body.length, 5);
+    assert.ok(team.body.every((c: { adminId: string }) => c.adminId === ids.adminA));
+    for (const member of [userA, userA2]) {
+      const shared = await member.agent.get('/api/candidates').expect(200);
+      assert.deepEqual(shared.body, team.body);
+      const options = await member.agent.get('/api/options').expect(200);
+      assert.deepEqual(
+        options.body.candidates.map((c: { id: string }) => c.id).sort(),
+        shared.body.map((c: { id: string }) => c.id).sort(),
+      );
+      const dashboard = await member.agent.get('/api/dashboard').expect(200);
+      assert.equal(dashboard.body.stats.candidates, 5);
+      assert.equal(dashboard.body.stats.verified, 4);
+      assert.deepEqual(dashboard.body.pipeline, { available: 2, inInterview: 2, hired: 1 });
+      assert.deepEqual(dashboard.body.recentCandidates, shared.body);
+    }
+    const otherTeam = await userB.agent.get('/api/candidates').expect(200);
+    assert.equal(otherTeam.body.length, 3);
+    assert.ok(otherTeam.body.every((c: { adminId: string }) => c.adminId === ids.adminB));
+    const teammate = await userA.agent.get(`/api/candidates?ownerId=${ids.userA2}`).expect(200);
+    assert.equal(teammate.body.length, 2);
+    assert.ok(teammate.body.every((c: { ownerId: string }) => c.ownerId === ids.userA2));
+    const spoofed = await userA.agent.get(`/api/candidates?adminId=${ids.adminB}`).expect(200);
+    assert.deepEqual(spoofed.body, []);
+    const spoofedOwner = await userA.agent.get(`/api/candidates?ownerId=${ids.userB}`).expect(200);
+    assert.deepEqual(spoofedOwner.body, []);
+    const spoofedDashboard = await userA.agent
+      .get(`/api/dashboard?adminId=${ids.adminB}`)
+      .expect(200);
+    assert.equal(spoofedDashboard.body.stats.candidates, 0);
+    assert.deepEqual(spoofedDashboard.body.recentCandidates, []);
+  },
+);
 check('only admins and super admins can access the member directory', async () => {
   await root.agent.get('/api/users').expect(200);
   await adminA.agent.get('/api/users').expect(200);
@@ -186,7 +208,12 @@ check('only admins and super admins can access the member directory', async () =
 });
 check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
   await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);
+  await post(userA, '/api/candidates', candidateData(ids.userA2)).expect(403);
   await put(userA, `/api/candidates/${ids.candidates[1]}`, candidateData(ids.userA)).expect(404);
+  await userA.agent
+    .delete(`/api/candidates/${ids.candidates[1]}`)
+    .set('X-CSRF-Token', userA.csrf)
+    .expect(404);
   await put(adminA, `/api/candidates/${ids.candidates[3]}`, candidateData(ids.userA)).expect(404);
   await put(root, `/api/candidates/${ids.candidates[0]}`, candidateData(ids.userB)).expect(400);
   const created = await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201);
@@ -210,6 +237,11 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
   assert.equal(saved.photo, photo);
   assert.equal(saved.whatsappNumber, '+1 202 555 0199');
   assert.equal(saved.telegramId, '@qa');
+  const shared = await userA2.agent.get('/api/candidates').expect(200);
+  assert.deepEqual(
+    shared.body.find((c: { id: string }) => c.id === created.body.id),
+    saved,
+  );
   await userA.agent
     .delete(`/api/candidates/${created.body.id}`)
     .set('X-CSRF-Token', userA.csrf)
@@ -434,7 +466,10 @@ check('account hierarchy cannot be escalated or changed through update payloads'
     ...input,
     role: 'SUPER_ADMIN',
     adminId: ids.adminB,
-  }).expect(200);
+  }).expect(400);
+  await put(adminA, `/api/users/${created.body.id}`, { ...input, role: 'ADMIN' }).expect(403);
+  await put(adminA, `/api/users/${created.body.id}`, { ...input, adminId: ids.adminB }).expect(403);
+  await put(adminA, `/api/users/${created.body.id}`, input).expect(200);
   const updated = (await db.query('SELECT role,admin_id FROM users WHERE id=$1', [created.body.id]))
     .rows[0];
   assert.equal(updated.role, 'USER');
