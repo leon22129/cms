@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react';
 import type { Interview } from '../shared/types';
+import type { CalendarColor } from '../shared/calendar-colors';
+import { calendarColorStyle } from './calendar-colors';
 import { dateInZone, formatInZone } from '../shared/time';
 import { interviewEnd } from '../shared/calendar';
 import { Avatar, Badge, MeetingLink } from './components';
@@ -32,11 +34,13 @@ export type InterviewEventActions = (
 export function InterviewEventPopover({
   panel,
   timeZone,
+  color,
   onClose,
   onEdit,
 }: {
   panel: InterviewEventPanel;
   timeZone: string;
+  color?: CalendarColor;
   onClose: () => void;
   onEdit: () => void;
 }) {
@@ -103,7 +107,8 @@ export function InterviewEventPopover({
       popover="auto"
       role={isMenu ? 'menu' : 'dialog'}
       aria-label={isMenu ? 'Interview actions' : 'Interview details'}
-      className={`interview-popover ${isMenu ? 'interview-context-menu' : 'interview-details'}`}
+      className={`interview-popover ${isMenu ? 'interview-context-menu' : 'interview-details'} ${color ? 'has-calendar-color' : ''}`}
+      style={color ? calendarColorStyle(color) : undefined}
       onToggle={(event) => {
         if (!event.currentTarget.matches(':popover-open')) onClose();
       }}

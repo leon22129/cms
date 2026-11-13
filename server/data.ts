@@ -2,13 +2,13 @@ import type { User, Candidate, Interview, Job } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
 import { pool } from './db';
 
-export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
-  i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", i.step,
+  i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
   FROM interviews i JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
 export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",

@@ -1,0 +1,74 @@
+.week-event.calendar-owned-event,
+.calendar-event.calendar-owned-event {
+  background: var(--event-background);
+  color: var(--event-text);
+  border-color: var(--event-accent);
+}
+.agenda-row.calendar-owned-event,
+.day-interview.calendar-owned-event {
+  background: var(--event-background);
+  border-left: 3px solid var(--event-accent);
+  text-decoration: none;
+}
+.day-interview.calendar-owned-event {
+  padding: 14px 10px;
+  margin: 10px 0;
+  border-top: 0;
+  border-radius: 6px;
+}
+.calendar-owned-event .agenda-name strong,
+.calendar-owned-event .agenda-time strong,
+.calendar-owned-event .day-interview-title,
+.calendar-owned-event .day-time,
+.calendar-owned-event .step-label {
+  color: var(--event-text);
+}
+.calendar-owned-event.event-cancelled .agenda-name strong,
+.calendar-owned-event.event-cancelled .day-interview-title {
+  text-decoration: line-through;
+}
+.calendar-color-key {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+  gap: 8px;
+  font-size: 11px;
+  color: #526449;
+}
+.calendar-color-key > strong {
+  font-weight: 600;
+}
+.calendar-color-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 104px;
+  overflow: auto;
+}
+.calendar-color-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.calendar-color-legend i {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: var(--event-accent);
+}
+.interview-details.has-calendar-color {
+  border-top: 4px solid var(--event-accent);
+}
+.has-calendar-color .interview-detail-toolbar {
+  background: var(--event-background);
+}
+.has-calendar-color .interview-detail-title h2,
+.has-calendar-color .interview-detail-toolbar > span {
+  color: var(--event-text);
+}

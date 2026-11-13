@@ -1,6 +1,6 @@
 import { isTimeZone, zonedInput } from './time';
 
-type Window = { days: number[]; from: number; to: number };
+export type AvailabilityWindow = { days: number[]; from: number; to: number; timeZone: string };
 export type AvailabilityCheck = {
   status: 'available' | 'outside' | 'unknown';
   timeZone: string | null;
@@ -59,14 +59,16 @@ function parseClock(value: string, end: boolean) {
 /** Read explicit working hours without guessing missing timezones or ambiguous AM/PM. */
 export function parseAvailability(
   workingHours: string,
-): { timeZone: string; windows: Window[] } | null {
+): { timeZone: string | null; windows: AvailabilityWindow[] } | null {
   const text = workingHours.trim().replace(/[\u2010-\u2015\u2212]/g, '-');
   const zone = /([A-Za-z_]+(?:\/[A-Za-z0-9_+.-]+)+|UTC|GMT)$/i.exec(text);
   if (!zone || !isTimeZone(zone[1])) return null;
-  const schedule = text.slice(0, zone.index).replace(/[\s,;]+$/, '');
-  if (!schedule) return null;
-  const windows: Window[] = [];
-  for (const part of schedule.split(';')) {
+  const windows: AvailabilityWindow[] = [];
+  for (const row of text.split(';')) {
+    const rowZone = /([A-Za-z_]+(?:\/[A-Za-z0-9_+.-]+)+|UTC|GMT)$/i.exec(row.trim());
+    const timeZone = rowZone?.[1] || zone[1];
+    if (!isTimeZone(timeZone)) return null;
+    const part = (rowZone ? row.trim().slice(0, rowZone.index) : row).replace(/[\s,;]+$/, '');
     const firstTime = part.search(/\d/);
     if (firstTime < 0) return null;
     const days = parseDays(part.slice(0, firstTime));
@@ -92,10 +94,31 @@ export function parseAvailability(
         to < from
       )
         return null;
-      windows.push({ days, from, to });
+      windows.push({ days, from, to, timeZone });
     }
   }
-  return windows.length ? { timeZone: zone[1], windows } : null;
+  const zones = [...new Set(windows.map((window) => window.timeZone))];
+  return windows.length ? { timeZone: zones.length === 1 ? zones[0] : null, windows } : null;
+}
+
+export function availabilityClock(minute: number) {
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+}
+
+/** Canonical text keeps old profiles/API clients compatible while supporting a timezone per row. */
+export function serializeAvailability(windows: AvailabilityWindow[]) {
+  return windows
+    .map((window) => {
+      const days = [...new Set(window.days)].sort((a, b) => a - b);
+      const names =
+        days.length === 7
+          ? 'Every day'
+          : days.join(',') === '1,2,3,4,5'
+            ? 'Mon-Fri'
+            : days.map((day) => dayNames[day][0].toUpperCase() + dayNames[day].slice(1)).join(', ');
+      return `${names} ${availabilityClock(window.from)}-${availabilityClock(window.to)}, ${window.timeZone}`;
+    })
+    .join('; ');
 }
 
 export function checkAvailability(
@@ -138,15 +161,23 @@ export function checkAvailability(
     instant < end;
     instant = Math.floor(instant / 60_000) * 60_000 + 60_000
   ) {
-    const local = zonedInput(instant, availability.timeZone);
-    const day = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
-    const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
-    const allowed = availability.windows.some((window) =>
-      window.from < window.to
+    const localTimes = new Map<string, { day: number; minute: number }>();
+    const allowed = availability.windows.some((window) => {
+      let local = localTimes.get(window.timeZone);
+      if (!local) {
+        const value = zonedInput(instant, window.timeZone);
+        local = {
+          day: new Date(`${value.slice(0, 10)}T12:00:00Z`).getUTCDay(),
+          minute: Number(value.slice(11, 13)) * 60 + Number(value.slice(14, 16)),
+        };
+        localTimes.set(window.timeZone, local);
+      }
+      const { day, minute } = local;
+      return window.from < window.to
         ? window.days.includes(day) && minute >= window.from && minute < window.to
         : (window.days.includes(day) && minute >= window.from) ||
-          (window.days.includes((day + 6) % 7) && minute < window.to),
-    );
+            (window.days.includes((day + 6) % 7) && minute < window.to);
+    });
     if (!allowed)
       return {
         status: 'outside',

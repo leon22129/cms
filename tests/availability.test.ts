@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAvailability, parseAvailability } from '../shared/availability';
+import {
+  checkAvailability,
+  parseAvailability,
+  serializeAvailability,
+} from '../shared/availability';
 
 const hours = 'Mon-Fri 09:00-17:00, America/New_York';
 const status = (workingHours: string, start: string, duration = 60) =>
@@ -79,4 +83,50 @@ test('weekends, full weekdays and midnight boundaries are supported', () => {
   assert.equal(status('Monday-Friday 9:00am-5:00pm, UTC', '2026-11-12T16:00:00Z'), 'available');
   assert.equal(status('Fri-Mon 00:00-24:00, UTC', '2026-11-16T12:00:00Z'), 'available');
   assert.equal(parseAvailability('Mon-Fri 09:00-09:00, UTC'), null);
+});
+
+test('editable availability rows round-trip legacy schedules without losing days or minute precision', () => {
+  for (const text of [
+    hours,
+    'Mon, Wed 09:10-12:20; Tue, Thu 14:00-17:00, UTC',
+    'Every day 00:00-24:00, Asia/Kathmandu',
+    'Fri 22:00-06:00, UTC',
+  ]) {
+    const parsed = parseAvailability(text)!;
+    assert.ok(parsed);
+    assert.deepEqual(parseAvailability(serializeAvailability(parsed.windows)), parsed);
+  }
+  assert.equal(serializeAvailability([]), '');
+});
+
+test('multiple Central Time ranges allow both shifts and reject a meeting crossing the break', () => {
+  const split = serializeAvailability([
+    { days: [1, 2, 3, 4, 5], from: 600, to: 720, timeZone: 'America/Chicago' },
+    { days: [1, 2, 3, 4, 5], from: 840, to: 1020, timeZone: 'America/Chicago' },
+  ]);
+  assert.equal(status(split, '2026-11-12T16:00:00Z'), 'available');
+  assert.equal(status(split, '2026-11-12T20:00:00Z', 180), 'available');
+  assert.equal(status(split, '2026-11-12T17:30:00Z'), 'outside');
+  assert.equal(status(split, '2026-11-12T18:00:00Z'), 'outside');
+  assert.equal(status(split, '2026-07-01T15:00:00Z'), 'available');
+});
+
+test('each availability row uses its own timezone, including adjacent windows and overnight rows', () => {
+  const split = 'Every day 10:00-12:00, America/Chicago; Every day 12:00-14:00, America/Denver';
+  assert.equal(status(split, '2026-11-12T16:00:00Z'), 'available');
+  assert.equal(status(split, '2026-11-12T19:00:00Z'), 'available');
+  assert.equal(status(split, '2026-11-12T18:00:00Z'), 'outside');
+  assert.equal(parseAvailability(split)?.timeZone, null);
+  assert.equal(
+    status('Thu 10:00-12:00, America/Chicago; Thu 18:00-20:00, UTC', '2026-11-12T17:30:00Z'),
+    'available',
+  );
+  assert.equal(
+    status(
+      'Fri 22:00-02:00, America/Chicago; Sat 03:00-05:00, America/New_York',
+      '2026-11-14T07:30:00Z',
+    ),
+    'available',
+  );
+  assert.equal(parseAvailability('10:00-12:00, Invalid/Zone; 14:00-17:00, UTC'), null);
 });

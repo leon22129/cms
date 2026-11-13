@@ -7,6 +7,7 @@ export interface User {
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
   timeZone: string | null;
+  calendarColor: number;
   adminName?: string | null;
   candidateCount?: number;
   interviewCount?: number;
@@ -42,6 +43,8 @@ export interface Interview {
   ownerName: string;
   adminId: string;
   adminName: string;
+  ownerCalendarColor: number;
+  adminCalendarColor: number;
   step: string;
   startsAt: string;
   durationMinutes: number;

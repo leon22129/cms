@@ -15,6 +15,7 @@ model User {
   reviewedById  String?   @map("reviewed_by") @db.Uuid
   reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
   timeZone      String?   @map("time_zone") @db.VarChar(100)
+  calendarColor Int       @default(autoincrement()) @map("calendar_color")
 
   admin      User?       @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
   members    User[]      @relation("AdminUsers")
@@ -40,7 +41,7 @@ model Candidate {
   ownerId        String   @map("owner_id") @db.Uuid
   status         String   @default("TESTING")
   jobStatus      String   @default("AVAILABLE") @map("job_status")
-  workingHours   String   @default("") @map("working_hours") @db.VarChar(200)
+  workingHours   String   @default("") @map("working_hours") @db.VarChar(4000)
   photo          String   @default("")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)

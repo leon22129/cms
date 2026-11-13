@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
 import type { Interview, Options } from '../../shared/types';
+import type { CalendarSlot } from '../../shared/calendar-selection';
 import {
   addDays,
   addMonths,
@@ -14,8 +15,9 @@ import {
   weekStart,
 } from '../../shared/time';
 import { eventsOnDay, interviewEnd, overlaps } from '../../shared/calendar';
+import { calendarColorLegend, interviewColorGroup } from '../../shared/calendar-colors';
 import { queryString } from '../api';
-import { useCurrentTime, useData, useTimeZone } from '../hooks';
+import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
   Avatar,
   Badge,
@@ -28,7 +30,9 @@ import {
 } from '../components';
 import { InterviewForm } from '../forms';
 import { TimeZonePicker } from '../TimeZonePicker';
-import { WeekCalendar, eventClass } from '../WeekCalendar';
+import { WeekCalendar } from '../WeekCalendar';
+import { calendarColorStyle, interviewAppearance } from '../calendar-colors';
+import '../calendar-colors.css';
 import {
   InterviewEventPopover,
   type InterviewEventActions,
@@ -36,6 +40,11 @@ import {
 } from '../InterviewEventPopover';
 
 export function CalendarPage() {
+  const { user } = useAuth();
+  const role = user!.role;
+  const groupLabel = role === 'SUPER_ADMIN' ? 'admin' : 'user';
+  const groupColors = role !== 'USER';
+  const appearance = (interview: Interview) => interviewAppearance(interview, role);
   const [params, setParams] = useSearchParams();
   const timeZone = useTimeZone();
   const now = useCurrentTime();
@@ -46,6 +55,12 @@ export function CalendarPage() {
   const viewParam = params.get('view');
   const mode = viewParam === 'month' || viewParam === 'agenda' ? viewParam : 'week';
   const [editor, setEditor] = useState<Interview | 'new' | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<CalendarSlot | undefined>();
+  const newInterview = (slot?: CalendarSlot) => {
+    setSelectedSlot(slot);
+    setEventPanel(null);
+    setEditor('new');
+  };
   const [eventPanel, setEventPanel] = useState<InterviewEventPanel | null>(null);
   const closeEvent = useCallback(() => setEventPanel(null), []);
   const calendarQuery = params.toString();
@@ -88,6 +103,7 @@ export function CalendarPage() {
   const visibleFrom = dayBoundary(mode === 'week' ? start : monthStart, timeZone);
   const visibleTo = dayBoundary(mode === 'week' ? end : nextMonth, timeZone);
   const visible = (data || []).filter((interview) => overlaps(interview, visibleFrom, visibleTo));
+  const colorLegend = calendarColorLegend(mode === 'agenda' ? visible : data || [], role);
   const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
   const change = (key: string, value: string) => {
@@ -108,7 +124,7 @@ export function CalendarPage() {
         title="Make time for possibility."
         description="Thoughtfully planned interviews. Meaningful next steps."
         actions={
-          <button className="btn btn-primary" onClick={() => setEditor('new')}>
+          <button className="btn btn-primary" onClick={() => newInterview()}>
             <Plus size={17} /> Schedule interview
           </button>
         }
@@ -197,6 +213,12 @@ export function CalendarPage() {
               <p className="week-scroll-hint">Scroll the calendar to see more days and hours.</p>
             )}
           </div>
+          {mode === 'week' && (
+            <p className="week-selection-hint">
+              Click an empty time to schedule, or drag to select a duration. On touchscreens, tap a
+              time.
+            </p>
+          )}
           {loading ? (
             <Loading />
           ) : error ? (
@@ -210,7 +232,12 @@ export function CalendarPage() {
               focusNow={focusNow}
               interviews={data || []}
               timeZone={timeZone}
+              role={role}
               onSelect={move}
+              onCreate={(slot) => {
+                move(slot.datetime.slice(0, 10));
+                newInterview(slot);
+              }}
               eventActions={eventActions}
             />
           ) : mode === 'month' ? (
@@ -240,10 +267,11 @@ export function CalendarPage() {
                         <div className="day-events">
                           {events.slice(0, 3).map((interview) => (
                             <button
-                              className={`calendar-event ${eventClass(interview)}`}
+                              className={`calendar-event ${appearance(interview).className}`}
+                              style={appearance(interview).style}
                               key={interview.id}
                               {...eventActions(interview)}
-                              title={`${interview.name} · ${interview.candidateName}`}
+                              title={`${interview.name} · ${interview.candidateName} · Owner: ${interview.ownerName} · Admin: ${interview.adminName}${interview.status === 'CANCELLED' ? ' · Cancelled' : ''}`}
                             >
                               <span>{time(interview.startsAt)}</span>
                               <strong>{interview.name}</strong>
@@ -265,7 +293,11 @@ export function CalendarPage() {
             <div className="agenda-view">
               {visible.length ? (
                 visible.map((interview) => (
-                  <div className="agenda-row" key={interview.id}>
+                  <div
+                    className={`agenda-row ${groupColors ? appearance(interview).className : ''}`}
+                    style={appearance(interview).style}
+                    key={interview.id}
+                  >
                     <div className="date-block">
                       <span>
                         {formatInZone(interview.startsAt, timeZone, { weekday: 'short' })}
@@ -293,7 +325,7 @@ export function CalendarPage() {
                   title="A clear calendar"
                   description="Choose a date and schedule your next conversation."
                   action={
-                    <button className="btn btn-secondary" onClick={() => setEditor('new')}>
+                    <button className="btn btn-secondary" onClick={() => newInterview()}>
                       Schedule interview
                     </button>
                   }
@@ -302,20 +334,38 @@ export function CalendarPage() {
             </div>
           )}
           <div className="calendar-footer">
-            <div className="calendar-legend">
-              <span>
-                <i className="event-green" />
-                Screening
-              </span>
-              <span>
-                <i className="event-purple" />
-                Technical
-              </span>
-              <span>
-                <i className="event-orange" />
-                Client & final
-              </span>
-            </div>
+            {groupColors ? (
+              <div className="calendar-color-key" aria-label={`Meeting colors by ${groupLabel}`}>
+                <strong>Colors by {groupLabel}</strong>
+                {colorLegend.length ? (
+                  <ul className="calendar-color-legend">
+                    {colorLegend.map((group) => (
+                      <li key={group.id} style={calendarColorStyle(group.color)}>
+                        <i aria-hidden="true" />
+                        <span>{group.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span>No meetings in this range.</span>
+                )}
+              </div>
+            ) : (
+              <div className="calendar-legend">
+                <span>
+                  <i className="event-green" />
+                  Screening
+                </span>
+                <span>
+                  <i className="event-purple" />
+                  Technical
+                </span>
+                <span>
+                  <i className="event-orange" />
+                  Client & final
+                </span>
+              </div>
+            )}
             <span>
               <Globe2 size={13} />
               {timeZone}
@@ -334,7 +384,7 @@ export function CalendarPage() {
             <button
               className="icon-button"
               aria-label="Add interview on selected date"
-              onClick={() => setEditor('new')}
+              onClick={() => newInterview()}
             >
               <Plus size={20} />
             </button>
@@ -342,7 +392,11 @@ export function CalendarPage() {
           {dayInterviews.length ? (
             <div className="day-interview-list">
               {dayInterviews.map((interview) => (
-                <div className="day-interview" key={interview.id}>
+                <div
+                  className={`day-interview ${groupColors ? appearance(interview).className : ''}`}
+                  style={appearance(interview).style}
+                  key={interview.id}
+                >
                   <div className="day-time">
                     <Clock3 size={13} />
                     {time(interview.startsAt)} – {time(interviewEnd(interview))}
@@ -394,6 +448,7 @@ export function CalendarPage() {
         <InterviewEventPopover
           panel={eventPanel}
           timeZone={timeZone}
+          color={interviewColorGroup(eventPanel.interview, role)?.color}
           onClose={closeEvent}
           onEdit={() => {
             setEditor(eventPanel.interview);
@@ -405,6 +460,8 @@ export function CalendarPage() {
         <InterviewForm
           interview={editor === 'new' ? undefined : editor}
           date={current}
+          slot={editor === 'new' ? selectedSlot : undefined}
+          defaultOwnerId={params.get('ownerId') || undefined}
           onClose={() => setEditor(null)}
         />
       )}

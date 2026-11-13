@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Interview } from '../shared/types';
+import type { Interview, Role } from '../shared/types';
 import {
   addDays,
   dayBoundary,
@@ -10,16 +10,9 @@ import {
 } from '../shared/time';
 import { interviewEnd, weekSegments } from '../shared/calendar';
 import type { InterviewEventActions } from './InterviewEventPopover';
-
-export function eventClass(interview: Interview) {
-  return interview.status === 'CANCELLED'
-    ? 'event-cancelled'
-    : /technical/i.test(interview.step)
-      ? 'event-purple'
-      : /client|final|offer/i.test(interview.step)
-        ? 'event-orange'
-        : 'event-green';
-}
+import { interviewAppearance } from './calendar-colors';
+import type { CalendarSlot } from '../shared/calendar-selection';
+import { WeekTimeSlots } from './WeekTimeSlots';
 
 export function WeekCalendar({
   start,
@@ -29,7 +22,9 @@ export function WeekCalendar({
   focusNow,
   interviews,
   timeZone,
+  role,
   onSelect,
+  onCreate,
   eventActions,
 }: {
   start: string;
@@ -39,7 +34,9 @@ export function WeekCalendar({
   focusNow: number;
   interviews: Interview[];
   timeZone: string;
+  role: Role;
   onSelect: (date: string) => void;
+  onCreate: (slot: CalendarSlot) => void;
   eventActions: InterviewEventActions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -115,13 +112,16 @@ export function WeekCalendar({
               data-date={day}
               key={day}
             >
+              <WeekTimeSlots date={day} timeZone={timeZone} onSelect={onCreate} />
               {columns[index].map(({ interview, top, end, column, columns: count }) => {
-                const description = `${interview.name}, ${interview.candidateName}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, owner: ${interview.ownerName}`;
+                const description = `${interview.name}, ${interview.candidateName}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, owner: ${interview.ownerName}, admin: ${interview.adminName}${interview.status === 'CANCELLED' ? ', Cancelled' : ''}`;
+                const appearance = interviewAppearance(interview, role);
                 return (
                   <button
                     key={interview.id}
-                    className={`week-event ${eventClass(interview)}`}
+                    className={`week-event ${appearance.className}`}
                     style={{
+                      ...appearance.style,
                       top,
                       height: end - top,
                       left: `calc(${(column * 100) / count}% + 2px)`,

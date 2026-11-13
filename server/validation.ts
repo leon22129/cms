@@ -63,7 +63,7 @@ export const candidateSchema = z.object({
   ownerId: uuid,
   status: z.enum(['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']),
   jobStatus: z.enum(['AVAILABLE', 'IN_INTERVIEW', 'HIRED']),
-  workingHours: short(200).default(''),
+  workingHours: short(4000).default(''),
   photo: photo.default(''),
 });
 export const interviewSchema = z.object({

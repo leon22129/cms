@@ -88,7 +88,10 @@ export async function runBrowserCheck() {
     await dialog.getByLabel('Tech stacks', { exact: false }).fill('Playwright, TypeScript');
     await dialog.getByLabel('WhatsApp number').fill('+1 202 555 0199');
     await dialog.getByLabel('Telegram ID').fill('@browser.candidate');
-    await dialog.getByLabel('Working hours', { exact: false }).fill('9 AM–5 PM Eastern');
+    await dialog.getByRole('button', { name: 'Add availability', exact: true }).click();
+    await dialog.getByLabel('Start time 1', { exact: true }).selectOption('540');
+    await dialog.getByLabel('End time 1', { exact: true }).selectOption('1020');
+    await dialog.getByLabel('Timezone 1', { exact: true }).selectOption('America/New_York');
     await dialog.getByLabel('Verification status').selectOption('VERIFIED');
     await dialog.getByRole('button', { name: 'Add candidate', exact: true }).click();
     await expect(dialog).not.toBeVisible();

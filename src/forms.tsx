@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
+import type { CalendarSlot } from '../shared/calendar-selection';
 import { nextPayDate } from '../shared/pay';
 import { api, ApiError, refreshData } from './api';
 import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/availability';
 import { AvailabilityWarning } from './AvailabilityWarning';
+import { AvailabilityEditor } from './AvailabilityEditor';
 import { useAuth, useCurrentTime, useData, useToast, useTimeZone } from './hooks';
 import { dateInZone, formatDate, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
@@ -270,18 +272,10 @@ export function CandidateForm({
                   placeholder="@username"
                 />
               </Field>
-              <Field
-                label="Working hours"
-                className="span-2"
-                hint="Used to check interview availability. Example: Mon-Fri 09:00-17:00, America/New_York. Omit days for every day; separate split hours with commas."
-              >
-                <input
-                  maxLength={200}
-                  value={form.workingHours}
-                  onChange={(e) => set('workingHours', e.target.value)}
-                  placeholder="9:00 AM – 5:00 PM, America/New_York"
-                />
-              </Field>
+              <AvailabilityEditor
+                value={form.workingHours}
+                onChange={(value) => set('workingHours', value)}
+              />
             </FormSection>
             <FormSection title="Progress">
               <Field label="Verification status">
@@ -311,10 +305,14 @@ export function CandidateForm({
 export function InterviewForm({
   interview,
   date,
+  slot,
+  defaultOwnerId,
   onClose,
 }: {
   interview?: Interview;
   date?: string;
+  slot?: CalendarSlot;
+  defaultOwnerId?: string;
   onClose: () => void;
 }) {
   const { user } = useAuth();
@@ -344,12 +342,12 @@ export function InterviewForm({
   const [form, setForm] = useState({
     name: interview?.name || '',
     candidateId: interview?.candidateId || '',
-    ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : defaultOwnerId || ''),
     step: interview?.step || 'Screening',
     datetime: interview
       ? zonedInput(interview.startsAt, timeZone)
-      : `${date || dateInZone(new Date(), timeZone)}T10:00`,
-    durationMinutes: interview?.durationMinutes || 60,
+      : slot?.datetime || `${date || dateInZone(new Date(), timeZone)}T10:00`,
+    durationMinutes: interview?.durationMinutes || slot?.durationMinutes || 60,
     meetingUrl: interview?.meetingUrl || '',
     note: interview?.note || '',
     status: interview?.status || 'SCHEDULED',
@@ -441,7 +439,7 @@ export function InterviewForm({
                     <option value="">Select a candidate</option>
                     {available.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} · {c.position}
+                        {c.name} · {c.ownerName} · {c.position}
                       </option>
                     ))}
                   </select>
@@ -519,11 +517,13 @@ export function InterviewForm({
                     value={form.durationMinutes}
                     onChange={(e) => set('durationMinutes', Number(e.target.value))}
                   >
-                    {[15, 30, 45, 60, 90, 120, 180, 240, 480].map((v) => (
-                      <option key={v} value={v}>
-                        {v} minutes
-                      </option>
-                    ))}
+                    {[...new Set([15, 30, 45, 60, 90, 120, 180, 240, 480, form.durationMinutes])]
+                      .sort((a, b) => a - b)
+                      .map((v) => (
+                        <option key={v} value={v}>
+                          {v} minutes
+                        </option>
+                      ))}
                   </select>
                 </Field>
                 <Field label="Meeting URL" className="span-2">
@@ -661,7 +661,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   <option value="">No candidate</option>
                   {available.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {c.name} · {c.ownerName} · {c.position}
                     </option>
                   ))}
                 </select>
