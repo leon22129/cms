@@ -1,4 +1,4 @@
-import type { Job, PayFrequency } from './types';
+import type { Job, JobPayment, PayFrequency } from './types';
 import { validDateKey } from './time';
 
 export const PAYDAY_ALERT_DAYS = 7;
@@ -63,4 +63,51 @@ export function nextPayDate(schedule: Schedule, from = iso(new Date())): string 
     }
   }
   return null;
+}
+
+/** A decision belongs to one calendar payday, never to the entire recurring schedule. */
+export function nextUnconfirmedPayDate(
+  job: Schedule & { payments: JobPayment[] },
+  from = iso(new Date()),
+): string | null {
+  const confirmed = new Set(
+    job.payments.filter((p) => p.status === 'CONFIRMED').map((p) => p.payDate),
+  );
+  let next = nextPayDate(job, from);
+  while (next && confirmed.has(next)) {
+    next = nextPayDate(job, iso(new Date(Date.parse(`${next}T00:00:00Z`) + dayMs)));
+  }
+  return next;
+}
+
+export type PaymentReminder = {
+  payDate: string;
+  status: 'PENDING' | 'REJECTED';
+  label: string;
+  tone: PaydayAlert['tone'] | 'rejected';
+};
+
+export function paymentReminders(
+  job: Schedule & Pick<Job, 'payments' | 'status'>,
+  today: string,
+): PaymentReminder[] {
+  // Rejected payments remain actionable even after their due date or a schedule/status edit.
+  const reminders: PaymentReminder[] = job.payments
+    .filter((payment) => payment.status === 'REJECTED')
+    .map((payment) => ({
+      payDate: payment.payDate,
+      status: 'REJECTED',
+      label: 'Payment rejected',
+      tone: 'rejected',
+    }));
+  const next = nextUnconfirmedPayDate(job, today);
+  const alert = paydayAlert({ status: job.status, nextPayDate: next }, today);
+  if (next && alert && !reminders.some((payment) => payment.payDate === next)) {
+    reminders.push({ payDate: next, status: 'PENDING', label: alert.label, tone: alert.tone });
+  }
+  return reminders.sort(
+    (a, b) =>
+      Number(b.status === 'REJECTED') - Number(a.status === 'REJECTED') ||
+      a.payDate.localeCompare(b.payDate),
+  );
 }

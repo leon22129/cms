@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BriefcaseBusiness,
-  BellRing,
   CalendarClock,
   Download,
   Landmark,
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { Job, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { nextPayDate, paydayAlert, PAYDAY_ALERT_DAYS } from '../../shared/pay';
+import { nextUnconfirmedPayDate, paymentReminders } from '../../shared/pay';
 import { dateInZone, formatDate } from '../../shared/time';
 import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import { queryString } from '../api';
@@ -28,6 +27,7 @@ import {
   exportCsv,
 } from '../components';
 import { JobForm } from '../forms';
+import { PaymentReminders } from '../PaymentReminders';
 
 export function JobsPage() {
   const [params, setParams] = useSearchParams();
@@ -44,8 +44,8 @@ export function JobsPage() {
   const jobs = useMemo(
     () =>
       (data || []).map((job) => {
-        const dated = { ...job, nextPayDate: nextPayDate(job, today) };
-        return { ...dated, paydayAlert: paydayAlert(dated, today) };
+        const dated = { ...job, nextPayDate: nextUnconfirmedPayDate(job, today) };
+        return { ...dated, paydayAlert: paymentReminders(dated, today)[0] };
       }),
     [data, today],
   );
@@ -56,12 +56,6 @@ export function JobsPage() {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
-  const alerts = rows
-    .filter((job) => job.paydayAlert)
-    .sort(
-      (a, b) =>
-        a.paydayAlert!.daysUntil - b.paydayAlert!.daysUntil || a.company.localeCompare(b.company),
-    );
   const payDate = (date: string) =>
     formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
   const exportRows = () =>
@@ -139,47 +133,7 @@ export function JobsPage() {
         </div>
         <ScopeFilters options={options} />
       </div>
-      <div className="visually-hidden" role="status">
-        {!loading && !error && alerts.length > 0
-          ? `${alerts.length} upcoming ${alerts.length === 1 ? 'payday' : 'paydays'}. ${alerts.filter((job) => job.paydayAlert!.daysUntil === 0).length} today.`
-          : ''}
-      </div>
-      {!loading && !error && alerts.length > 0 && (
-        <section className="payday-alerts" aria-labelledby="payday-alert-title">
-          <div className="payday-alert-heading">
-            <BellRing size={21} aria-hidden="true" />
-            <div>
-              <h2 id="payday-alert-title">
-                Payday reminders <span>{alerts.length}</span>
-              </h2>
-              <p>
-                Active jobs due today or in the next {PAYDAY_ALERT_DAYS} days · {timeZone}
-              </p>
-            </div>
-          </div>
-          <ul className="payday-alert-list">
-            {alerts.map((job) => (
-              <li key={job.id} className={`payday-alert-item payday-${job.paydayAlert!.tone}`}>
-                <span className="payday-alert-job">
-                  <strong>{job.company}</strong>
-                  <span>{job.role}</span>
-                  {job.profileName && <small>Profile: {job.profileName}</small>}
-                  {job.employmentType && <small>{labels[job.employmentType]}</small>}
-                  <small>Owner: {job.ownerName}</small>
-                  {job.candidateName && <small>Candidate: {job.candidateName}</small>}
-                  {job.bankName && <small>Bank: {job.bankName}</small>}
-                </span>
-                <span className="payday-alert-date">
-                  <span className={`payday-badge ${job.paydayAlert!.tone}`}>
-                    {job.paydayAlert!.label}
-                  </span>
-                  <time dateTime={job.nextPayDate!}>{payDate(job.nextPayDate!)}</time>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {data && !error && <PaymentReminders jobs={rows} today={today} timeZone={timeZone} />}
       <section className="panel">
         <div className="tabs-row">
           <div className="tabs">

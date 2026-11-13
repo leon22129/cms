@@ -59,6 +59,13 @@ export interface Interview {
 }
 export type PayFrequency = 'WEEKLY' | 'SEMI_MONTHLY' | 'BI_WEEKLY' | 'MONTHLY';
 export type EmploymentType = 'CONTRACT' | 'EMPLOYEE';
+export type PaymentStatus = 'CONFIRMED' | 'REJECTED';
+export interface JobPayment {
+  payDate: string;
+  status: PaymentStatus;
+  updatedAt: string;
+  updatedByName: string | null;
+}
 export interface Job {
   id: string;
   company: string;
@@ -81,6 +88,7 @@ export interface Job {
   payDay2: number | null;
   payAnchor: string | null;
   nextPayDate: string | null;
+  payments: JobPayment[];
   startDate: string;
   note: string;
 }

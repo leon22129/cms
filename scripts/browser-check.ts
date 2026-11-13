@@ -472,6 +472,61 @@ export async function runBrowserCheck() {
     await expect(jobDialog).not.toBeVisible();
     await expect(browserJob).toContainText('Weekly');
     await page.screenshot({ path: '.tmp/browser/jobs-desktop.png', fullPage: true });
+    const reminders = page.getByRole('region', { name: /^Payday reminders/ });
+    const confirmedPayments = page.getByRole('region', { name: /^Confirmed payments/ });
+    const currentPayment = reminders
+      .locator('.payday-alert-item')
+      .filter({ hasText: 'Browser Company' })
+      .filter({ has: page.locator(`time[datetime="${payday}"]`) });
+    await expect(currentPayment.locator('.payment-profile-badge')).toHaveText(
+      'Alex Browser Profile',
+    );
+    await page.route(
+      '**/api/jobs/*/payments/*',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Payment status could not be saved.' }),
+        }),
+      { times: 1 },
+    );
+    await currentPayment.getByRole('button', { name: /^Reject payment/ }).click();
+    await expect(page.getByRole('alert')).toHaveText('Payment status could not be saved.');
+    await expect(currentPayment).not.toHaveClass(/payday-rejected/);
+    await currentPayment.getByRole('button', { name: /^Reject payment/ }).click();
+    await expect(currentPayment).toHaveClass(/payday-rejected/);
+    await expect(currentPayment).toHaveCSS('background-color', 'rgb(255, 214, 206)');
+    await expect(browserJob).toHaveClass(/payday-rejected/);
+    await page.reload();
+    await expect(currentPayment).toContainText('Payment failed');
+    await currentPayment.getByRole('button', { name: /^Confirm payment/ }).click();
+    await expect(currentPayment).toHaveCount(0);
+    await expect(confirmedPayments.locator('.payment-profile-badge')).toHaveText(
+      'Alex Browser Profile',
+    );
+    await expect(confirmedPayments.locator('.payday-confirmed')).toHaveCSS(
+      'background-color',
+      'rgb(227, 244, 231)',
+    );
+    await expect(confirmedPayments.locator(`time[datetime="${payday}"]`)).toHaveCount(1);
+    await page.reload();
+    await expect(confirmedPayments.getByText('Payment confirmed', { exact: true })).toBeVisible();
+    // A correction returns the same payday to the failed reminders; it does not create duplicates.
+    await confirmedPayments
+      .getByRole('button', { name: /^Mark payment for Browser Company/ })
+      .click();
+    await expect(currentPayment).toHaveClass(/payday-rejected/);
+    await expect(confirmedPayments).toHaveCount(0);
+    await currentPayment.getByRole('button', { name: /^Confirm payment/ }).click();
+    await expect(confirmedPayments).toBeVisible();
+    const followingPayment = reminders
+      .locator('.payday-alert-item')
+      .filter({ hasText: 'Browser Company' });
+    await expect(followingPayment).toContainText('Payment in 7 days');
+    await followingPayment.getByRole('button', { name: /^Reject payment/ }).click();
+    await expect(followingPayment).toHaveClass(/payday-rejected/);
+    await page.screenshot({ path: '.tmp/browser/payment-decisions-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();
     await page.getByRole('button', { name: 'Add team member' }).click();
     await page.getByRole('dialog').getByLabel('Full name *').fill('Browser User');
@@ -619,6 +674,23 @@ export async function runBrowserCheck() {
     await expect(mobile.getByText('My own interview', { exact: true }).first()).toBeVisible();
     await expect(mobile.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
     await mobile.goto(`${origin}/jobs`);
+    const mobileFailedPayment = mobile
+      .getByRole('region', { name: /^Payday reminders/ })
+      .locator('.payday-rejected')
+      .filter({ hasText: 'Browser Company' });
+    await expect(mobileFailedPayment.locator('.payment-profile-badge')).toHaveText(
+      'Alex Browser Profile',
+    );
+    await mobile.screenshot({ path: '.tmp/browser/payment-decisions-mobile.png', fullPage: true });
+    await mobileFailedPayment.getByRole('button', { name: /^Confirm payment/ }).click();
+    await expect(mobileFailedPayment).toHaveCount(0);
+    await expect(
+      mobile.getByRole('region', { name: /^Confirmed payments/ }).locator('.payday-confirmed'),
+    ).toHaveCount(2);
+    await mobile.reload();
+    await expect(
+      mobile.getByRole('region', { name: /^Confirmed payments/ }).locator('.payment-profile-badge'),
+    ).toHaveCount(2);
     await expect(mobile.getByRole('row').filter({ hasText: 'Browser Company' })).toContainText(
       'Alex Browser Profile',
     );
@@ -747,6 +819,15 @@ export async function runBrowserCheck() {
     await peerPage.close();
     if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
     console.log(`Browser checks passed. Screenshots: ${path.resolve('.tmp/browser')}`);
+  } catch (error) {
+    if (errors.length) console.error(`Browser page errors: ${errors.join('; ')}`);
+    for (const [index, page] of (
+      browser?.contexts().flatMap((context) => context.pages()) || []
+    ).entries())
+      await page
+        .screenshot({ path: `.tmp/browser/failure-${index}.png`, fullPage: true })
+        .catch(() => {});
+    throw error;
   } finally {
     await browser?.close();
     if (server)

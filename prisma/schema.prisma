@@ -18,13 +18,14 @@ model User {
   timeZone      String?   @map("time_zone") @db.VarChar(100)
   calendarColor Int       @default(autoincrement()) @map("calendar_color")
 
-  admin      User?       @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
-  members    User[]      @relation("AdminUsers")
-  reviewer   User?       @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
-  reviews    User[]      @relation("AccountReviews")
-  candidates Candidate[]
-  interviews Interview[]
-  jobs       Job[]
+  admin          User?        @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
+  members        User[]       @relation("AdminUsers")
+  reviewer       User?        @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
+  reviews        User[]       @relation("AccountReviews")
+  candidates     Candidate[]
+  interviews     Interview[]
+  jobs           Job[]
+  paymentUpdates JobPayment[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -112,12 +113,28 @@ model Job {
   note            String    @default("")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
-  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
+  candidate Candidate?   @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
+  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
+  payments  JobPayment[]
 
   @@index([ownerId], map: "jobs_owner_idx")
   @@index([candidateId], map: "jobs_candidate_idx")
   @@map("jobs")
+}
+
+model JobPayment {
+  jobId     String   @map("job_id") @db.Uuid
+  payDate   DateTime @map("pay_date") @db.Date
+  status    String
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  job      Job   @relation(fields: [jobId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "job_payments_job_id_fkey")
+  reviewer User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "job_payments_updated_by_fkey")
+
+  @@id([jobId, payDate], map: "job_payments_pkey")
+  @@map("job_payments")
 }
 
 model Session {

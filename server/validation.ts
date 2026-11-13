@@ -150,6 +150,13 @@ export const jobSchema = z
           'Choose valid pay days (first day before second day) or a weekly/bi-weekly reference date.',
       });
   });
+export const jobPaymentSchema = z
+  .object({
+    payDate: date,
+    status: z.enum(['CONFIRMED', 'REJECTED']),
+    expectedStatus: z.enum(['PENDING', 'CONFIRMED', 'REJECTED']),
+  })
+  .strict();
 export const filtersSchema = z.object({
   adminId: uuid.optional(),
   ownerId: uuid.optional(),

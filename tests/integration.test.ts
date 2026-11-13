@@ -688,6 +688,79 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     .expect(200);
 });
 check(
+  'payment decisions persist per payday, enforce ownership, and reject conflicting updates',
+  async () => {
+    const input = { ...jobData(null, ids.userA), payFrequency: 'WEEKLY', payAnchor: '2026-11-06' };
+    const { id } = (await post(userA, '/api/jobs', input).expect(201)).body;
+    const route = (date = '2026-11-13') => `/api/jobs/${id}/payments/${date}`;
+    const read = async (login = userA) =>
+      (await login.agent.get('/api/jobs').expect(200)).body.find(
+        (job: { id: string }) => job.id === id,
+      );
+    try {
+      const reject = { status: 'REJECTED', expectedStatus: 'PENDING' };
+      await supertest(app).put(route()).send(reject).expect(403);
+      await userA.agent.put(route()).send(reject).expect(403);
+      await put(userB, route(), reject).expect(404);
+      await put(userA2, route(), reject).expect(404);
+      await put(userA, route('2026-02-30'), reject).expect(400);
+      await put(userA, route('2026-11-14'), reject).expect(400);
+      await put(userA, route(), { ...reject, status: 'PAID' }).expect(400);
+      await put(userA, route(), { status: 'CONFIRMED' }).expect(400);
+      assert.deepEqual((await read()).payments, []);
+      const results = await Promise.all([
+        put(userA, route(), reject),
+        put(adminA, route(), { status: 'CONFIRMED', expectedStatus: 'PENDING' }),
+      ]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      const first = (await read()).payments[0];
+      assert.equal((await read()).payments.length, 1);
+      await put(userA, route(), { status: first.status, expectedStatus: 'PENDING' }).expect(200);
+      assert.equal((await read()).payments[0].updatedAt, first.updatedAt);
+      await put(userA, route(), { status: 'REJECTED', expectedStatus: first.status }).expect(200);
+      await put(adminA, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(200);
+      for (const login of [userA, adminA, root]) {
+        const payment = (await read(login)).payments[0];
+        assert.equal(payment.payDate, '2026-11-13');
+        assert.equal(payment.status, 'CONFIRMED');
+        assert.equal(
+          payment.updatedByName,
+          (await adminA.agent.get('/api/auth/session')).body.user.name,
+        );
+      }
+      await put(userA, route(), reject).expect(409);
+      await put(userA, route('2026-11-06'), reject).expect(200);
+      await assert.rejects(
+        db.query("UPDATE job_payments SET status='INVALID' WHERE job_id=$1", [id]),
+        { code: '23514' },
+      );
+      await put(userA, `/api/jobs/${id}`, {
+        ...input,
+        status: 'ON_HOLD',
+        payFrequency: 'MONTHLY',
+        payDay1: 31,
+        payAnchor: null,
+      }).expect(200);
+      assert.equal((await read()).payments.length, 2);
+      // A schedule change must not prevent resolving an older rejected payment.
+      await put(userA, route('2026-11-06'), {
+        status: 'CONFIRMED',
+        expectedStatus: 'REJECTED',
+      }).expect(200);
+      await put(adminA, `/api/jobs/${id}`, { ...input, ownerId: ids.userA2 }).expect(200);
+      await put(userA, route(), { status: 'REJECTED', expectedStatus: 'CONFIRMED' }).expect(404);
+      assert.equal((await read(userA2)).payments.length, 2);
+    } finally {
+      await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
+    }
+    assert.equal(
+      (await db.query('SELECT count(*)::integer AS count FROM job_payments WHERE job_id=$1', [id]))
+        .rows[0].count,
+      0,
+    );
+  },
+);
+check(
   'weekly jobs preserve profile and employment details across edits and scoped reads',
   async () => {
     const input = {

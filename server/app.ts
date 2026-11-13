@@ -12,6 +12,7 @@ import { isTimeZone } from '../shared/time';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import { updateUser } from './user-management';
+import { saveJobPayment } from './payments';
 import { trustedOrigins } from './network';
 import {
   candidates,
@@ -31,6 +32,7 @@ import {
   interviewSchema,
   interviewStepSchema,
   jobSchema,
+  jobPaymentSchema,
   userCreateSchema,
   userUpdateSchema,
   loginSchema,
@@ -583,6 +585,10 @@ export function createApp() {
   });
   app.get('/api/jobs', async (req, res) => {
     res.json(await jobs(actor(req), filtersSchema.parse(req.query)));
+  });
+  app.put('/api/jobs/:id/payments/:payDate', async (req, res) => {
+    const input = jobPaymentSchema.parse({ ...req.body, payDate: req.params.payDate });
+    res.json(await saveJobPayment(actor(req), recordId(req), input));
   });
   app.post('/api/jobs', async (req, res) => {
     const data = jobSchema.parse(req.body);

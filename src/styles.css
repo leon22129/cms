@@ -1884,6 +1884,120 @@ svg {
 .jobs-table .payday-badge {
   margin-top: 7px;
 }
+.payment-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.payment-profile-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid #bed0ea;
+  border-radius: 999px;
+  background: #e9f0fb;
+  color: #244a75;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.payment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.payment-actions .btn {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.payment-confirm {
+  background: #216c43;
+  border: 1px solid #216c43;
+  color: #fff;
+}
+.payment-confirm:hover {
+  background: #185534;
+}
+.payment-reject {
+  background: #fff;
+  border: 1px solid #c14238;
+  color: #a42620;
+}
+.payment-reject:hover {
+  background: #ffe1db;
+}
+.payday-alert-item.payday-rejected {
+  background: #ffd6ce;
+  border: 1px solid #d3493a;
+  border-left: 5px solid #a8231a;
+}
+.payday-alert-list li.payday-rejected + li.payday-rejected {
+  margin-top: 8px;
+  border-top-color: #d3493a;
+}
+.payday-badge.rejected {
+  color: #fff;
+  background: #a8231a;
+}
+.payment-failure-note {
+  color: #8f201a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.jobs-table tbody tr.payday-rejected {
+  background: #ffd6ce;
+}
+.jobs-table tbody tr.payday-rejected:hover {
+  background: #ffc5ba;
+}
+.jobs-table .payday-rejected td:first-child {
+  box-shadow: inset 4px 0 #a8231a;
+}
+.confirmed-payments {
+  background: #f0f9f2;
+  border-color: #a5d1b0;
+}
+.confirmed-payments .payday-alert-heading {
+  color: #21643c;
+}
+.confirmed-payments .payday-alert-heading h2 > span {
+  background: #d6eddb;
+}
+.confirmed-payments .payday-alert-list,
+.confirmed-payments .payday-alert-list li + li {
+  border-top-color: #bfdfc7;
+}
+.payday-alert-item.payday-confirmed {
+  background: #e3f4e7;
+  border-left-color: #2a814b;
+}
+.payday-badge.confirmed {
+  gap: 5px;
+  background: #216c43;
+  color: #fff;
+}
+.payment-reviewed {
+  white-space: normal;
+  text-align: right;
+  max-width: 300px;
+  font-size: 11px;
+  color: #47694d;
+}
+.payment-correction {
+  padding: 5px 0;
+  font-size: 11px;
+  color: #47694d;
+  text-decoration: underline;
+}
+.payment-empty {
+  padding: 16px 0 8px;
+  font-size: 13px;
+  color: #64715c;
+}
 @media (max-width: 600px) {
   .payday-alerts {
     padding: 16px 12px 8px;
@@ -1899,6 +2013,15 @@ svg {
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .payment-actions,
+  .payment-failure-note,
+  .payment-reviewed {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .payment-actions .btn {
+    min-height: 44px;
   }
 }
 .pay-schedule-guide {

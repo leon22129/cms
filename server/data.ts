@@ -1,5 +1,5 @@
 import type { User, Candidate, Interview, Job } from '../shared/types';
-import { nextPayDate } from '../shared/pay';
+import { nextUnconfirmedPayDate } from '../shared/pay';
 import { pool } from './db';
 
 export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
@@ -17,7 +17,12 @@ export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "can
   o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
-  to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note
+  to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'payDate', to_char(p.pay_date, 'YYYY-MM-DD'), 'status', p.status,
+    'updatedAt', p.updated_at, 'updatedByName', reviewer.name
+  ) ORDER BY p.pay_date DESC) FROM job_payments p LEFT JOIN users reviewer ON reviewer.id=p.updated_by
+    WHERE p.job_id=j.id), '[]'::jsonb) AS payments
   FROM jobs j LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=o.admin_id`;
 
 export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
@@ -102,7 +107,7 @@ export async function jobs(user: User, filters: Filters = {}) {
   const s = scope(user, filters);
   return (
     await pool.query<Job>(`${jobSelect} WHERE ${s.where} ORDER BY j.created_at DESC`, s.values)
-  ).rows.map((j) => ({ ...j, nextPayDate: nextPayDate(j) }));
+  ).rows.map((j) => ({ ...j, nextPayDate: nextUnconfirmedPayDate(j) }));
 }
 export async function visibleUsers(user: User) {
   const values: string[] = [];

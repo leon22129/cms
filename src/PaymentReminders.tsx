@@ -1,0 +1,201 @@
+import { useRef, useState } from 'react';
+import { BellRing, CheckCircle2, XCircle } from 'lucide-react';
+import type { Job, PaymentStatus } from '../shared/types';
+import { labels } from '../shared/types';
+import { paymentReminders } from '../shared/pay';
+import { formatDate, formatInZone } from '../shared/time';
+import { api, refreshData } from './api';
+import { useToast } from './hooks';
+
+const payDateLabel = (date: string) =>
+  formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
+
+function PaymentJobDetails({ job }: { job: Job }) {
+  return (
+    <div className="payday-alert-job">
+      <strong>{job.company}</strong>
+      <span>{job.role}</span>
+      {job.profileName && (
+        <small className="payment-profile">
+          Profile: <span className="payment-profile-badge">{job.profileName}</span>
+        </small>
+      )}
+      {job.employmentType && <small>{labels[job.employmentType]}</small>}
+      <small>Owner: {job.ownerName}</small>
+      {job.candidateName && <small>Candidate: {job.candidateName}</small>}
+      {job.bankName && <small>Bank: {job.bankName}</small>}
+    </div>
+  );
+}
+
+export function PaymentReminders({
+  jobs,
+  today,
+  timeZone,
+}: {
+  jobs: Job[];
+  today: string;
+  timeZone: string;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const busy = useRef(false);
+  const toast = useToast();
+  const alerts = jobs
+    .flatMap((job) => paymentReminders(job, today).map((reminder) => ({ job, ...reminder })))
+    .sort(
+      (a, b) =>
+        Number(b.status === 'REJECTED') - Number(a.status === 'REJECTED') ||
+        a.payDate.localeCompare(b.payDate) ||
+        a.job.company.localeCompare(b.job.company),
+    );
+  const confirmed = jobs
+    .flatMap((job) =>
+      job.payments
+        .filter((payment) => payment.status === 'CONFIRMED')
+        .map((payment) => ({ job, ...payment })),
+    )
+    .sort(
+      (a, b) => b.payDate.localeCompare(a.payDate) || a.job.company.localeCompare(b.job.company),
+    );
+
+  async function decide(
+    job: Job,
+    payDate: string,
+    status: PaymentStatus,
+    expectedStatus: PaymentStatus | 'PENDING',
+  ) {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(`${job.id}:${payDate}`);
+    setError('');
+    try {
+      await api(`/jobs/${job.id}/payments/${payDate}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status, expectedStatus }),
+      });
+      toast(status === 'CONFIRMED' ? 'Payment confirmed.' : 'Payment marked as rejected.');
+      refreshData();
+    } catch (e) {
+      setError((e as Error).message);
+      // Refresh after a conflict or uncertain network result before another decision.
+      refreshData();
+    } finally {
+      busy.current = false;
+      setSaving(null);
+    }
+  }
+
+  if (!alerts.length && !confirmed.length) return null;
+  return (
+    <div className="payment-sections">
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <section className="payday-alerts" aria-labelledby="payday-alert-title">
+        <div className="payday-alert-heading">
+          <BellRing size={21} aria-hidden="true" />
+          <div>
+            <h2 id="payday-alert-title">
+              Payday reminders <span>{alerts.length}</span>
+            </h2>
+            <p>Upcoming paydays and rejected payments that need attention · {timeZone}</p>
+          </div>
+        </div>
+        <div className="visually-hidden" role="status">
+          {alerts.length} payment reminders. {confirmed.length} confirmed payments.
+        </div>
+        {!alerts.length ? (
+          <p className="payment-empty">No payments need attention right now.</p>
+        ) : (
+          <ul className="payday-alert-list">
+            {alerts.map(({ job, payDate, status, tone, label }) => (
+              <li key={`${job.id}:${payDate}`} className={`payday-alert-item payday-${tone}`}>
+                <PaymentJobDetails job={job} />
+                <div className="payday-alert-date">
+                  <span className={`payday-badge ${tone}`}>{label}</span>
+                  <time dateTime={payDate}>{payDateLabel(payDate)}</time>
+                  {status === 'REJECTED' && (
+                    <small className="payment-failure-note">Payment failed · Needs attention</small>
+                  )}
+                  <div className="payment-actions">
+                    <button
+                      className="btn payment-confirm"
+                      disabled={saving !== null}
+                      aria-label={`Confirm payment for ${job.company} on ${payDateLabel(payDate)}`}
+                      onClick={() => void decide(job, payDate, 'CONFIRMED', status)}
+                    >
+                      <CheckCircle2 size={15} aria-hidden="true" /> Confirmed
+                    </button>
+                    {status !== 'REJECTED' && (
+                      <button
+                        className="btn payment-reject"
+                        disabled={saving !== null}
+                        aria-label={`Reject payment for ${job.company} on ${payDateLabel(payDate)}`}
+                        onClick={() => void decide(job, payDate, 'REJECTED', status)}
+                      >
+                        <XCircle size={15} aria-hidden="true" /> Rejected
+                      </button>
+                    )}
+                  </div>
+                  {saving === `${job.id}:${payDate}` && (
+                    <small role="status">Saving payment…</small>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {confirmed.length > 0 && (
+        <section
+          className="payday-alerts confirmed-payments"
+          aria-labelledby="confirmed-payment-title"
+        >
+          <div className="payday-alert-heading">
+            <CheckCircle2 size={21} aria-hidden="true" />
+            <div>
+              <h2 id="confirmed-payment-title">
+                Confirmed payments <span>{confirmed.length}</span>
+              </h2>
+              <p>Payments marked as processed by your team.</p>
+            </div>
+          </div>
+          <ul className="payday-alert-list">
+            {confirmed.map(({ job, payDate, updatedAt, updatedByName }) => (
+              <li key={`${job.id}:${payDate}`} className="payday-alert-item payday-confirmed">
+                <PaymentJobDetails job={job} />
+                <div className="payday-alert-date">
+                  <span className="payday-badge confirmed">
+                    <CheckCircle2 size={13} aria-hidden="true" /> Payment confirmed
+                  </span>
+                  <time dateTime={payDate}>{payDateLabel(payDate)}</time>
+                  <small className="payment-reviewed">
+                    {updatedByName || 'Former member'} ·{' '}
+                    {formatInZone(updatedAt, timeZone, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </small>
+                  <button
+                    className="payment-correction"
+                    disabled={saving !== null}
+                    aria-label={`Mark payment for ${job.company} on ${payDateLabel(payDate)} as rejected`}
+                    onClick={() => void decide(job, payDate, 'REJECTED', 'CONFIRMED')}
+                  >
+                    Mark rejected
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
