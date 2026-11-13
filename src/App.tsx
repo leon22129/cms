@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   BriefcaseBusiness,
   CalendarDays,
   ChevronRight,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
   Menu,
   Search,
@@ -40,9 +41,35 @@ function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobile, setMobile] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const LogoutIcon = loggingOut ? LoaderCircle : LogOut;
   const canManageUsers = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 761px)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobile(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+  useEffect(() => {
+    if (!mobile) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobile(false);
+        menuButton.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', dismiss);
+    };
+  }, [mobile]);
   const title =
     [...nav, { to: '/users', label: 'Users' }, { to: '/settings', label: 'Settings' }].find(
       (n) => n.to === location.pathname,
@@ -63,8 +90,12 @@ function Shell() {
   return (
     <div className="app-shell">
       {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
-      <aside className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Main navigation">
-        <div className="sidebar-content">
+      <aside
+        id="main-navigation"
+        className={`sidebar ${mobile ? 'is-open' : ''}`}
+        aria-label="Main navigation"
+      >
+        <div className="sidebar-header">
           <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
             <Logo />
           </Link>
@@ -75,6 +106,8 @@ function Shell() {
           >
             <X size={20} />
           </button>
+        </div>
+        <div className="sidebar-content">
           <div className="workspace-switch">
             <span className="workspace-mark">G</span>
             <div>
@@ -119,76 +152,91 @@ function Shell() {
               </strong>
               <p>A little care goes a long way.</p>
             </div>
-            <div className="sidebar-profile">
-              <Avatar name={user!.name} size="small" />
-              <div>
-                <strong>{user!.name}</strong>
-                <small>{labels[user!.role]}</small>
-              </div>
-            </div>
           </div>
         </div>
         <div className="sidebar-actions">
+          <div className="sidebar-profile">
+            <Avatar name={user!.name} size="small" />
+            <div>
+              <strong>{user!.name}</strong>
+              <small>{labels[user!.role]}</small>
+            </div>
+          </div>
           <button
             type="button"
             className="btn btn-secondary sidebar-logout"
             disabled={loggingOut}
+            aria-busy={loggingOut}
+            aria-label={loggingOut ? 'Logging out' : undefined}
             onClick={() => void logout()}
           >
-            <LogOut size={18} />
-            {loggingOut ? 'Logging out…' : 'Log out'}
+            <LogoutIcon size={18} className={loggingOut ? 'spin' : undefined} aria-hidden="true" />
+            <span>Log out</span>
           </button>
         </div>
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div className="breadcrumbs">
-            <button
-              className="icon-button mobile-menu"
-              aria-label="Open navigation"
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={21} />
-            </button>
-            <span>CMS</span>
-            <ChevronRight size={13} />
-            <strong>{title}</strong>
-          </div>
-          <div className="topbar-right">
-            <form
-              className="global-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                navigate(`/candidates?q=${encodeURIComponent(search)}`);
-                setSearch('');
-              }}
-            >
-              <Search size={16} />
-              <input
-                aria-label="Search candidates globally"
-                placeholder="Search candidates…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </form>
-            <span className="topbar-date">
-              {formatInZone(new Date(), timeZone, {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-              })}
-            </span>
-            <Link to="/settings" aria-label="Account settings">
-              <Avatar name={user!.name} size="small" />
-            </Link>
-            <button
-              className="btn btn-secondary logout-button"
-              disabled={loggingOut}
-              onClick={() => void logout()}
-            >
-              <LogOut size={17} />
-              {loggingOut ? 'Logging out…' : 'Log out'}
-            </button>
+          <div className="topbar-inner">
+            <div className="breadcrumbs">
+              <button
+                ref={menuButton}
+                type="button"
+                className="icon-button mobile-menu"
+                aria-label="Open navigation"
+                aria-controls="main-navigation"
+                aria-expanded={mobile}
+                onClick={() => setMobile(true)}
+              >
+                <Menu size={21} />
+              </button>
+              <span>CMS</span>
+              <ChevronRight size={13} />
+              <strong>{title}</strong>
+            </div>
+            <div className="topbar-right">
+              <form
+                className="global-search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  navigate(`/candidates?q=${encodeURIComponent(search)}`);
+                  setSearch('');
+                }}
+              >
+                <Search size={16} />
+                <input
+                  aria-label="Search candidates globally"
+                  placeholder="Search candidates…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </form>
+              <span className="topbar-date">
+                {formatInZone(new Date(), timeZone, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </span>
+              <Link to="/settings" className="topbar-account" aria-label="Account settings">
+                <Avatar name={user!.name} size="small" />
+              </Link>
+              <button
+                type="button"
+                className="btn btn-secondary logout-button"
+                disabled={loggingOut}
+                aria-busy={loggingOut}
+                aria-label={loggingOut ? 'Logging out' : undefined}
+                onClick={() => void logout()}
+              >
+                <LogoutIcon
+                  size={18}
+                  className={loggingOut ? 'spin' : undefined}
+                  aria-hidden="true"
+                />
+                <span>Log out</span>
+              </button>
+            </div>
           </div>
         </header>
         <main className="main-content">
