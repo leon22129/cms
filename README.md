@@ -139,6 +139,8 @@ Run the resolve command only after the comparison reports no differences and the
 
 ## Fields and behavior
 
+**Appearance:** choose **System default**, **Light**, or **Dark** in **Settings → Appearance**, or use the appearance icon beside your avatar in the top bar. The choice saves automatically to your account and applies across devices. System default follows each device’s light/dark setting, including changes while the app is open. Calendars, forms, tables, and payment reminders support both themes.
+
 **Member avatars:** users, admins, and super admins can upload, replace, or remove their own avatar from **Settings → Change avatar**. In **Members**, click a member's avatar/camera control to update their photo: admins can update users in their team, and super admins can update any member, including another super admin. The add/edit member form also accepts an avatar. Existing account and role editing restrictions still apply.
 
 Avatars accept PNG, JPG, and WebP files up to 1 MB, with a preview before saving. Photos are cropped to a square and resized for display, then stored in PostgreSQL with the member account. They persist across reloads and sign-ins and appear in Members, Settings, the sidebar/header, and record-owner avatars. Removing a photo restores the member's initials. Avatar changes do not require a password change or sign anyone out.

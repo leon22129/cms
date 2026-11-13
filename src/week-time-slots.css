@@ -22,10 +22,10 @@
   flex-direction: column;
   gap: 3px;
   padding: 3px 5px;
-  border: 2px solid #356a9b;
+  border: 2px solid var(--theme-blue-border, #356a9b);
   border-radius: 4px;
-  background: #e4f0fb;
-  color: #204e78;
+  background: var(--theme-blue-soft, #e4f0fb);
+  color: var(--theme-blue-text, #204e78);
   font-size: 10px;
   line-height: 14px;
   text-align: left;
@@ -39,6 +39,6 @@
 .week-selection-hint {
   margin: 0;
   padding: 0 18px 12px;
-  color: #586b4d;
+  color: var(--theme-muted, #586b4d);
   font-size: 11px;
 }

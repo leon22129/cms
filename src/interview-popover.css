@@ -6,13 +6,13 @@
   width: min(400px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  border: 1px solid #dce5d3;
+  border: 1px solid var(--theme-border, #dce5d3);
   border-radius: 12px;
-  background: #fff;
-  color: #344b3b;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-text, #344b3b);
   box-shadow:
-    0 12px 45px #243c3030,
-    0 2px 8px #243c3015;
+    0 12px 45px var(--theme-shadow, #243c3030),
+    0 2px 8px var(--theme-shadow, #243c3015);
 }
 .interview-detail-toolbar {
   display: flex;
@@ -22,13 +22,13 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  border-bottom: 1px solid #edf1e7;
-  background: #fbfcf8;
+  border-bottom: 1px solid var(--theme-border, #edf1e7);
+  background: var(--theme-surface-subtle, #fbfcf8);
 }
 .interview-detail-toolbar > span {
   font-size: 10px;
   letter-spacing: 1.2px;
-  color: #76866b;
+  color: var(--theme-muted, #76866b);
 }
 .interview-detail-body {
   padding: 20px;
@@ -51,7 +51,7 @@
 }
 .interview-detail-row > svg {
   flex-shrink: 0;
-  color: #81956f;
+  color: var(--theme-muted, #81956f);
   margin-top: 2px;
 }
 .interview-detail-row > div {
@@ -74,14 +74,14 @@
 .interview-detail-row small {
   display: block;
   font-size: 11px;
-  color: #75826d;
+  color: var(--theme-muted, #75826d);
   line-height: 1.6;
   margin-top: 3px;
   overflow-wrap: anywhere;
 }
 .interview-detail-row .detail-label {
   display: block;
-  color: #75826d;
+  color: var(--theme-muted, #75826d);
   font-size: 11px;
   margin-bottom: 5px;
 }
@@ -99,7 +99,7 @@
 .interview-detail-row .meeting-link {
   display: inline-flex;
   font-size: 13px;
-  color: #2f654d;
+  color: var(--theme-text, #2f654d);
   font-weight: 600;
 }
 .interview-detail-footer {
@@ -110,8 +110,8 @@
   position: sticky;
   bottom: 0;
   padding: 12px 20px;
-  border-top: 1px solid #edf1e7;
-  background: #fbfcf8;
+  border-top: 1px solid var(--theme-border, #edf1e7);
+  background: var(--theme-surface-subtle, #fbfcf8);
   text-align: right;
 }
 .interview-detail-footer .form-error {
@@ -144,13 +144,13 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #344b3b;
+  color: var(--theme-text, #344b3b);
   text-align: left;
   font-size: 14px;
 }
 .interview-context-menu button:hover,
 .interview-context-menu button:focus-visible {
-  background: #edf3e6;
+  background: var(--theme-surface-tint, #edf3e6);
   outline: none;
 }
 @media (max-width: 600px) {

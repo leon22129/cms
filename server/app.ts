@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { User } from '../shared/types';
 import { isTimeZone } from '../shared/time';
+import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import { updateUser, updateUserAvatar } from './user-management';
@@ -259,7 +260,7 @@ export function createApp() {
     }),
   );
   app.put('/api/auth/preferences', async (req, res) => {
-    const { timeZone } = z
+    const preferences = z
       .object({
         timeZone: z
           .string()
@@ -267,12 +268,28 @@ export function createApp() {
           .min(1)
           .max(100)
           .refine(isTimeZone, 'Choose a valid timezone.')
-          .nullable(),
+          .nullable()
+          .optional(),
+        theme: z.enum(themePreferences).optional(),
       })
       .strict()
+      .refine((value) => value.timeZone !== undefined || value.theme !== undefined, {
+        message: 'Choose a preference to update.',
+      })
       .parse(req.body);
-    await pool.query('UPDATE users SET time_zone=$1 WHERE id=$2', [timeZone, actor(req).id]);
-    res.json({ timeZone });
+    await pool.query(
+      `UPDATE users SET
+        time_zone=CASE WHEN $1 THEN $2 ELSE time_zone END,
+        theme=COALESCE($3, theme)
+       WHERE id=$4`,
+      [
+        preferences.timeZone !== undefined,
+        preferences.timeZone ?? null,
+        preferences.theme ?? null,
+        actor(req).id,
+      ],
+    );
+    res.json(preferences);
   });
   app.put('/api/auth/avatar', async (req, res) => {
     const { avatar } = avatarUpdateSchema.parse(req.body);

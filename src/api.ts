@@ -14,9 +14,11 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, ...options.headers },
   });
-  const data = await response
-    .json()
-    .catch(() => ({ error: 'The server is unavailable. Check that the API is running.' }));
+  const data = await response.json().catch((error: unknown) => {
+    // A cancelled body read must not become a successful object response for a list request.
+    if (options.signal?.aborted) throw error;
+    return { error: 'The server is unavailable. Check that the API is running.' };
+  });
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login')
       window.dispatchEvent(new Event('workspace:unauthorized'));

@@ -27,6 +27,7 @@ import { CalendarPage } from './pages/Calendar';
 import { JobsPage } from './pages/Jobs';
 import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
+import { ThemeControl } from './Theme';
 
 import { Login } from './pages/Login';
 
@@ -209,6 +210,7 @@ function Shell() {
                   day: 'numeric',
                 })}
               </span>
+              <ThemeControl />
               <Link to="/settings" className="topbar-account" aria-label="Account settings">
                 <Avatar name={user!.name} photo={user!.avatar} size="small" />
               </Link>

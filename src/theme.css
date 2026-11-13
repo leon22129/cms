@@ -1,0 +1,164 @@
+/* Existing light colors remain as fallbacks in component styles. */
+:root {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --theme-page: #131b18;
+  --theme-surface: #1c2621;
+  --theme-surface-subtle: #202c25;
+  --theme-surface-tint: #2b382b;
+  --theme-text: #e5ece6;
+  --theme-muted: #afbeb1;
+  --theme-border: #3b4a3f;
+  --theme-accent: #b7d293;
+  --theme-green-text: #b5dbb3;
+  --theme-amber-text: #eac486;
+  --theme-amber-soft: #382f20;
+  --theme-amber-border: #806842;
+  --theme-blue-text: #b2cef2;
+  --theme-blue-soft: #23354b;
+  --theme-blue-border: #526d8c;
+  --theme-purple-text: #d3b9ed;
+  --theme-purple-soft: #342c42;
+  --theme-purple-border: #78608e;
+  --theme-danger-text: #ffb3a9;
+  --theme-danger-soft: #3e2726;
+  --theme-danger-border: #b5655c;
+  --theme-shadow: #00000040;
+  --theme-scrim: #00000080;
+  --green: #32654d;
+  --green-dark: #28553f;
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+  --border: var(--theme-border);
+  --page: var(--theme-page);
+}
+
+.theme-control {
+  position: relative;
+  flex-shrink: 0;
+}
+.topbar .theme-trigger {
+  width: var(--header-control-height);
+  height: var(--header-control-height);
+  border: 1px solid var(--border);
+  color: var(--theme-text, #405045);
+}
+.theme-trigger[aria-expanded='true'] {
+  background: var(--theme-surface-tint, #ebf1df);
+}
+.theme-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 9px);
+  right: 0;
+  width: 196px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--theme-surface, #fff);
+  box-shadow: 0 8px 30px var(--theme-shadow, #152b2420);
+}
+.theme-menu > span {
+  display: block;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--theme-muted, #64715c);
+}
+.theme-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--theme-text, #405045);
+}
+.theme-menu button:hover,
+.theme-menu button[aria-pressed='true'] {
+  background: var(--theme-surface-tint, #ebf1df);
+}
+.theme-check {
+  margin-left: auto;
+}
+.appearance-preference {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 210px);
+  align-items: center;
+  gap: 10px 18px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.appearance-preference > label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.appearance-preference select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--theme-surface, #fff);
+  color: var(--ink);
+}
+.appearance-preference p,
+.appearance-preference > span {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Account colors keep their assigned hue in every calendar view. */
+:root[data-theme='dark']
+  :is(.calendar-owned-event, .has-calendar-color, .calendar-color-legend li) {
+  --calendar-event-background: color-mix(in srgb, var(--event-accent) 23%, #1c2621);
+  --calendar-event-text: color-mix(in srgb, var(--event-accent) 28%, #fff);
+  --calendar-event-accent: color-mix(in srgb, var(--event-accent) 70%, #fff);
+}
+:root[data-theme='dark'] .event-failed .calendar-failed-badge {
+  background: #a8231a;
+  color: #fff;
+}
+:root[data-theme='dark'] .payday-alert-item.payday-rejected,
+:root[data-theme='dark'] .jobs-table tbody tr.payday-rejected {
+  background: #502c29;
+}
+:root[data-theme='dark'] .payday-alert-item.payday-today,
+:root[data-theme='dark'] .jobs-table tbody tr.payday-today {
+  background: #472b28;
+}
+:root[data-theme='dark'] .confirmed-payments,
+:root[data-theme='dark'] .payday-alert-item.payday-confirmed {
+  background: #223b2c;
+}
+:root[data-theme='dark'] .brand-icon i {
+  background: #b7d293;
+}
+:root[data-theme='dark'] .brand-icon i:nth-child(2),
+:root[data-theme='dark'] .brand-icon i:nth-child(3) {
+  background: #698b59;
+}
+:root[data-theme='dark'] .btn-primary:hover {
+  background: #3e785b;
+}
+@media (max-width: 760px) {
+  .theme-menu {
+    right: auto;
+    left: 0;
+  }
+}
+@media (max-width: 480px) {
+  .appearance-preference {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+  .appearance-preference select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

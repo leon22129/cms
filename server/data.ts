@@ -2,7 +2,7 @@ import type { User, Candidate, Interview, Job } from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
 import { pool } from './db';
 
-export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", o.admin_id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"

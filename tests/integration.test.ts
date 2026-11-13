@@ -134,6 +134,44 @@ check('every role can save only their own timezone preference', async () => {
 });
 
 check(
+  'appearance persists per account and preference updates preserve unrelated settings',
+  async () => {
+    await supertest(app).put('/api/auth/preferences').send({ theme: 'dark' }).expect(403);
+    await userA.agent.put('/api/auth/preferences').send({ theme: 'dark' }).expect(403);
+    for (const login of [root, adminA, userA]) {
+      assert.equal((await login.agent.get('/api/auth/session')).body.user.theme, 'system');
+      await put(login, '/api/auth/preferences', {
+        timeZone: 'Europe/London',
+        theme: 'dark',
+      }).expect(200);
+      await put(login, '/api/auth/preferences', { theme: 'light' }).expect(200);
+      const light = (await login.agent.get('/api/auth/session')).body.user;
+      assert.equal(light.theme, 'light');
+      assert.equal(light.timeZone, 'Europe/London');
+      await put(login, '/api/auth/preferences', { timeZone: null }).expect(200);
+      assert.equal((await login.agent.get('/api/auth/session')).body.user.theme, 'light');
+      const nextSession = await signIn(light.email);
+      assert.equal((await nextSession.agent.get('/api/auth/session')).body.user.theme, 'light');
+      assert.equal(
+        (await db.query('SELECT theme FROM users WHERE id=$1', [light.id])).rows[0].theme,
+        'light',
+      );
+      for (const invalid of [
+        {},
+        { theme: null },
+        { theme: 'automatic' },
+        { theme: 'dark', id: ids.userA2 },
+      ]) {
+        await put(login, '/api/auth/preferences', invalid).expect(400);
+      }
+      assert.equal((await login.agent.get('/api/auth/session')).body.user.theme, 'light');
+      await put(login, '/api/auth/preferences', { theme: 'system' }).expect(200);
+    }
+    assert.equal((await userA2.agent.get('/api/auth/session')).body.user.theme, 'system');
+  },
+);
+
+check(
   'avatars persist for every role and avatar-only writes respect account permissions',
   async () => {
     const avatar =

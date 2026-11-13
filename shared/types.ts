@@ -1,3 +1,5 @@
+import type { ThemePreference } from './theme';
+
 export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
 export interface User {
   id: string;
@@ -8,6 +10,7 @@ export interface User {
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
   timeZone: string | null;
+  theme: ThemePreference;
   calendarColor: number;
   adminName?: string | null;
   candidateCount?: number;

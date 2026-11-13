@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http';
 import pg from 'pg';
 import { chromium, expect, type Browser, type Locator } from '@playwright/test';
 import { dateInZone } from '../shared/time';
+import { checkAppearance } from './theme-browser-check';
 
 async function uploadTestAvatar(dialog: Locator) {
   const base64 = await dialog.page().evaluate(() => {
@@ -81,7 +82,8 @@ export async function runBrowserCheck() {
       executablePath: executable,
       args: ['--disable-gpu-shader-disk-cache'],
     });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(origin);
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
@@ -106,6 +108,7 @@ export async function runBrowserCheck() {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back, Alex.' })).toBeVisible();
     await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await checkAppearance(page);
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Change avatar', exact: true }).click();
     const ownAvatar = page.getByRole('dialog', { name: 'Update avatar' });

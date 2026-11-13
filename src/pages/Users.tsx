@@ -12,6 +12,7 @@ import {
 import type { User } from '../../shared/types';
 import { useAuth, useData, useToast, useTimeZone } from '../hooks';
 import { TimeZonePicker } from '../TimeZonePicker';
+import { AppearanceSetting } from '../Theme';
 import { api, refreshData } from '../api';
 import {
   Avatar,
@@ -365,7 +366,7 @@ export function SettingsPage() {
       <PageHeader
         eyebrow="YOUR CORNER OF THE WORKSPACE"
         title="A few personal details."
-        description="Keep your avatar, account information, and password up to date."
+        description="Make yourself at home. Manage your appearance, account, and password."
       />
       {avatarEditor && <MemberAvatarForm member={user!} onClose={() => setAvatarEditor(false)} />}
       <div className="settings-layout">
@@ -417,6 +418,7 @@ export function SettingsPage() {
               </button>
             </div>
           </div>
+          <AppearanceSetting />
           <div className="timezone-preference">
             <TimeZonePicker />
             <p>Applies to your calendars and interview times. Changes save automatically.</p>

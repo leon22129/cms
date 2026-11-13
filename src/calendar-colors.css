@@ -1,13 +1,13 @@
 .week-event.calendar-owned-event,
 .calendar-event.calendar-owned-event {
-  background: var(--event-background);
-  color: var(--event-text);
-  border-color: var(--event-accent);
+  background: var(--calendar-event-background, var(--event-background));
+  color: var(--calendar-event-text, var(--event-text));
+  border-color: var(--calendar-event-accent, var(--event-accent));
 }
 .agenda-row.calendar-owned-event,
 .day-interview.calendar-owned-event {
-  background: var(--event-background);
-  border-left: 3px solid var(--event-accent);
+  background: var(--calendar-event-background, var(--event-background));
+  border-left: 3px solid var(--calendar-event-accent, var(--event-accent));
   text-decoration: none;
 }
 .day-interview.calendar-owned-event {
@@ -21,7 +21,7 @@
 .calendar-owned-event .day-interview-title,
 .calendar-owned-event .day-time,
 .calendar-owned-event .step-label {
-  color: var(--event-text);
+  color: var(--calendar-event-text, var(--event-text));
 }
 .calendar-owned-event.event-cancelled .agenda-name strong,
 .calendar-owned-event.event-cancelled .day-interview-title {
@@ -29,7 +29,7 @@
 }
 .week-event.event-failed,
 .calendar-event.event-failed {
-  border-left: 4px solid var(--event-accent);
+  border-left: 4px solid var(--calendar-event-accent, var(--event-accent));
 }
 .event-failed .calendar-failed-badge {
   display: inline-block;
@@ -46,7 +46,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #813b37;
+  color: var(--theme-danger-text, #813b37);
   font-size: 11px;
 }
 .failed-calendar-key i {
@@ -56,11 +56,11 @@
   background: #bb5a53;
 }
 .interview-details.event-failed {
-  background: var(--event-background);
+  background: var(--calendar-event-background, var(--event-background));
 }
 .interview-details.event-failed .interview-detail-footer {
-  background: #fff5f3;
-  border-color: #e8c6c2;
+  background: var(--theme-danger-soft, #fff5f3);
+  border-color: var(--theme-danger-border, #e8c6c2);
 }
 .calendar-color-key {
   display: grid;
@@ -68,13 +68,13 @@
   min-width: 0;
   gap: 8px;
   font-size: 11px;
-  color: #526449;
+  color: var(--theme-text, #526449);
 }
 .calendar-color-key > strong {
   font-weight: 600;
 }
 .calendar-count-period {
-  color: #65735d;
+  color: var(--theme-muted, #65735d);
   font-size: 11px;
 }
 .calendar-interview-count {
@@ -84,8 +84,8 @@
   min-width: 22px;
   padding: 2px 6px;
   border-radius: 10px;
-  background: var(--event-background);
-  color: var(--event-text);
+  background: var(--calendar-event-background, var(--event-background));
+  color: var(--calendar-event-text, var(--event-text));
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -113,15 +113,15 @@
   height: 10px;
   flex-shrink: 0;
   border-radius: 3px;
-  background: var(--event-accent);
+  background: var(--calendar-event-accent, var(--event-accent));
 }
 .interview-details.has-calendar-color {
-  border-top: 4px solid var(--event-accent);
+  border-top: 4px solid var(--calendar-event-accent, var(--event-accent));
 }
 .has-calendar-color .interview-detail-toolbar {
-  background: var(--event-background);
+  background: var(--calendar-event-background, var(--event-background));
 }
 .has-calendar-color .interview-detail-title h2,
 .has-calendar-color .interview-detail-toolbar > span {
-  color: var(--event-text);
+  color: var(--calendar-event-text, var(--event-text));
 }

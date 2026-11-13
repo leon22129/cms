@@ -17,6 +17,7 @@ model User {
   reviewedById  String?   @map("reviewed_by") @db.Uuid
   reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
   timeZone      String?   @map("time_zone") @db.VarChar(100)
+  theme         String    @default("system") @db.VarChar(10)
   calendarColor Int       @default(autoincrement()) @map("calendar_color")
 
   admin          User?        @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
