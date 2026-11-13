@@ -4,7 +4,6 @@ import {
   BriefcaseBusiness,
   BellRing,
   CalendarClock,
-  ChevronRight,
   Download,
   Landmark,
   MapPin,
@@ -156,28 +155,20 @@ export function JobsPage() {
           </div>
           <ul className="payday-alert-list">
             {alerts.map((job) => (
-              <li key={job.id}>
-                <button
-                  type="button"
-                  className={`payday-alert-item payday-${job.paydayAlert!.tone}`}
-                  aria-label={`View ${job.company} job owned by ${job.ownerName}: ${job.paydayAlert!.label}`}
-                  onClick={() => setEditor(job)}
-                >
-                  <span className="payday-alert-job">
-                    <strong>{job.company}</strong>
-                    <span>{job.role}</span>
-                    <small>Owner: {job.ownerName}</small>
-                    {job.candidateName && <small>Candidate: {job.candidateName}</small>}
-                    {job.bankName && <small>Bank: {job.bankName}</small>}
+              <li key={job.id} className={`payday-alert-item payday-${job.paydayAlert!.tone}`}>
+                <span className="payday-alert-job">
+                  <strong>{job.company}</strong>
+                  <span>{job.role}</span>
+                  <small>Owner: {job.ownerName}</small>
+                  {job.candidateName && <small>Candidate: {job.candidateName}</small>}
+                  {job.bankName && <small>Bank: {job.bankName}</small>}
+                </span>
+                <span className="payday-alert-date">
+                  <span className={`payday-badge ${job.paydayAlert!.tone}`}>
+                    {job.paydayAlert!.label}
                   </span>
-                  <span className="payday-alert-date">
-                    <span className={`payday-badge ${job.paydayAlert!.tone}`}>
-                      {job.paydayAlert!.label}
-                    </span>
-                    <time dateTime={job.nextPayDate!}>{payDate(job.nextPayDate!)}</time>
-                  </span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
+                  <time dateTime={job.nextPayDate!}>{payDate(job.nextPayDate!)}</time>
+                </span>
               </li>
             ))}
           </ul>
@@ -243,6 +234,7 @@ export function JobsPage() {
                   <tr>
                     <th>Company & role</th>
                     <th>Owner</th>
+                    <th>Candidate</th>
                     <th>Background check</th>
                     <th>Laptop</th>
                     <th>Pay schedule</th>
@@ -271,10 +263,10 @@ export function JobsPage() {
                           <div>
                             <strong>{j.ownerName}</strong>
                             <small>{j.adminName}</small>
-                            {j.candidateName && <small>Candidate: {j.candidateName}</small>}
                           </div>
                         </div>
                       </td>
+                      <td>{j.candidateName || <span className="muted">No candidate</span>}</td>
                       <td>
                         <Badge value={j.backgroundCheck} />
                       </td>
