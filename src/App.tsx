@@ -71,7 +71,7 @@ function Shell() {
     };
   }, [mobile]);
   const title =
-    [...nav, { to: '/users', label: 'Mmembers' }, { to: '/settings', label: 'Settings' }].find(
+    [...nav, { to: '/users', label: 'Members' }, { to: '/settings', label: 'Settings' }].find(
       (n) => n.to === location.pathname,
     )?.label || 'Workspace';
   async function logout() {
@@ -125,7 +125,7 @@ function Shell() {
             {canManageUsers && (
               <NavLink to="/users" onClick={() => setMobile(false)}>
                 <Users size={19} />
-                <span>Mmembers</span>
+                <span>Members</span>
               </NavLink>
             )}
             <NavLink to="/settings" onClick={() => setMobile(false)}>

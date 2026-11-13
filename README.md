@@ -36,9 +36,9 @@ npm run dev
 
 Open **http://127.0.0.1:5173** and sign in with email and password. The server provisions the initial super admin automatically. Its default email is `superadmin@workspace.com`. Configure `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (at least 8 characters), and optionally `SUPER_ADMIN_NAME` in `.env` before the first startup. If no local password is configured, a random password is saved in `.local/superadmin-credentials.txt`. Existing super admin accounts and passwords are preserved on restart. There is no public owner registration, setup token, or workspace creation screen.
 
-The super admin creates admins from **Mmembers**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate, interview, and job owners must be users. Create candidates before scheduling interviews. Jobs require a user owner; a candidate is optional.
+The super admin creates admins from **Members**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate, interview, and job owners must be users. Create candidates before scheduling interviews. Jobs require a user owner; a candidate is optional.
 
-Super admins can also create other super admins: **Mmembers → Add team member → Role: Super admin**. Every super admin has the same full-system access, can create more super admins, and can approve admin registrations. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
+Super admins can also create other super admins: **Members → Add team member → Role: Super admin**. Every super admin has the same full-system access, can create more super admins, and can approve admin registrations. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
 
 **Super admin is a global role.** Admin accounts belong to the system and are never assigned to a specific super admin. Every super admin can see and manage every admin, regardless of who created or approved the account. Only users are assigned to admins, and candidates are owned by users. The stored approval reviewer is an audit record and never determines ownership or access.
 
@@ -47,10 +47,10 @@ Super admins can also create other super admins: **Mmembers → Add team member 
 - Anyone can choose **Create an account** from the sign-in page.
 - A **user** selects an approved admin. The new account stays **Pending** until that selected admin approves it.
 - An **admin** registers without selecting a team. The account stays **Pending** until the super admin approves it.
-- The responsible reviewer sees the request in **Mmembers → Pending approval** and can **Approve** or **Reject** it.
+- The responsible reviewer sees the request in **Members → Pending approval** and can **Approve** or **Reject** it.
 - Pending and rejected accounts cannot sign in, use authenticated APIs, or be selected as record owners. Pending admins do not appear in the registration admin selector.
 - Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
-- Accounts show Active, Pending, or Rejected in the Mmembers table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
+- Accounts show Active, Pending, or Rejected in the Members table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
 The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing or source files have changed, applies committed Prisma migrations, and starts the app. After copying updated source code, stop the running server with Ctrl+C and run `npm start` again. A content fingerprint prevents an existing old build from hiding new features; unchanged builds start without rebuilding.
 
@@ -123,14 +123,14 @@ Run the resolve command only after the comparison reports no differences and the
 | ----------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
 | Super admin | All records                                          | All records; filter by admin or owner                                                | Create/edit/delete admins and users        |
 | Admin       | All candidates owned by users assigned to that admin | Every interview/job owned by those users                                             | Create/edit/delete users in their own team |
-| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | No access to the Mmembers page             |
+| User        | Create, view, edit, and delete their own candidates  | Manage their own interviews/jobs; choose any candidate belonging to their admin team | No access to the Members page             |
 
 - The API derives scope from the signed-in account on every request. Query parameters cannot expand access.
-- The Mmembers page and member directory API are available only to admins and super admins. Users do not see the navigation item, and direct visits to `/users` redirect to Overview. User account settings and same-admin candidate selection remain available.
+- The Members page and member directory API are available only to admins and super admins. Users do not see the navigation item, and direct visits to `/users` redirect to Overview. User account settings and same-admin candidate selection remain available.
 - An interview owner and candidate must belong to the same admin team, including when created by the super admin. Jobs are owned by users; if a candidate is linked, it must belong to that owner's admin team.
 - **View calendar** on an admin opens all interviews under that admin. On a user, it opens only interviews owned by that user.
 - Users can select another user's candidate **within the same admin team** when scheduling interviews. They cannot modify that candidate's profile.
-- Super admins can change **Admin ↔ User** in **Mmembers → Edit → Role**. Promoting a user with records requires choosing another active user in the same team to receive all their candidates, interviews, and jobs. Demoting an admin requires choosing an active admin for that account and its entire team; existing record owners and candidate links are preserved. The form shows the affected record/member counts before saving. Changes are atomic, preserve account approval status and calendar color assignments, and sign affected accounts out. Existing super admin accounts cannot be changed through this control.
+- Super admins can change **Admin ↔ User** in **Members → Edit → Role**. Promoting a user with records requires choosing another active user in the same team to receive all their candidates, interviews, and jobs. Demoting an admin requires choosing an active admin for that account and its entire team; existing record owners and candidate links are preserved. The form shows the affected record/member counts before saving. Changes are atomic, preserve account approval status and calendar color assignments, and sign affected accounts out. Existing super admin accounts cannot be changed through this control.
 - Admins can edit their users' account details but cannot change roles. Moving a user between teams independently is not supported. Candidate ownership can be reassigned by an admin/super admin within the existing team.
 - Referenced accounts and candidates cannot be deleted until their dependent records are reassigned or deleted. The super admin cannot be deleted.
 - Account passwords are hashed with bcrypt. Sessions are stored in PostgreSQL; cookies are HTTP-only and SameSite=Lax. Mutations require a session-bound CSRF token. Sign-in and registration are rate limited. Resetting a user's password revokes their sessions. Account approval is checked on every authenticated request.

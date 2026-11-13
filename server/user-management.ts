@@ -39,7 +39,7 @@ export async function updateUser(
     if (data.expectedRole && data.expectedRole !== target.role)
       throw new HttpError(
         409,
-        'This account’s role has changed. Refresh the Mmembers page and try again.',
+        'This account’s role has changed. Refresh the Members page and try again.',
       );
     const role = data.role || target.role;
     const changed = role !== target.role;

@@ -102,13 +102,13 @@ export async function runBrowserCheck() {
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
     // Admin links show every user under that admin; user links show the individual's interviews.
-    await page.getByRole('link', { name: 'Mmembers', exact: true }).click();
+    await page.getByRole('link', { name: 'Members', exact: true }).click();
     let row = page.getByRole('row').filter({ hasText: 'maya@workspace.local' });
     await row.getByRole('link', { name: 'View calendar' }).click();
     await expect(page).toHaveURL(new RegExp(`adminId=${ids.adminA}`));
     await expect(page.getByText('Maya Chen’s team calendar', { exact: true })).toBeVisible();
     await expect(page.getByText('Backend screening', { exact: true })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Mmembers', exact: true }).click();
+    await page.getByRole('link', { name: 'Members', exact: true }).click();
     row = page.getByRole('row').filter({ hasText: 'eli@workspace.local' });
     await row.getByRole('link', { name: 'View calendar' }).click();
     await expect(page).toHaveURL(new RegExp(`ownerId=${ids.userA2}`));
@@ -209,7 +209,7 @@ export async function runBrowserCheck() {
         .getByText('Monthly', { exact: true }),
     ).toBeVisible();
     await page.screenshot({ path: '.tmp/browser/jobs-desktop.png', fullPage: true });
-    await page.getByRole('link', { name: 'Mmembers', exact: true }).click();
+    await page.getByRole('link', { name: 'Members', exact: true }).click();
     await page.getByRole('button', { name: 'Add team member' }).click();
     await page.getByRole('dialog').getByLabel('Full name *').fill('Browser User');
     await page.getByRole('dialog').getByLabel('Email address *').fill('browser.user@example.com');
@@ -231,7 +231,7 @@ export async function runBrowserCheck() {
     await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
     await expect(
-      mobile.getByRole('link', { name: 'Mmembers', exact: true, includeHidden: true }),
+      mobile.getByRole('link', { name: 'Members', exact: true, includeHidden: true }),
     ).toHaveCount(0);
     await mobile.goto(`${origin}/users`);
     await expect(mobile).toHaveURL(`${origin}/`);
@@ -243,7 +243,7 @@ export async function runBrowserCheck() {
     );
     if (overflow) throw new Error('Mobile page has horizontal overflow.');
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
-    await expect(mobile.getByRole('link', { name: 'Mmembers', exact: true })).toHaveCount(0);
+    await expect(mobile.getByRole('link', { name: 'Members', exact: true })).toHaveCount(0);
     await expect(mobile.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
     await mobile.getByRole('link', { name: 'Candidates', exact: true }).click();
     await expect(mobile.getByText('Priya Sharma', { exact: true })).toHaveCount(0);
@@ -305,7 +305,7 @@ export async function runBrowserCheck() {
     await expect(
       userApplicant.getByText('Your account is waiting for approval from your selected admin.'),
     ).toBeVisible();
-    await applicant.getByRole('link', { name: 'Mmembers', exact: true }).click();
+    await applicant.getByRole('link', { name: 'Members', exact: true }).click();
     const userRequest = applicant
       .locator('.approval-request')
       .filter({ hasText: 'approval.user@example.com' });
@@ -355,7 +355,7 @@ export async function runBrowserCheck() {
     await peerPage.getByLabel('Password', { exact: true }).fill('Test123!');
     await peerPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
-    await peerPage.getByRole('link', { name: 'Mmembers', exact: true }).click();
+    await peerPage.getByRole('link', { name: 'Members', exact: true }).click();
     await expect(
       peerPage.getByRole('row').filter({ hasText: 'superadmin@workspace.local' }),
     ).toBeVisible();
