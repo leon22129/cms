@@ -3,6 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      html {
+        background: #f6f7f4;
+        color: #263b32;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']) {
+          background: #131b18;
+          color: #e5ece6;
+          color-scheme: dark;
+        }
+      }
+      html[data-theme='dark'] {
+        background: #131b18;
+        color: #e5ece6;
+        color-scheme: dark;
+      }
+    </style>
     <script src="/theme-init.js"></script>
     <meta name="theme-color" content="#152b24" />
     <meta

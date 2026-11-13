@@ -9,7 +9,7 @@
   --theme-surface-subtle: #202c25;
   --theme-surface-tint: #2b382b;
   --theme-text: #e5ece6;
-  --theme-muted: #afbeb1;
+  --theme-muted: #c0cdc2;
   --theme-border: #3b4a3f;
   --theme-accent: #b7d293;
   --theme-green-text: #b5dbb3;
@@ -33,6 +33,29 @@
   --muted: var(--theme-muted);
   --border: var(--theme-border);
   --page: var(--theme-page);
+}
+
+/* Give content and native controls their own foreground, including disabled values. */
+:root[data-theme='dark'] :where(#root, .app-shell, .main-shell, .modal-body) {
+  color: var(--theme-text);
+}
+:root[data-theme='dark'] :is(input, select, textarea, option, optgroup) {
+  color: var(--theme-text);
+  -webkit-text-fill-color: var(--theme-text);
+  caret-color: var(--theme-text);
+}
+:root[data-theme='dark'] :is(input, textarea)::placeholder {
+  color: var(--theme-muted);
+  -webkit-text-fill-color: var(--theme-muted);
+  opacity: 1;
+}
+:root[data-theme='dark'] :is(input, select, textarea):disabled {
+  color: var(--theme-muted);
+  -webkit-text-fill-color: var(--theme-muted);
+  opacity: 1;
+}
+:root[data-theme='dark'] button:disabled {
+  opacity: 0.8;
 }
 
 .theme-control {
@@ -145,6 +168,12 @@
 }
 :root[data-theme='dark'] .btn-primary:hover {
   background: #3e785b;
+}
+/* Browser autofill paints over normal input backgrounds. */
+:root[data-theme='dark'] input:-webkit-autofill {
+  -webkit-text-fill-color: var(--theme-text);
+  caret-color: var(--theme-text);
+  box-shadow: inset 0 0 0 1000px var(--theme-surface);
 }
 @media (max-width: 760px) {
   .theme-menu {
