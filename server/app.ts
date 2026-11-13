@@ -12,6 +12,7 @@ import { isTimeZone } from '../shared/time';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import { updateUser } from './user-management';
+import { trustedOrigins } from './network';
 import {
   candidates,
   interviews,
@@ -91,6 +92,7 @@ export function createApp() {
     throw new Error('Set SESSION_SECRET to at least 32 random characters in .env.');
   if (production && !process.env.APP_ORIGIN?.startsWith('https://'))
     throw new Error('Production requires an https:// APP_ORIGIN.');
+  const allowedOrigins = trustedOrigins(production);
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
   app.use(
@@ -133,17 +135,7 @@ export function createApp() {
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const origin = req.get('origin');
-      const allowedOrigin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173';
-      if (
-        origin &&
-        origin !== allowedOrigin &&
-        !(
-          !production &&
-          ['http://localhost:5173', 'http://127.0.0.1:4000', 'http://localhost:4000'].includes(
-            origin,
-          )
-        )
-      )
+      if (origin && !allowedOrigins.has(origin))
         throw new HttpError(403, 'This request came from an untrusted origin.');
       const csrf = req.get('x-csrf-token') || '';
       if (!req.session.csrfToken || !secureEqual(csrf, req.session.csrfToken))

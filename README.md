@@ -52,7 +52,25 @@ Super admins can also create other super admins: **Users → Add team member →
 
 The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing or source files have changed, applies committed Prisma migrations, and starts the app. After copying updated source code, stop the running server with Ctrl+C and run `npm start` again. A content fingerprint prevents an existing old build from hiding new features; unchanged builds start without rebuilding.
 
-## Run on another laptop
+## Open the app from another laptop at home
+
+Run the app and PostgreSQL on one laptop. Other devices on the same home network only need a browser.
+
+1. Set `HOST=0.0.0.0` in the host laptop's `.env`.
+2. Restart with `npm start`. The terminal prints **Open from another device: http://YOUR_LAN_IP:4000**.
+3. Open that address on the other laptop. `localhost` and `127.0.0.1` always refer to the device whose browser you are using.
+
+Keep the host laptop awake and running. The app uses its existing PostgreSQL connection for all devices. For development, `npm run dev` also exposes Vite on port 5173 when `HOST=0.0.0.0`; use the host laptop's LAN address with `:5173`.
+
+If Windows Firewall blocks access, open **PowerShell as Administrator** on the host laptop and allow these two ports from the local subnet:
+
+```powershell
+New-NetFirewallRule -DisplayName "CMS Home Network" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 4000,5173 -RemoteAddress LocalSubnet -Profile Private,Public
+```
+
+The app prints the current LAN address after every restart. Restart it if the Wi-Fi address changes. Home-network origins are enabled only for the host's own LAN addresses when network listening is enabled; session and CSRF checks remain in place. Production continues to require the explicit HTTPS `APP_ORIGIN`.
+
+## Move the project to another laptop
 
 Copy the source code and `package-lock.json`, install Node.js, and configure `.env` with a PostgreSQL connection the new laptop can reach. Then run:
 

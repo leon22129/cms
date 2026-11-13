@@ -7,7 +7,7 @@
     "predev": "npm run db:deploy",
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch server/index.ts",
-    "dev:client": "vite --host 127.0.0.1",
+    "dev:client": "vite",
     "build": "tsc --noEmit && vite build && tsup server/index.ts server/scripts/setup.ts --format esm --platform node --out-dir dist/server --external pg-native",
     "postbuild": "node scripts/ensure-build.mjs --record",
     "prestart": "node scripts/ensure-build.mjs && npm run db:deploy",
