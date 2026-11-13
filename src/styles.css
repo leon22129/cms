@@ -443,6 +443,10 @@ svg {
   padding: 0 12px;
   width: fit-content;
 }
+.sidebar .brand {
+  font-size: 26px;
+  letter-spacing: -1.5px;
+}
 .sidebar-content {
   display: flex;
   flex-direction: column;
@@ -3273,6 +3277,9 @@ svg {
     display: inline-flex;
     width: 40px;
     height: 44px;
+  }
+  .brand-link {
+    padding: 0;
   }
   .mobile-menu {
     margin-left: -6px;

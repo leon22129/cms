@@ -10,12 +10,15 @@ export async function deployTestMigrations(db: Pool) {
   const { database, schema } = (
     await db.query('SELECT current_database() AS database, current_schema() AS schema')
   ).rows[0];
-  if (database !== 'cms_test' || !/^cms_(verify|browser)_[a-f0-9]{16}$/.test(schema)) {
-    throw new Error('Test migrations require a disposable schema in cms_test.');
+  if (
+    !['workspace_test', 'cms_test'].includes(database) ||
+    !/^workspace_(verify|browser)_[a-f0-9]{16}$/.test(schema)
+  ) {
+    throw new Error('Test migrations require a disposable schema in workspace_test.');
   }
   const url = new URL(process.env.TEST_DATABASE_URL!);
-  if (decodeURIComponent(url.pathname) !== '/cms_test') {
-    throw new Error('TEST_DATABASE_URL must point to cms_test.');
+  if (!['/workspace_test', '/cms_test'].includes(decodeURIComponent(url.pathname))) {
+    throw new Error('TEST_DATABASE_URL must point to workspace_test.');
   }
   url.searchParams.set('schema', schema);
   url.searchParams.delete('options');

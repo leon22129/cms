@@ -1,6 +1,6 @@
-# Gather — Candidate Management System
+# Workspace — Candidate Management System
 
-A single-system React + TypeScript application with an Express API and PostgreSQL database named **cms**. Includes candidate profiles, a weekly interview calendar with Month and Agenda options, team management, registration approvals, placements, equipment tracking, and recurring pay schedules. There is one shared system and no workspace creation flow.
+A single-system React + TypeScript application with an Express API and PostgreSQL database named **workspace**. Includes candidate profiles, a weekly interview calendar with Month and Agenda options, team management, registration approvals, placements, equipment tracking, and recurring pay schedules. There is one shared system and no workspace creation flow.
 
 ## Run locally
 
@@ -12,17 +12,19 @@ npm install
 
 Start your installed PostgreSQL service. The app connects directly to the server specified by `DATABASE_URL`; it does not start a database inside the project folder.
 
-Copy `.env.example` to `.env`, set your PostgreSQL username and password, and set a random `SESSION_SECRET` (at least 32 characters). For the `bidtracker` account and the `cms` database on port 5432:
+Copy `.env.example` to `.env`, set your PostgreSQL username and password, and set a random `SESSION_SECRET` (at least 32 characters). For the `bidtracker` account and the `workspace` database on port 5432:
 
 ```dotenv
-DATABASE_URL="postgresql://bidtracker:YOUR_PASSWORD@127.0.0.1:5432/cms?schema=public"
+DATABASE_URL="postgresql://bidtracker:YOUR_PASSWORD@127.0.0.1:5432/workspace?schema=public"
 ```
 
-URL-encode reserved characters in the database password. The account needs permission to create `cms`, or you can create the database yourself first. It also needs permission to create tables in the `public` schema. If `cms` already exists and the account cannot create tables, connect to **cms** as its PostgreSQL administrator and run:
+URL-encode reserved characters in the database password. The account needs permission to create `workspace`, or you can create the database yourself first. It also needs permission to create tables in the `public` schema. If `workspace` already exists and the account cannot create tables, connect to **workspace** as its PostgreSQL administrator and run:
 
 ```sql
 GRANT USAGE, CREATE ON SCHEMA public TO bidtracker;
 ```
+
+Existing installations can keep their current connection URLs: the legacy `cms` and `cms_test` database names remain supported. Existing accounts keep their email addresses and passwords. Applied migration files retain their original identifiers so their checksums remain valid. Sign in again after upgrading to create a Workspace session.
 
 Then:
 
@@ -32,7 +34,7 @@ npm run db:setup
 npm run dev
 ```
 
-Open **http://127.0.0.1:5173** and sign in with email and password. The server provisions the initial super admin automatically. Its default email is `superadmin@cms.com`. Configure `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (at least 8 characters), and optionally `SUPER_ADMIN_NAME` in `.env` before the first startup. If no local password is configured, a random password is saved in `.local/superadmin-credentials.txt`. Existing super admin accounts and passwords are preserved on restart. There is no public owner registration, setup token, or workspace creation screen.
+Open **http://127.0.0.1:5173** and sign in with email and password. The server provisions the initial super admin automatically. Its default email is `superadmin@workspace.com`. Configure `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (at least 8 characters), and optionally `SUPER_ADMIN_NAME` in `.env` before the first startup. If no local password is configured, a random password is saved in `.local/superadmin-credentials.txt`. Existing super admin accounts and passwords are preserved on restart. There is no public owner registration, setup token, or workspace creation screen.
 
 The super admin creates admins from **Users**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate, interview, and job owners must be users. Create candidates before scheduling interviews. Jobs require a user owner; a candidate is optional.
 
@@ -65,7 +67,7 @@ Keep the host laptop awake and running. The app uses its existing PostgreSQL con
 If Windows Firewall blocks access, open **PowerShell as Administrator** on the host laptop and allow these two ports from the local subnet:
 
 ```powershell
-New-NetFirewallRule -DisplayName "CMS Home Network" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 4000,5173 -RemoteAddress LocalSubnet -Profile Private,Public
+New-NetFirewallRule -DisplayName "Workspace Home Network" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 4000,5173 -RemoteAddress LocalSubnet -Profile Private,Public
 ```
 
 The app prints the current LAN address after every restart. Restart it if the Wi-Fi address changes. Home-network origins are enabled only for the host's own LAN addresses when network listening is enabled; session and CSRF checks remain in place. Production continues to require the explicit HTTPS `APP_ORIGIN`.
@@ -79,7 +81,7 @@ npm install --include=dev
 npm start
 ```
 
-Open **http://127.0.0.1:4000**. Startup builds the missing `dist` files and provisions the first super admin if needed. Configure `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before the first startup on a fresh database. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `cms` with PostgreSQL's backup tools before starting the app. Copying the source code alone does not transfer database records.
+Open **http://127.0.0.1:4000**. Startup builds the missing `dist` files and provisions the first super admin if needed. Configure `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before the first startup on a fresh database. `127.0.0.1` in `DATABASE_URL` connects to PostgreSQL on that laptop. To share records between laptops, use the same reachable PostgreSQL server address. To move the database to another laptop, export and restore `workspace` with PostgreSQL's backup tools before starting the app. Copying the source code alone does not transfer database records.
 
 The `dist/` directory is generated and excluded from source control. If an older copy reports `Cannot find module ... dist/server/index.js`, run `npm run build` successfully, then `npm start`. The current startup command builds automatically. Run `npm start` from the project root instead of running the compiled file directly.
 
@@ -103,9 +105,9 @@ npm run db:migrate -- --name describe_the_change
 
 Creating migrations requires a shadow database. If your development account cannot create databases, have a separate disposable database provisioned and set `SHADOW_DATABASE_URL`. Applying committed migrations with `db:deploy` does not need a shadow database. Review and commit generated SQL with the schema change. The initial SQL also preserves PostgreSQL CHECK constraints for role ownership, statuses, and pay schedules; maintain those constraints in migration SQL because the Prisma schema does not represent them.
 
-The existing `cms` database has been baselined with `0_init`, preserving its records. Prisma tracks subsequent migrations in `_prisma_migrations`; the old `schema_migrations` table is retained for compatibility. Fresh databases apply `0_init` normally. A restored database that includes `_prisma_migrations` also keeps its migration history.
+Existing installations use the `0_init` baseline, preserving their records. Prisma tracks subsequent migrations in `_prisma_migrations`; the old `schema_migrations` table is retained for compatibility. Fresh databases apply `0_init` normally. A restored database that includes `_prisma_migrations` also keeps its migration history.
 
-When adopting another copy of the original CMS database that has tables but no Prisma history, first verify that it matches the baseline, then mark that baseline as already applied:
+When adopting another copy of the original Workspace database that has tables but no Prisma history, first verify that it matches the baseline, then mark that baseline as already applied:
 
 ```powershell
 npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
@@ -171,7 +173,7 @@ $env:DEMO_PASSWORD = 'choose-your-own-private-demo-password'
 npm run db:demo
 ```
 
-Sign in as `superadmin@gather.local` with the password you chose. Other demo accounts: `maya@gather.local` and `oliver@gather.local` (admins), `nora@gather.local`, `eli@gather.local`, `sofia@gather.local`, and `james@gather.local` (users). All use your chosen demo password. The seed refuses a nonempty database and refuses production mode.
+Sign in as `superadmin@workspace.local` with the password you chose. Other demo accounts: `maya@workspace.local` and `oliver@workspace.local` (admins), `nora@workspace.local`, `eli@workspace.local`, `sofia@workspace.local`, and `james@workspace.local` (users). All use your chosen demo password. The seed refuses a nonempty database and refuses production mode.
 
 ## Verification
 
@@ -180,7 +182,7 @@ npm run build
 npm test
 ```
 
-`npm test` runs pay-date tests. With `TEST_DATABASE_URL` set to a separate database named **cms_test**, it also runs API integration tests and, after a build, browser workflows. Integration tests and browser checks create their own unique schemas, deploy the real Prisma migration history into them, and drop only those schemas afterward. They do not modify `cms` or other test schemas. The test database account must be able to create schemas in `cms_test`.
+`npm test` runs pay-date tests. With `TEST_DATABASE_URL` set to a separate database named **workspace_test**, it also runs API integration tests and, after a build, browser workflows. Integration tests and browser checks create their own unique schemas, deploy the real Prisma migration history into them, and drop only those schemas afterward. They do not modify `workspace` or other test schemas. The test database account must be able to create schemas in `workspace_test`.
 
 Browser checks use installed Chrome or Edge on Windows. Set `BROWSER_PATH` for a different executable; on other platforms install Playwright Chromium (`npx playwright install chromium`). The suite exercises the provisioned super admin login, admin and user registration approvals, candidate creation/editing, same-team candidate selection, admin/user calendar links, placements and pay schedules, direct user creation, session persistence, and mobile layouts. Screenshots are saved under `.tmp/browser/`.
 
@@ -214,7 +216,7 @@ server/app.ts         Authentication, authorization, and CRUD API
 server/bootstrap.ts   Server-side provisioning of the initial super admin
 server/data.ts        Tenant-scoped queries and ownership checks
 prisma/schema.prisma  PostgreSQL models and relations
-prisma/migrations/    Versioned SQL migrations, including the existing CMS baseline
+prisma/migrations/    Versioned SQL migrations, including the existing Workspace baseline
 prisma.config.ts      Prisma connection and super admin seed configuration
 server/validation.ts  Validated request schemas
 shared/               Types, status labels, and pay-date calculations

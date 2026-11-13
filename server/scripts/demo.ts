@@ -13,7 +13,7 @@ async function main() {
   password.parse(process.env.DEMO_PASSWORD);
   await seedDemo(pool, process.env.DEMO_PASSWORD);
   console.log(
-    'Demo workspace created. Sign in as superadmin@gather.local using your DEMO_PASSWORD. Demo data is fictional.',
+    'Demo workspace created. Sign in as superadmin@workspace.local using your DEMO_PASSWORD. Demo data is fictional.',
   );
 }
 main()

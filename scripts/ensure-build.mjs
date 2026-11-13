@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 if (process.argv.includes('--record')) {
   recordBuild(root);
 } else if (needsBuild(root)) {
-  console.log('Compiled files are missing or out of date. Building CMS before continuing...');
+  console.log('Compiled files are missing or out of date. Building Workspace before continuing...');
   const result = spawnSync('npm run build', {
     cwd: root,
     shell: true,
@@ -20,7 +20,7 @@ if (process.argv.includes('--record')) {
   if (result.status !== 0) process.exit(result.status || 1);
   if (needsBuild(root)) {
     console.error(
-      'Build did not produce current compiled files. Run npm run build successfully before starting CMS.',
+      'Build did not produce current compiled files. Run npm run build successfully before starting Workspace.',
     );
     process.exit(1);
   }

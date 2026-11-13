@@ -34,10 +34,10 @@ test('binding to one address only trusts that interface and the configured API p
 test('production trusts only the configured origin even when listening on all interfaces', () => {
   assert.deepEqual(
     [
-      ...trustedOrigins(true, { HOST: '0.0.0.0', APP_ORIGIN: 'https://cms.example.com' }, [
+      ...trustedOrigins(true, { HOST: '0.0.0.0', APP_ORIGIN: 'https://workspace.example.com' }, [
         '192.168.12.52',
       ]),
     ],
-    ['https://cms.example.com'],
+    ['https://workspace.example.com'],
   );
 });

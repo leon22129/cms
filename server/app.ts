@@ -114,7 +114,7 @@ export function createApp() {
   app.use(
     '/api',
     session({
-      name: 'cms.sid',
+      name: 'workspace.sid',
       secret: process.env.SESSION_SECRET,
       store: new PgStore({ pool, tableName: 'sessions', createTableIfMissing: false }),
       resave: false,
@@ -247,7 +247,7 @@ export function createApp() {
   app.post('/api/auth/logout', (req, res, next) =>
     req.session.destroy((error) => {
       if (error) return next(error);
-      res.clearCookie('cms.sid', { path: '/' });
+      res.clearCookie('workspace.sid', { path: '/' });
       res.json({ ok: true });
     }),
   );

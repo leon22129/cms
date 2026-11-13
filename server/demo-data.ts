@@ -19,13 +19,13 @@ export async function seedDemo(db: Pool, password: string) {
           [name, email, hash, role, adminId || null],
         )
       ).rows[0].id as string;
-    const root = await addUser('Alex Morgan', 'superadmin@gather.local', 'SUPER_ADMIN');
-    const adminA = await addUser('Maya Chen', 'maya@gather.local', 'ADMIN');
-    const adminB = await addUser('Oliver Reed', 'oliver@gather.local', 'ADMIN');
-    const userA = await addUser('Nora Williams', 'nora@gather.local', 'USER', adminA);
-    const userA2 = await addUser('Eli Bennett', 'eli@gather.local', 'USER', adminA);
-    const userB = await addUser('Sofia Patel', 'sofia@gather.local', 'USER', adminB);
-    const userB2 = await addUser('James Wilson', 'james@gather.local', 'USER', adminB);
+    const root = await addUser('Alex Morgan', 'superadmin@workspace.local', 'SUPER_ADMIN');
+    const adminA = await addUser('Maya Chen', 'maya@workspace.local', 'ADMIN');
+    const adminB = await addUser('Oliver Reed', 'oliver@workspace.local', 'ADMIN');
+    const userA = await addUser('Nora Williams', 'nora@workspace.local', 'USER', adminA);
+    const userA2 = await addUser('Eli Bennett', 'eli@workspace.local', 'USER', adminA);
+    const userB = await addUser('Sofia Patel', 'sofia@workspace.local', 'USER', adminB);
+    const userB2 = await addUser('James Wilson', 'james@workspace.local', 'USER', adminB);
     const profiles = [
       [
         'Jordan Lee',

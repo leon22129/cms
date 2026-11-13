@@ -36,7 +36,7 @@ export async function ensureSuperAdmin(
       .trim()
       .email()
       .toLowerCase()
-      .parse(configuredEmail || 'superadmin@cms.com');
+      .parse(configuredEmail || 'superadmin@workspace.com');
     const password = passwordSchema.parse(
       configuredPassword || crypto.randomBytes(20).toString('base64url'),
     );
@@ -57,7 +57,7 @@ export async function ensureSuperAdmin(
       mkdirSync(directory, { recursive: true });
       writeFileSync(
         path.join(directory, 'superadmin-credentials.txt'),
-        `CMS super admin\nEmail: ${email}\nPassword: ${password}\n\nSign in and change the password in Settings.\n`,
+        `Workspace super admin\nEmail: ${email}\nPassword: ${password}\n\nSign in and change the password in Settings.\n`,
         { mode: 0o600 },
       );
       console.log('Super admin created. Login details: .local/superadmin-credentials.txt');

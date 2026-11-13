@@ -6,13 +6,14 @@ async function main() {
   if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL in .env first.');
   const url = new URL(process.env.DATABASE_URL);
   const database = decodeURIComponent(url.pathname.slice(1));
-  if (database !== 'cms')
+  // Keep existing installations usable after the project rename.
+  if (!['workspace', 'cms'].includes(database))
     throw new Error(
-      'Super admin setup requires the cms database. DATABASE_URL must point to /cms.',
+      'Super admin setup requires the workspace database (or the legacy cms database).',
     );
   // Prisma Migrate creates the schema before this idempotent account seed runs.
   await ensureSuperAdmin(pool);
-  console.log('cms is ready. Start the app and sign in with your super admin account.');
+  console.log('Workspace is ready. Start the app and sign in with your super admin account.');
 }
 main()
   .catch((error) => {

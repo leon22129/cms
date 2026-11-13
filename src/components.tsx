@@ -24,7 +24,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       </span>
       {!compact && (
         <span>
-          gather<span className="brand-dot">.</span>
+          Workspace<span className="brand-dot">.</span>
         </span>
       )}
     </div>

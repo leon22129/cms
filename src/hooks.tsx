@@ -30,8 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession((s) => (s ? { ...s, user: null } : null));
       void reload();
     };
-    window.addEventListener('cms:unauthorized', logout);
-    return () => window.removeEventListener('cms:unauthorized', logout);
+    window.addEventListener('workspace:unauthorized', logout);
+    return () => window.removeEventListener('workspace:unauthorized', logout);
   }, [reload]);
   return (
     <AuthContext.Provider
@@ -79,8 +79,8 @@ export function useData<T>(path: string) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion((x) => x + 1);
-    window.addEventListener('cms:refresh', refresh);
-    return () => window.removeEventListener('cms:refresh', refresh);
+    window.addEventListener('workspace:refresh', refresh);
+    return () => window.removeEventListener('workspace:refresh', refresh);
   }, []);
   useEffect(() => {
     const controller = new AbortController();

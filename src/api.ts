@@ -19,7 +19,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     .catch(() => ({ error: 'The server is unavailable. Check that the API is running.' }));
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login')
-      window.dispatchEvent(new Event('cms:unauthorized'));
+      window.dispatchEvent(new Event('workspace:unauthorized'));
     throw new ApiError(
       data.error || 'Something went wrong. Please try again.',
       response.status,
@@ -29,7 +29,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (data.csrfToken) csrfToken = data.csrfToken;
   return data as T;
 }
-export const refreshData = () => window.dispatchEvent(new Event('cms:refresh'));
+export const refreshData = () => window.dispatchEvent(new Event('workspace:refresh'));
 export function queryString(values: Record<string, string | undefined>) {
   const params = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => {

@@ -8,11 +8,11 @@ import { chromium, expect, type Browser } from '@playwright/test';
 
 export async function runBrowserCheck() {
   if (!process.env.TEST_DATABASE_URL)
-    throw new Error('Set TEST_DATABASE_URL to a dedicated cms_test database.');
+    throw new Error('Set TEST_DATABASE_URL to a dedicated workspace_test database.');
   const url = new URL(process.env.TEST_DATABASE_URL);
-  if (decodeURIComponent(url.pathname) !== '/cms_test')
-    throw new Error('Browser checks only run in cms_test.');
-  const schema = `cms_browser_${crypto.randomBytes(8).toString('hex')}`;
+  if (!['/workspace_test', '/cms_test'].includes(decodeURIComponent(url.pathname)))
+    throw new Error('Browser checks only run in workspace_test.');
+  const schema = `workspace_browser_${crypto.randomBytes(8).toString('hex')}`;
   const client = new pg.Client({ connectionString: url.toString() });
   await client.connect();
   await client.query(`CREATE SCHEMA ${schema}`);
@@ -71,7 +71,7 @@ export async function runBrowserCheck() {
     const { seedDemo } = await import('../server/demo-data');
     const ids = await seedDemo(pool, password);
     await page.reload();
-    await page.getByLabel('Email address').fill('superadmin@gather.local');
+    await page.getByLabel('Email address').fill('superadmin@workspace.local');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back, Alex.' })).toBeVisible();
@@ -103,13 +103,13 @@ export async function runBrowserCheck() {
     await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
     // Admin links show every user under that admin; user links show the individual's interviews.
     await page.getByRole('link', { name: 'Users', exact: true }).click();
-    let row = page.getByRole('row').filter({ hasText: 'maya@gather.local' });
+    let row = page.getByRole('row').filter({ hasText: 'maya@workspace.local' });
     await row.getByRole('link', { name: 'View calendar' }).click();
     await expect(page).toHaveURL(new RegExp(`adminId=${ids.adminA}`));
     await expect(page.getByText('Maya Chen’s team calendar', { exact: true })).toBeVisible();
     await expect(page.getByText('Backend screening', { exact: true })).toHaveCount(0);
     await page.getByRole('link', { name: 'Users', exact: true }).click();
-    row = page.getByRole('row').filter({ hasText: 'eli@gather.local' });
+    row = page.getByRole('row').filter({ hasText: 'eli@workspace.local' });
     await row.getByRole('link', { name: 'View calendar' }).click();
     await expect(page).toHaveURL(new RegExp(`ownerId=${ids.userA2}`));
     await expect(page.getByText('Eli Bennett’s calendar', { exact: true })).toBeVisible();
@@ -226,7 +226,7 @@ export async function runBrowserCheck() {
     });
     await mobile.goto(origin);
     await mobile.screenshot({ path: '.tmp/browser/login-mobile.png', fullPage: true });
-    await mobile.getByLabel('Email address').fill('nora@gather.local');
+    await mobile.getByLabel('Email address').fill('nora@workspace.local');
     await mobile.getByLabel('Password', { exact: true }).fill(password);
     await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
@@ -357,11 +357,13 @@ export async function runBrowserCheck() {
     await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
     await peerPage.getByRole('link', { name: 'Users', exact: true }).click();
     await expect(
-      peerPage.getByRole('row').filter({ hasText: 'superadmin@gather.local' }),
+      peerPage.getByRole('row').filter({ hasText: 'superadmin@workspace.local' }),
     ).toBeVisible();
-    await expect(peerPage.getByRole('row').filter({ hasText: 'maya@gather.local' })).toBeVisible();
     await expect(
-      peerPage.getByRole('row').filter({ hasText: 'oliver@gather.local' }),
+      peerPage.getByRole('row').filter({ hasText: 'maya@workspace.local' }),
+    ).toBeVisible();
+    await expect(
+      peerPage.getByRole('row').filter({ hasText: 'oliver@workspace.local' }),
     ).toBeVisible();
     await peerPage.getByRole('button', { name: 'Add team member' }).click();
     await expect(

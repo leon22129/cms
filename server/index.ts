@@ -12,7 +12,7 @@ async function start() {
   const port = Number(process.env.PORT || 4000);
   const server = createApp().listen(port, host, () => {
     const bindAll = host === '0.0.0.0' || host === '::';
-    console.log(`Gather API ready at http://${bindAll ? '127.0.0.1' : host}:${port}`);
+    console.log(`Workspace API ready at http://${bindAll ? '127.0.0.1' : host}:${port}`);
     for (const address of localNetworkAddresses()) {
       if (bindAll || address === host)
         console.log(`Open from another device: http://${address}:${port}`);

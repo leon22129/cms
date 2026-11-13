@@ -109,7 +109,7 @@ function Shell() {
         </div>
         <div className="sidebar-content">
           <div className="workspace-switch">
-            <span className="workspace-mark">G</span>
+            <span className="workspace-mark">W</span>
             <div>
               <strong>Candidate management</strong>
               <small>One team. One system.</small>
@@ -190,7 +190,7 @@ function Shell() {
               >
                 <Menu size={21} />
               </button>
-              <span>CMS</span>
+              <span>Workspace</span>
               <ChevronRight size={13} />
               <strong>{title}</strong>
             </div>
@@ -255,7 +255,7 @@ function Shell() {
           <footer className="workspace-footer">
             <span>Made for meaningful connections.</span>
             <span>
-              Gather CMS <span className="footer-dot">•</span> {new Date().getFullYear()}
+              Workspace <span className="footer-dot">•</span> {new Date().getFullYear()}
             </span>
           </footer>
         </main>

@@ -8,7 +8,7 @@ import type { Express } from 'express';
 import type { seedDemo as seedType } from '../server/demo-data';
 
 const configured = Boolean(process.env.TEST_DATABASE_URL);
-const schemaName = `cms_verify_${crypto.randomBytes(8).toString('hex')}`;
+const schemaName = `workspace_verify_${crypto.randomBytes(8).toString('hex')}`;
 let adminClient: pg.Client;
 let db: pg.Pool;
 let app: Express;
@@ -77,8 +77,8 @@ const jobData = (candidateId: string | null, ownerId: string) => ({
 before(async () => {
   if (!configured) return;
   const url = new URL(process.env.TEST_DATABASE_URL!);
-  if (decodeURIComponent(url.pathname) !== '/cms_test')
-    throw new Error('Integration tests require a separate cms_test database.');
+  if (!['/workspace_test', '/cms_test'].includes(decodeURIComponent(url.pathname)))
+    throw new Error('Integration tests require a separate workspace_test database.');
   adminClient = new pg.Client({ connectionString: url.toString() });
   await adminClient.connect();
   await adminClient.query(`CREATE SCHEMA ${schemaName}`);
@@ -94,11 +94,11 @@ before(async () => {
   ids = await seedDemo(db, pass);
   const { createApp } = await import('../server/app');
   app = createApp();
-  root = await signIn('superadmin@gather.local');
-  adminA = await signIn('maya@gather.local');
-  userA = await signIn('nora@gather.local');
-  userA2 = await signIn('eli@gather.local');
-  userB = await signIn('sofia@gather.local');
+  root = await signIn('superadmin@workspace.local');
+  adminA = await signIn('maya@workspace.local');
+  userA = await signIn('nora@workspace.local');
+  userA2 = await signIn('eli@workspace.local');
+  userB = await signIn('sofia@workspace.local');
 });
 after(async () => {
   if (!configured) return;
@@ -144,7 +144,7 @@ check('authentication, CSRF, and origin protections are enforced', async () => {
   await anon
     .post('/api/auth/login')
     .set('X-CSRF-Token', session.body.csrfToken)
-    .send({ email: 'nora@gather.local', password: 'incorrect' })
+    .send({ email: 'nora@workspace.local', password: 'incorrect' })
     .expect(401);
   await post(root, '/api/auth/setup', {
     name: 'Intruder',
@@ -478,7 +478,7 @@ check('referenced records cannot be deleted and malformed IDs fail cleanly', asy
     .expect(400);
 });
 check('logout ends the authenticated session', async () => {
-  const login = await signIn('james@gather.local');
+  const login = await signIn('james@workspace.local');
   await post(login, '/api/auth/logout', {}).expect(200);
   await login.agent.get('/api/jobs').expect(401);
 });
@@ -564,7 +564,7 @@ check(
       !(await root.agent.get('/api/options')).body.users.some((u: UserRow) => u.id === target.id),
     );
     await post(root, '/api/candidates', candidateData(target.id)).expect(403);
-    const otherAdmin = await signIn('oliver@gather.local');
+    const otherAdmin = await signIn('oliver@workspace.local');
     await post(otherAdmin, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
     await post(root, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
     await put(adminA, `/api/users/${target.id}`, {
