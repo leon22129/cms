@@ -139,6 +139,10 @@ Run the resolve command only after the comparison reports no differences and the
 
 ## Fields and behavior
 
+**Member avatars:** users, admins, and super admins can upload, replace, or remove their own avatar from **Settings → Change avatar**. In **Members**, click a member's avatar/camera control to update their photo: admins can update users in their team, and super admins can update any member, including another super admin. The add/edit member form also accepts an avatar. Existing account and role editing restrictions still apply.
+
+Avatars accept PNG, JPG, and WebP files up to 1 MB, with a preview before saving. Photos are cropped to a square and resized for display, then stored in PostgreSQL with the member account. They persist across reloads and sign-ins and appear in Members, Settings, the sidebar/header, and record-owner avatars. Removing a photo restores the member's initials. Avatar changes do not require a password change or sign anyone out.
+
 **Candidates:** name, location, WhatsApp number, Telegram ID, position, tech stacks, user owner, verification (`Testing`, `Verified`, `Senior verified`), job status (`Available`, `In interview`, `Hired`), working hours/timezone, and uploaded photo. PNG, JPEG, and WebP photos are limited to 1 MB and stored with the candidate in PostgreSQL.
 
 **Interviews:** name, candidate, owner, interview step, date/time, duration, meeting URL, note, and status (`Scheduled`, `Completed`, `Cancelled`). Week is the default calendar view on desktop and mobile, with Month and Agenda also available. The weekly time grid supports overlapping and overnight interviews. Every role can choose a personal timezone in Calendar or Settings; it saves to their PostgreSQL account and applies across devices. The default follows the device timezone. Interviews are stored as `timestamptz` and displayed/edited in the chosen timezone, including on Overview. Scheduling rejects nonexistent daylight-saving times and lets you choose between repeated times. Daily interview details, meeting links, and owner/admin filters are included.

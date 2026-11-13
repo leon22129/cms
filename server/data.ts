@@ -2,18 +2,18 @@ import type { User, Candidate, Interview, Job } from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
 import { pool } from './db';
 
-export const userColumns = `u.id, u.name, u.email, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
-  c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName",
+  c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", o.admin_id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
-  i.handler, i.company, i.role,
+  i.handler, i.company, i.role, o.avatar AS "ownerAvatar",
   i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
   FROM interviews i LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
 export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
-  j.profile_name AS "profileName", j.employment_type AS "employmentType",
+  j.profile_name AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
   o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",

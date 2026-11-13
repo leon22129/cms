@@ -9,6 +9,7 @@ import { api, ApiError, refreshData } from './api';
 import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/availability';
 import { AvailabilityWarning } from './AvailabilityWarning';
 import { AvailabilityEditor } from './AvailabilityEditor';
+import { AvatarUpload } from './MemberAvatar';
 import { useAuth, useCurrentTime, useData, useToast, useTimeZone } from './hooks';
 import { dateInZone, formatDate, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
@@ -884,8 +885,10 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
   const { user } = useAuth();
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('users', onClose, member?.id);
+  const [avatarProcessing, setAvatarProcessing] = useState(false);
   const [form, setForm] = useState({
     name: member?.name || '',
+    avatar: member?.avatar || '',
     email: member?.email || '',
     password: '',
     role: member?.role || (user!.role === 'SUPER_ADMIN' ? 'ADMIN' : 'USER'),
@@ -928,16 +931,24 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
         <ErrorState message={error} />
       ) : (
         <form
-          onSubmit={submitHandler(() =>
-            op.save({
+          onSubmit={submitHandler(async () => {
+            if (avatarProcessing) return;
+            await op.save({
               ...form,
               adminId: form.role === 'USER' ? form.adminId : null,
               expectedRole: member?.role,
               replacementOwnerId: promoting ? form.replacementOwnerId || undefined : undefined,
-            }),
-          )}
+            });
+          })}
         >
           <div className="modal-body">
+            <AvatarUpload
+              name={form.name}
+              value={form.avatar}
+              onChange={(value) => set('avatar', value)}
+              disabled={op.saving}
+              onBusyChange={setAvatarProcessing}
+            />
             <div className="form-grid">
               <Field label="Full name *" className="span-2">
                 <input
@@ -1079,7 +1090,7 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
           </div>
           <FormFooter
             onClose={onClose}
-            saving={op.saving}
+            saving={op.saving || avatarProcessing}
             label={member ? 'Save changes' : 'Create account'}
             onDelete={member ? () => void op.remove() : undefined}
           />

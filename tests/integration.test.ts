@@ -133,6 +133,118 @@ check('every role can save only their own timezone preference', async () => {
     await put(login, '/api/auth/preferences', { timeZone: null }).expect(200);
 });
 
+check(
+  'avatars persist for every role and avatar-only writes respect account permissions',
+  async () => {
+    const avatar =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    await supertest(app).put('/api/auth/avatar').send({ avatar }).expect(403);
+    await userA.agent.put('/api/auth/avatar').send({ avatar }).expect(403);
+    for (const login of [root, adminA, userA]) {
+      const before = (await login.agent.get('/api/auth/session')).body.user;
+      await put(login, '/api/auth/avatar', { avatar }).expect(200);
+      const after = (await login.agent.get('/api/auth/session')).body.user;
+      assert.equal(after.avatar, avatar);
+      assert.equal(after.role, before.role);
+      assert.equal(after.name, before.name);
+      assert.equal(
+        (await db.query('SELECT avatar FROM users WHERE id=$1', [before.id])).rows[0].avatar,
+        avatar,
+      );
+      const signedInAgain = await signIn(before.email);
+      assert.equal((await signedInAgain.agent.get('/api/auth/session')).body.user.avatar, avatar);
+    }
+    await put(userA, '/api/auth/avatar', { avatar, id: ids.userB }).expect(400);
+    await put(userA, '/api/auth/avatar', { avatar, role: 'SUPER_ADMIN' }).expect(400);
+    for (const target of [ids.userA2, ids.userB, ids.adminA, ids.root])
+      await put(userA, `/api/users/${target}/avatar`, { avatar }).expect(403);
+    for (const target of [ids.userB, ids.adminB, ids.root])
+      await put(adminA, `/api/users/${target}/avatar`, { avatar }).expect(403);
+    await put(adminA, `/api/users/${ids.userA2}/avatar`, { avatar }).expect(200);
+    await put(root, `/api/users/${ids.adminB}/avatar`, { avatar }).expect(200);
+    await put(root, `/api/users/${ids.root}/avatar`, { avatar }).expect(200);
+    assert.equal(
+      (await root.agent.get('/api/users')).body.find((u: { id: string }) => u.id === ids.adminB)
+        .avatar,
+      avatar,
+    );
+    assert.equal(
+      (await userA.agent.get('/api/candidates')).body.find(
+        (c: { ownerId: string }) => c.ownerId === ids.userA,
+      ).ownerAvatar,
+      avatar,
+    );
+    assert.equal((await userA.agent.get('/api/jobs')).body[0].ownerAvatar, avatar);
+    assert.equal((await userA.agent.get('/api/interviews')).body[0].ownerAvatar, avatar);
+    const oversized = Buffer.alloc(1_048_577);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(oversized);
+    for (const invalid of [
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'https://example.com/avatar.png',
+      'data:image/png;base64,bm90IGFuIGltYWdl',
+      `data:image/png;base64,${oversized.toString('base64')}`,
+    ])
+      await put(userA, '/api/auth/avatar', { avatar: invalid }).expect(400);
+    assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, avatar);
+    await put(userA, '/api/auth/avatar', { avatar: '' }).expect(200);
+    assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, '');
+    for (const id of [ids.root, ids.adminA, ids.adminB, ids.userA2])
+      await put(root, `/api/users/${id}/avatar`, { avatar: '' }).expect(200);
+  },
+);
+
+check(
+  'member creation and editing support avatars without clearing them on older clients',
+  async () => {
+    const avatar =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const created: string[] = [];
+    try {
+      for (const role of ['USER', 'ADMIN', 'SUPER_ADMIN']) {
+        const input = {
+          name: `Avatar ${role}`,
+          email: `${role.toLowerCase()}@avatar.example.com`,
+          password: pass,
+          role,
+          adminId: role === 'USER' ? ids.adminA : null,
+          avatar,
+        };
+        const { id } = (await post(root, '/api/users', input).expect(201)).body;
+        created.push(id);
+        assert.equal(
+          (await root.agent.get('/api/users')).body.find((u: { id: string }) => u.id === id).avatar,
+          avatar,
+        );
+        if (role !== 'SUPER_ADMIN') {
+          await put(root, `/api/users/${id}`, { name: input.name, email: input.email }).expect(200);
+          assert.equal(
+            (await db.query('SELECT avatar FROM users WHERE id=$1', [id])).rows[0].avatar,
+            avatar,
+          );
+          await put(root, `/api/users/${id}`, {
+            name: input.name,
+            email: input.email,
+            avatar: '',
+          }).expect(200);
+          assert.equal(
+            (await db.query('SELECT avatar FROM users WHERE id=$1', [id])).rows[0].avatar,
+            '',
+          );
+        } else {
+          await put(root, `/api/users/${id}`, { name: input.name, email: input.email }).expect(403);
+          await put(root, `/api/users/${id}/avatar`, { avatar: '' }).expect(200);
+          assert.equal(
+            (await db.query('SELECT avatar FROM users WHERE id=$1', [id])).rows[0].avatar,
+            '',
+          );
+        }
+      }
+    } finally {
+      await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [created]);
+    }
+  },
+);
+
 check('authentication, CSRF, and origin protections are enforced', async () => {
   await supertest(app).get('/api/candidates').expect(401);
   await userA.agent.post('/api/candidates').send(candidateData(ids.userA)).expect(403);

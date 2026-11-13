@@ -228,7 +228,7 @@ export function CandidatesPage() {
                       </td>
                       <td>
                         <div className="owner-cell">
-                          <Avatar name={c.ownerName} size="small" />
+                          <Avatar name={c.ownerName} photo={c.ownerAvatar} size="small" />
                           <div>
                             <span>{c.ownerName}</span>
                             <small>{c.adminName}</small>

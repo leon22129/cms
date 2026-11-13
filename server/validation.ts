@@ -20,14 +20,36 @@ export const loginSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   password: z.string().min(1).max(200),
 });
+export const avatarSchema = z
+  .string()
+  .max(1_400_000)
+  .refine((value) => {
+    if (value === '') return true;
+    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (!match) return false;
+    const bytes = Buffer.from(match[2], 'base64');
+    if (bytes.length > 1_048_576 || bytes.toString('base64') !== match[2]) return false;
+    if (match[1] === 'png')
+      return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    if (match[1] === 'jpeg')
+      return bytes.length > 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    return (
+      bytes.length > 12 &&
+      bytes.toString('ascii', 0, 4) === 'RIFF' &&
+      bytes.toString('ascii', 8, 12) === 'WEBP'
+    );
+  }, 'Choose a valid PNG, JPG, or WebP avatar up to 1 MB.');
+export const avatarUpdateSchema = z.object({ avatar: avatarSchema }).strict();
 export const userCreateSchema = z.object({
   name: required(120),
   email: z.string().trim().email().max(254).toLowerCase(),
   password,
   role: z.enum(['SUPER_ADMIN', 'ADMIN', 'USER']),
   adminId: uuid.nullable().optional(),
+  avatar: avatarSchema.optional(),
 });
 export const registrationSchema = userCreateSchema
+  .omit({ avatar: true })
   .extend({ role: z.enum(['ADMIN', 'USER']) })
   .superRefine((data, ctx) => {
     if (data.role === 'USER' && !data.adminId) {
@@ -49,6 +71,7 @@ export const userUpdateSchema = z.object({
   adminId: uuid.nullable().optional(),
   replacementOwnerId: uuid.nullable().optional(),
   expectedRole: z.enum(['ADMIN', 'USER']).optional(),
+  avatar: avatarSchema.optional(),
 });
 const photo = z
   .string()

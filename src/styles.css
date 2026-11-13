@@ -792,6 +792,63 @@ svg {
   height: 100%;
   object-fit: cover;
 }
+.avatar-edit-button {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 50%;
+  padding: 0;
+}
+.avatar-edit-button:hover,
+.avatar-edit-button:focus-visible {
+  outline: 2px solid #397a59;
+  outline-offset: 3px;
+}
+.avatar-edit-mark {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2a6044;
+  color: #fff;
+}
+.account-avatar-button {
+  display: flex;
+  margin: 14px 0 0;
+}
+.settings-avatar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-avatar > .avatar {
+  flex-shrink: 0;
+}
+.settings-avatar strong {
+  font-size: 13px;
+}
+.member-avatar-upload {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.member-avatar-upload > .avatar {
+  flex-shrink: 0;
+}
+.member-avatar-upload label:focus-within {
+  outline: 2px solid #397a59;
+  outline-offset: 2px;
+}
+.member-avatar-upload label:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .avatar-small {
   width: 29px;
   height: 29px;

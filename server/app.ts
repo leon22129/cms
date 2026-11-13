@@ -11,7 +11,7 @@ import type { User } from '../shared/types';
 import { isTimeZone } from '../shared/time';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
-import { updateUser } from './user-management';
+import { updateUser, updateUserAvatar } from './user-management';
 import { saveJobPayment } from './payments';
 import { trustedOrigins } from './network';
 import {
@@ -40,6 +40,7 @@ import {
   filtersSchema,
   interviewFiltersSchema,
   password,
+  avatarUpdateSchema,
 } from './validation';
 
 declare module 'express-session' {
@@ -273,6 +274,10 @@ export function createApp() {
     await pool.query('UPDATE users SET time_zone=$1 WHERE id=$2', [timeZone, actor(req).id]);
     res.json({ timeZone });
   });
+  app.put('/api/auth/avatar', async (req, res) => {
+    const { avatar } = avatarUpdateSchema.parse(req.body);
+    res.json(await updateUserAvatar(actor(req).id, actor(req).id, avatar));
+  });
   app.put('/api/auth/profile', async (req, res) => {
     const data = z
       .object({
@@ -398,7 +403,7 @@ export function createApp() {
     )
       throw new HttpError(400, 'Select an admin for this user.');
     const result = await pool.query(
-      "INSERT INTO users(name,email,password_hash,role,admin_id,account_status,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,'ACTIVE',$6,now()) RETURNING id",
+      "INSERT INTO users(name,email,password_hash,role,admin_id,account_status,reviewed_by,reviewed_at,avatar) VALUES($1,$2,$3,$4,$5,'ACTIVE',$6,now(),$7) RETURNING id",
       [
         data.name,
         data.email,
@@ -406,6 +411,7 @@ export function createApp() {
         data.role,
         adminId,
         actor(req).id,
+        data.avatar || '',
       ],
     );
     res.status(201).json(result.rows[0]);
@@ -416,6 +422,10 @@ export function createApp() {
     if (me.role === 'USER') throw new HttpError(403, 'You cannot edit this account.');
     const data = userUpdateSchema.parse(req.body);
     res.json(await updateUser(me.id, id, data));
+  });
+  app.put('/api/users/:id/avatar', async (req, res) => {
+    const { avatar } = avatarUpdateSchema.parse(req.body);
+    res.json(await updateUserAvatar(actor(req).id, recordId(req), avatar));
   });
   app.delete('/api/users/:id', async (req, res) => {
     const id = recordId(req);

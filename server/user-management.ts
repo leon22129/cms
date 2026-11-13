@@ -115,8 +115,8 @@ export async function updateUser(
     }
 
     await client.query(
-      'UPDATE users SET name=$1,email=$2,role=$3,admin_id=$4,password_hash=COALESCE($5,password_hash) WHERE id=$6',
-      [data.name, data.email, role, adminId, passwordHash, id],
+      'UPDATE users SET name=$1,email=$2,role=$3,admin_id=$4,password_hash=COALESCE($5,password_hash),avatar=COALESCE($7,avatar) WHERE id=$6',
+      [data.name, data.email, role, adminId, passwordHash, id, data.avatar ?? null],
     );
     if (changed || passwordHash) signOut.add(id);
     if (signOut.size)
@@ -131,4 +131,17 @@ export async function updateUser(
   } finally {
     client.release();
   }
+}
+
+/** Avatar-only changes allow self-service for every role without opening account/role editing. */
+export async function updateUserAvatar(actorId: string, id: string, avatar: string) {
+  const result = await pool.query(
+    `UPDATE users target SET avatar=$1 WHERE target.id=$2
+    AND EXISTS (SELECT 1 FROM users manager WHERE manager.id=$3 AND manager.account_status='ACTIVE'
+      AND (manager.id=target.id OR manager.role='SUPER_ADMIN'
+        OR (manager.role='ADMIN' AND target.role='USER' AND target.admin_id=manager.id))) RETURNING target.id`,
+    [avatar, id, actorId],
+  );
+  if (!result.rowCount) throw new HttpError(403, 'You cannot change this member’s avatar.');
+  return { id };
 }

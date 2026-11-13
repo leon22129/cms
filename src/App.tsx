@@ -147,7 +147,7 @@ function Shell() {
         </div>
         <div className="sidebar-actions">
           <div className="sidebar-profile">
-            <Avatar name={user!.name} size="small" />
+            <Avatar name={user!.name} photo={user!.avatar} size="small" />
             <div>
               <strong>{user!.name}</strong>
               <small>{labels[user!.role]}</small>
@@ -210,7 +210,7 @@ function Shell() {
                 })}
               </span>
               <Link to="/settings" className="topbar-account" aria-label="Account settings">
-                <Avatar name={user!.name} size="small" />
+                <Avatar name={user!.name} photo={user!.avatar} size="small" />
               </Link>
               <button
                 type="button"

@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronRight, KeyRound, MoreHorizontal, Plus, Shield } from 'lucide-react';
+import {
+  CalendarDays,
+  Camera,
+  ChevronRight,
+  KeyRound,
+  MoreHorizontal,
+  Plus,
+  Shield,
+} from 'lucide-react';
 import type { User } from '../../shared/types';
 import { useAuth, useData, useToast, useTimeZone } from '../hooks';
 import { TimeZonePicker } from '../TimeZonePicker';
@@ -17,6 +25,7 @@ import {
   submitHandler,
 } from '../components';
 import { UserForm } from '../forms';
+import { MemberAvatarForm } from '../MemberAvatar';
 
 export function UsersPage() {
   const { user } = useAuth();
@@ -28,6 +37,7 @@ export function UsersPage() {
   const [reviewing, setReviewing] = useState<string | null>(null);
   const toast = useToast();
   const [editor, setEditor] = useState<User | 'new' | null>(null);
+  const [avatarEditor, setAvatarEditor] = useState<User | null>(null);
   const rows = (data || []).filter(
     (u) =>
       (!role || u.role === role) &&
@@ -39,6 +49,10 @@ export function UsersPage() {
     user!.role !== 'USER' &&
     u.role !== 'SUPER_ADMIN' &&
     (user!.role === 'SUPER_ADMIN' || u.adminId === user!.id);
+  const canChangeAvatar = (u: User) =>
+    u.id === user!.id ||
+    user!.role === 'SUPER_ADMIN' ||
+    (user!.role === 'ADMIN' && u.role === 'USER' && u.adminId === user!.id);
   const requests = (data || []).filter(
     (u) =>
       u.accountStatus === 'PENDING' &&
@@ -100,7 +114,7 @@ export function UsersPage() {
           {requests.map((request) => (
             <article className="approval-request" key={request.id}>
               <div className="person-cell">
-                <Avatar name={request.name} />
+                <Avatar name={request.name} photo={request.avatar} />
                 <div>
                   <strong>{request.name}</strong>
                   <small>{request.email}</small>
@@ -225,7 +239,21 @@ export function UsersPage() {
                     <tr key={u.id}>
                       <td>
                         <div className="person-cell">
-                          <Avatar name={u.name} />
+                          {canChangeAvatar(u) ? (
+                            <button
+                              className="avatar-edit-button"
+                              aria-label={`Change avatar for ${u.name}`}
+                              title="Change avatar"
+                              onClick={() => setAvatarEditor(u)}
+                            >
+                              <Avatar name={u.name} photo={u.avatar} />
+                              <span className="avatar-edit-mark">
+                                <Camera size={10} aria-hidden="true" />
+                              </span>
+                            </button>
+                          ) : (
+                            <Avatar name={u.name} photo={u.avatar} />
+                          )}
                           <div>
                             <strong>
                               {u.name}
@@ -291,6 +319,9 @@ export function UsersPage() {
       {editor && (
         <UserForm member={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} />
       )}
+      {avatarEditor && (
+        <MemberAvatarForm member={avatarEditor} onClose={() => setAvatarEditor(null)} />
+      )}
     </>
   );
 }
@@ -304,6 +335,7 @@ export function SettingsPage() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [avatarEditor, setAvatarEditor] = useState(false);
   const save = async () => {
     setError('');
     if (newPassword !== confirm) {
@@ -333,11 +365,12 @@ export function SettingsPage() {
       <PageHeader
         eyebrow="YOUR CORNER OF THE WORKSPACE"
         title="A few personal details."
-        description="Keep your account information and password up to date."
+        description="Keep your avatar, account information, and password up to date."
       />
+      {avatarEditor && <MemberAvatarForm member={user!} onClose={() => setAvatarEditor(false)} />}
       <div className="settings-layout">
         <section className="panel account-card">
-          <Avatar name={user!.name} size="large" />
+          <Avatar name={user!.name} photo={user!.avatar} size="large" />
           <h2>{user!.name}</h2>
           <p>{user!.email}</p>
           <Badge value={user!.role} />
@@ -371,6 +404,18 @@ export function SettingsPage() {
               <p>A little upkeep keeps your workspace secure.</p>
             </div>
             <KeyRound size={20} />
+          </div>
+          <div className="settings-avatar">
+            <Avatar name={user!.name} photo={user!.avatar} size="large" />
+            <div>
+              <strong>Profile photo</strong>
+              <button
+                className="btn btn-secondary btn-small account-avatar-button"
+                onClick={() => setAvatarEditor(true)}
+              >
+                Change avatar
+              </button>
+            </div>
           </div>
           <div className="timezone-preference">
             <TimeZonePicker />

@@ -8,6 +8,7 @@ model User {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name          String    @db.VarChar(120)
   email         String    @unique(map: "users_email_key") @db.VarChar(254)
+  avatar        String    @default("")
   passwordHash  String    @map("password_hash")
   role          String
   adminId       String?   @map("admin_id") @db.Uuid

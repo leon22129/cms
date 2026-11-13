@@ -229,7 +229,7 @@ export function JobsPage() {
                       </td>
                       <td>
                         <div className="person-cell">
-                          <Avatar name={j.ownerName} size="small" />
+                          <Avatar name={j.ownerName} photo={j.ownerAvatar} size="small" />
                           <div>
                             <strong>{j.ownerName}</strong>
                             <small>{j.adminName}</small>

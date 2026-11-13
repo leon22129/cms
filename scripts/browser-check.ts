@@ -4,8 +4,36 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
 import pg from 'pg';
-import { chromium, expect, type Browser } from '@playwright/test';
+import { chromium, expect, type Browser, type Locator } from '@playwright/test';
 import { dateInZone } from '../shared/time';
+
+async function uploadTestAvatar(dialog: Locator) {
+  const base64 = await dialog.page().evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 96;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#285e46';
+    context.fillRect(0, 0, 96, 96);
+    context.fillStyle = '#ffffff';
+    context.font = 'bold 34px sans-serif';
+    context.textAlign = 'center';
+    context.fillText('AV', 48, 60);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await dialog.getByLabel('Upload avatar', { exact: true }).setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(base64, 'base64'),
+  });
+  await expect(dialog.locator('.member-avatar-upload img')).toBeVisible();
+  await expect
+    .poll(() =>
+      dialog
+        .locator('.member-avatar-upload img')
+        .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+}
 
 export async function runBrowserCheck() {
   if (!process.env.TEST_DATABASE_URL)
@@ -77,6 +105,51 @@ export async function runBrowserCheck() {
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back, Alex.' })).toBeVisible();
+    await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Change avatar', exact: true }).click();
+    const ownAvatar = page.getByRole('dialog', { name: 'Update avatar' });
+    await ownAvatar.getByLabel('Upload avatar').setInputFiles({
+      name: 'bad.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg></svg>'),
+    });
+    await expect(ownAvatar.getByRole('alert')).toContainText('PNG, JPG, or WebP');
+    await ownAvatar.getByLabel('Upload avatar').setInputFiles({
+      name: 'broken.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('not an image'),
+    });
+    await expect(ownAvatar.getByRole('alert')).toContainText('Could not read');
+    await ownAvatar
+      .getByLabel('Upload avatar')
+      .setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(1_048_577) });
+    await expect(ownAvatar.getByRole('alert')).toContainText('1 MB');
+    await uploadTestAvatar(ownAvatar);
+    await ownAvatar.getByRole('button', { name: 'Save avatar' }).click();
+    await expect(ownAvatar).not.toBeVisible();
+    await expect(page.locator('.topbar-account img')).toBeVisible();
+    await expect(page.locator('.sidebar-profile img')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.account-card .avatar img')).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/superadmin-avatar-settings.png', fullPage: true });
+    await page.getByRole('link', { name: 'Members', exact: true }).click();
+    await page.getByRole('button', { name: 'Change avatar for Maya Chen', exact: true }).click();
+    await uploadTestAvatar(page.getByRole('dialog'));
+    await page.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'maya@workspace.local' }).locator('.avatar img'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Edit Nora Williams', exact: true }).click();
+    await uploadTestAvatar(page.getByRole('dialog'));
+    await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'nora@workspace.local' }).locator('.avatar img'),
+    ).toBeVisible();
+    await page.screenshot({ path: '.tmp/browser/member-avatars-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Overview', exact: true }).click();
     await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
     await page.screenshot({ path: '.tmp/browser/overview-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Candidates', exact: true }).click();
@@ -534,9 +607,13 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByLabel('Password *', { exact: false }).fill(password);
     await page.getByRole('dialog').getByLabel('Role', { exact: true }).selectOption('USER');
     await page.getByRole('dialog').getByLabel('Admin', { exact: true }).selectOption(ids.adminA);
+    await uploadTestAvatar(page.getByRole('dialog'));
     await page.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(page.getByText('browser.user@example.com')).toBeVisible();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'browser.user@example.com' }).locator('.avatar img'),
+    ).toBeVisible();
     await page.screenshot({ path: '.tmp/browser/users-desktop.png', fullPage: true });
     const mobile = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -703,6 +780,24 @@ export async function runBrowserCheck() {
     await expect(mobileJob.getByLabel('Pay frequency')).toHaveValue('WEEKLY');
     await mobile.screenshot({ path: '.tmp/browser/job-weekly-mobile.png', fullPage: true });
     await mobile.getByRole('button', { name: 'Close dialog' }).click();
+    await mobile.goto(`${origin}/settings`);
+    await mobile.getByRole('button', { name: 'Change avatar', exact: true }).click();
+    await uploadTestAvatar(mobile.getByRole('dialog'));
+    await mobile.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(mobile.getByRole('dialog')).not.toBeVisible();
+    await mobile.reload();
+    await expect(mobile.locator('.settings-avatar .avatar img')).toBeVisible();
+    await mobile.screenshot({ path: '.tmp/browser/member-avatar-mobile.png', fullPage: true });
+    await mobile.getByRole('button', { name: 'Change avatar', exact: true }).click();
+    await mobile.getByRole('button', { name: 'Remove avatar', exact: true }).click();
+    await mobile.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(mobile.getByRole('dialog')).not.toBeVisible();
+    await mobile.reload();
+    await expect(mobile.getByRole('button', { name: 'Change avatar', exact: true })).toBeVisible();
+    await expect(mobile.locator('.settings-avatar .avatar img')).toHaveCount(0);
+    expect(
+      await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
@@ -777,6 +872,13 @@ export async function runBrowserCheck() {
         .filter({ hasText: 'direct.user@example.com' })
         .getByText('Active', { exact: true }),
     ).toBeVisible();
+    await applicant.getByRole('link', { name: 'Settings', exact: true }).click();
+    await applicant.getByRole('button', { name: 'Change avatar', exact: true }).click();
+    await uploadTestAvatar(applicant.getByRole('dialog'));
+    await applicant.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(applicant.getByRole('dialog')).not.toBeVisible();
+    await applicant.reload();
+    await expect(applicant.locator('.account-card .avatar img')).toBeVisible();
     await applicant.close();
     await userApplicant.close();
     await page.reload();
@@ -790,15 +892,31 @@ export async function runBrowserCheck() {
     await peerDialog.getByLabel('Email address *').fill('peer.owner@example.com');
     await peerDialog.getByLabel('Password *', { exact: false }).fill('Test123!');
     await peerDialog.getByLabel('Role', { exact: true }).selectOption('SUPER_ADMIN');
+    await uploadTestAvatar(peerDialog);
     await expect(peerDialog.getByLabel('Admin', { exact: true })).toHaveCount(0);
     await peerDialog.getByRole('button', { name: 'Create account' }).click();
     await expect(peerDialog).not.toBeVisible();
+    await page.getByRole('button', { name: 'Change avatar for Peer Owner', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Remove avatar', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'peer.owner@example.com' }).locator('.avatar img'),
+    ).toHaveCount(0);
+    await page.getByRole('button', { name: 'Change avatar for Peer Owner', exact: true }).click();
+    await uploadTestAvatar(page.getByRole('dialog'));
+    await page.getByRole('button', { name: 'Save avatar', exact: true }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
     const peerPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await peerPage.goto(origin);
     await peerPage.getByLabel('Email address').fill('peer.owner@example.com');
     await peerPage.getByLabel('Password', { exact: true }).fill('Test123!');
     await peerPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
+    await expect(peerPage.locator('.topbar-account img')).toBeVisible();
     await peerPage.getByRole('link', { name: 'Members', exact: true }).click();
     await expect(
       peerPage.getByRole('row').filter({ hasText: 'superadmin@workspace.local' }),

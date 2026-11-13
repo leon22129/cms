@@ -3,6 +3,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  avatar: string;
   role: Role;
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
@@ -27,6 +28,7 @@ export interface Candidate {
   stacks: string[];
   ownerId: string;
   ownerName: string;
+  ownerAvatar?: string;
   adminId: string;
   adminName: string;
   status: CandidateStatus;
@@ -46,6 +48,7 @@ export interface Interview {
   role: string;
   ownerId: string;
   ownerName: string;
+  ownerAvatar?: string;
   adminId: string;
   adminName: string;
   ownerCalendarColor: number;
@@ -76,6 +79,7 @@ export interface Job {
   candidateName: string | null;
   ownerId: string;
   ownerName: string;
+  ownerAvatar?: string;
   adminId: string;
   adminName: string;
   status: 'ACTIVE' | 'ON_HOLD' | 'ENDED';

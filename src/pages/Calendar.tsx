@@ -482,7 +482,11 @@ export function CalendarPage() {
                   </button>
                   <div className="step-label">{interview.step}</div>
                   <div className="person-cell">
-                    <Avatar name={interviewHandlerName(interview)} size="small" />
+                    <Avatar
+                      name={interviewHandlerName(interview)}
+                      photo={interview.handler === 'MEMBER' ? interview.ownerAvatar : undefined}
+                      size="small"
+                    />
                     <div>
                       <strong>{interviewHandlerName(interview)}</strong>
                       <small>Scheduler: {interview.ownerName}</small>
