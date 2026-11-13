@@ -67,6 +67,7 @@ export const candidateSchema = z.object({
   photo: photo.default(''),
 });
 export const interviewSchema = z.object({
+  confirmAvailability: z.boolean().default(false),
   name: required(180),
   candidateId: uuid,
   ownerId: uuid,

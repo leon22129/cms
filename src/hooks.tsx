@@ -48,6 +48,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 export const useAuth = () => useContext(AuthContext);
 export const useTimeZone = () => resolveTimeZone(useAuth().user?.timeZone);
+export function useCurrentTime() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      const current = Date.now();
+      setNow(current);
+      clearTimeout(timer);
+      timer = setTimeout(update, 60_000 - (current % 60_000));
+    };
+    const resume = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    update();
+    window.addEventListener('focus', update);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', update);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, []);
+  return now;
+}
 export function useData<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);

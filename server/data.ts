@@ -112,7 +112,7 @@ export async function assertOwner(actor: User, ownerId: string) {
 export async function assertCandidateTeam(candidateId: string, owner: User) {
   const row = (
     await pool.query(
-      `SELECT o.admin_id FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
+      `SELECT o.admin_id, c.name, c.working_hours FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
       [candidateId],
     )
   ).rows[0];
@@ -121,6 +121,7 @@ export async function assertCandidateTeam(candidateId: string, owner: User) {
       403,
       'The candidate and interview or job owner must belong to the same admin.',
     );
+  return row as { admin_id: string; name: string; working_hours: string };
 }
 export async function assertRecord(
   actor: User,

@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { User } from '../shared/types';
 import { isTimeZone } from '../shared/time';
+import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import {
   candidates,
@@ -463,17 +464,68 @@ export function createApp() {
     res.json(await interviews(actor(req), filtersSchema.parse(req.query)));
   });
   app.post('/api/interviews', async (req, res) => {
-    const data = interviewSchema.parse(req.body);
+    const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    await assertCandidateTeam(data.candidateId, owner);
+    const candidate = await assertCandidateTeam(data.candidateId, owner);
+    const availability = checkAvailability(
+      candidate.working_hours,
+      data.startsAt,
+      data.durationMinutes,
+    );
+    if (!confirmAvailability && availability.status !== 'available') {
+      res
+        .status(409)
+        .json({
+          code: 'AVAILABILITY_WARNING',
+          error: availability.reason,
+          warning: {
+            ...availability,
+            candidateId: data.candidateId,
+            candidateName: candidate.name,
+            workingHours: candidate.working_hours,
+            startsAt: data.startsAt,
+            durationMinutes: data.durationMinutes,
+          },
+        });
+      return;
+    }
     res.status(201).json(await saveRecord('interviews', data));
   });
   app.put('/api/interviews/:id', async (req, res) => {
     const id = recordId(req);
-    await assertRecord(actor(req), 'interviews', id);
-    const data = interviewSchema.parse(req.body);
+    const previous = await assertRecord(actor(req), 'interviews', id);
+    const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    await assertCandidateTeam(data.candidateId, owner);
+    const candidate = await assertCandidateTeam(data.candidateId, owner);
+    const rescheduled =
+      previous.candidate_id !== data.candidateId ||
+      new Date(previous.starts_at).getTime() !== Date.parse(data.startsAt) ||
+      previous.duration_minutes !== data.durationMinutes ||
+      (previous.status !== 'SCHEDULED' && data.status === 'SCHEDULED');
+    if (rescheduled && !confirmAvailability) {
+      const availability = checkAvailability(
+        candidate.working_hours,
+        data.startsAt,
+        data.durationMinutes,
+      );
+      if (availability.status !== 'available') {
+        res
+          .status(409)
+          .json({
+            code: 'AVAILABILITY_WARNING',
+            error: availability.reason,
+            warning: {
+              ...availability,
+              candidateId: data.candidateId,
+              candidateName: candidate.name,
+              workingHours: candidate.working_hours,
+              startsAt: data.startsAt,
+              durationMinutes: data.durationMinutes,
+            },
+          });
+        return;
+      }
+    }
     res.json(await saveRecord('interviews', data, id));
   });
   app.get('/api/jobs', async (req, res) => {

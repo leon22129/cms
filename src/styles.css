@@ -425,6 +425,30 @@ svg {
   display: block;
   width: fit-content;
 }
+.sidebar-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sidebar-content > * {
+  flex-shrink: 0;
+}
+.sidebar-actions {
+  flex-shrink: 0;
+  padding: 12px 0 max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #fdfefb;
+}
+.sidebar .sidebar-logout {
+  width: 100%;
+  justify-content: center;
+  min-height: 42px;
+  color: #284f3e;
+  border-color: #a6b69b;
+  font-size: 13px;
+}
 .workspace-switch {
   display: flex;
   align-items: center;
@@ -2270,6 +2294,59 @@ svg {
   margin-top: 18px;
   overflow-wrap: anywhere;
 }
+.candidate-availability-note {
+  padding: 12px 14px;
+  border: 1px solid #e1e8d9;
+  border-radius: 7px;
+  background: #f7f9f3;
+}
+.candidate-availability-note strong {
+  font-size: 12px;
+}
+.candidate-availability-note p {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.availability-warning-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: #805c21;
+  padding: 14px;
+  background: #fff7e7;
+  border-radius: 7px;
+}
+.availability-warning-message svg {
+  flex-shrink: 0;
+}
+.availability-warning p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.availability-warning dl {
+  margin: 22px 0;
+}
+.availability-warning dl > div {
+  margin: 14px 0;
+}
+.availability-warning dt {
+  font-size: 11px;
+  color: #75826d;
+  margin-bottom: 5px;
+}
+.availability-warning dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.availability-warning small {
+  display: block;
+  margin-top: 5px;
+  color: #75826d;
+}
 .photo-upload {
   display: flex;
   gap: 14px;
@@ -3998,8 +4075,29 @@ svg {
   flex-wrap: wrap;
 }
 .calendar-preferences {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 0 20px 16px;
   border-bottom: 1px solid var(--border);
+}
+.calendar-current-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: #b23b36;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.calendar-current-time time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-preferences .week-scroll-hint {
+  flex-basis: 100%;
+  margin: 0;
 }
 .timezone-picker {
   display: flex;
@@ -4137,6 +4235,36 @@ svg {
 }
 .week-day-column.today {
   background-color: #fafcf6;
+}
+.week-current-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid #c84640;
+  z-index: 2;
+  pointer-events: none;
+}
+.week-current-time-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  left: -4px;
+  top: -5px;
+  border-radius: 50%;
+  background: #c84640;
+}
+.week-hours .week-current-time-label {
+  width: auto;
+  right: 3px;
+  padding: 3px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: #c84640;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .week-event {
   position: absolute;

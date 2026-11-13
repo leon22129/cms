@@ -3,6 +3,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public body: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -19,7 +20,11 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login')
       window.dispatchEvent(new Event('cms:unauthorized'));
-    throw new ApiError(data.error || 'Something went wrong. Please try again.', response.status);
+    throw new ApiError(
+      data.error || 'Something went wrong. Please try again.',
+      response.status,
+      data,
+    );
   }
   if (data.csrfToken) csrfToken = data.csrfToken;
   return data as T;

@@ -122,6 +122,10 @@ Run the resolve command only after the comparison reports no differences and the
 
 Click an interview in Week, Month, Agenda, or the daily list to open its details popup. Right-click an event and choose **Edit** to change it. On phones, tap the event and use **Edit interview** in the details popup. Keyboard users can open details with Enter, open the edit menu with Shift+F10, and dismiss either popup with Escape.
 
+Before creating or rescheduling an interview, the server checks its entire duration against the candidate's **Working hours**, in the timezone recorded there. Outside availability, the dialog offers **Change time** or **Continue anyway**; nothing is saved before confirmation. Missing or unclear hours produce a separate cannot-verify warning. Editing only notes or other details does not repeat the warning. Confirmation never bypasses admin-team or ownership restrictions.
+
+Use explicit working hours such as `Mon-Fri 09:00-17:00, America/New_York`. Days are optional (every day when omitted); AM/PM, overnight hours, split hours (`09:00-12:00, 13:00-17:00`), and different day schedules separated by semicolons are supported. Include one IANA timezone (or UTC) at the end. Ambiguous text such as `9-5 Eastern` is preserved but cannot be automatically verified. Existing candidate records need no database migration.
+
 **Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
 
 - **Semi-monthly:** two fixed days of each month, such as 15 and 31.

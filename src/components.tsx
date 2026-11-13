@@ -180,18 +180,22 @@ export function SelectOptions({ values }: { values: string[] }) {
     </>
   );
 }
+let openModals = 0;
+let bodyOverflowBeforeModals = '';
 export function Modal({
   title,
   subtitle,
   children,
   onClose,
   wide = false,
+  role = 'dialog',
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  role?: 'dialog' | 'alertdialog';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -199,17 +203,18 @@ export function Modal({
     const dialog = ref.current;
     const previous = document.activeElement as HTMLElement | null;
     dialog?.showModal();
-    const previousOverflow = document.body.style.overflow;
+    if (openModals++ === 0) bodyOverflowBeforeModals = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       dialog?.close();
-      document.body.style.overflow = previousOverflow;
-      previous?.focus();
+      if (--openModals === 0) document.body.style.overflow = bodyOverflowBeforeModals;
+      if (previous?.isConnected) previous.focus();
     };
   }, []);
   return (
     <dialog
       ref={ref}
+      role={role}
       className={`modal ${wide ? 'modal-wide' : ''}`}
       aria-labelledby={id}
       onCancel={(e) => {

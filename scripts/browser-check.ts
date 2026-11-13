@@ -63,7 +63,7 @@ export async function runBrowserCheck() {
     await page.getByLabel('Password', { exact: false }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back, First.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await page.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     // Reset only this disposable test schema after checking the provisioned owner login.
     await pool.query('DELETE FROM sessions');
@@ -165,6 +165,16 @@ export async function runBrowserCheck() {
     await expect(page.getByRole('dialog').getByLabel('Interview name *')).toHaveValue(
       'Browser team interview',
     );
+    const interviewTime = page.getByRole('dialog').getByLabel('Date & time *', { exact: false });
+    const scheduledTime = await interviewTime.inputValue();
+    await interviewTime.fill(`${scheduledTime.slice(0, 10)}T20:00`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    const availabilityWarning = page.getByRole('alertdialog', {
+      name: 'Outside candidate availability',
+    });
+    await expect(availabilityWarning).toBeVisible();
+    await availabilityWarning.getByRole('button', { name: 'Change time' }).click();
+    await expect(interviewTime).toHaveValue(`${scheduledTime.slice(0, 10)}T20:00`);
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await page.screenshot({ path: '.tmp/browser/calendar-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Jobs', exact: true }).click();
@@ -242,6 +252,9 @@ export async function runBrowserCheck() {
     await expect(mobilePicker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
     await mobile.getByRole('button', { name: 'Close dialog' }).click();
     await mobile.screenshot({ path: '.tmp/browser/calendar-mobile.png', fullPage: true });
+    await mobile.getByRole('button', { name: 'Open navigation' }).click();
+    await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
+    await expect(mobile.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     await mobile.close();
     // Admin registration -> super admin review -> approved admin login.
     const applicant = await browser.newPage({ viewport: { width: 1280, height: 900 } });

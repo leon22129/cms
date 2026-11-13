@@ -4,7 +4,9 @@ import { format } from 'date-fns';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
-import { api, refreshData } from './api';
+import { api, ApiError, refreshData } from './api';
+import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/availability';
+import { AvailabilityWarning } from './AvailabilityWarning';
 import { useAuth, useData, useToast, useTimeZone } from './hooks';
 import { dateInZone, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
@@ -22,7 +24,7 @@ function useSave(resource: string, onClose: () => void, id?: string) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
-  const save = async (data: unknown) => {
+  const save = async (data: unknown, handleError?: (error: unknown) => boolean) => {
     setSaving(true);
     setError('');
     try {
@@ -34,7 +36,7 @@ function useSave(resource: string, onClose: () => void, id?: string) {
       toast(id ? 'Changes saved.' : 'Record created.');
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      if (!handleError?.(e)) setError((e as Error).message);
     } finally {
       setSaving(false);
     }
@@ -272,7 +274,7 @@ export function CandidateForm({
               <Field
                 label="Working hours"
                 className="span-2"
-                hint="Include the timezone so everyone is on the same page."
+                hint="Used to check interview availability. Example: Mon-Fri 09:00-17:00, America/New_York. Omit days for every day; separate split hours with commas."
               >
                 <input
                   maxLength={200}
@@ -319,6 +321,22 @@ export function InterviewForm({
   const { user } = useAuth();
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('interviews', onClose, interview?.id);
+  const [availabilityWarning, setAvailabilityWarning] = useState<{
+    payload: Record<string, unknown>;
+    warning: AvailabilityWarningData;
+  } | null>(null);
+  const saveInterview = (payload: Record<string, unknown>) =>
+    op.save(payload, (error) => {
+      if (
+        error instanceof ApiError &&
+        error.body.code === 'AVAILABILITY_WARNING' &&
+        error.body.warning
+      ) {
+        setAvailabilityWarning({ payload, warning: error.body.warning as AvailabilityWarningData });
+        return true;
+      }
+      return false;
+    });
   const timeZone = useTimeZone();
   const [timeError, setTimeError] = useState('');
   const [occurrence, setOccurrence] = useState(
@@ -355,179 +373,203 @@ export function InterviewForm({
     }));
   };
   return (
-    <Modal
-      title={interview ? 'Edit interview' : 'Make the next connection'}
-      subtitle={
-        interview
-          ? 'Review the interview and update its progress.'
-          : 'Bring the right people together at the right time.'
-      }
-      onClose={onClose}
-      wide
-    >
-      {loading ? (
-        <Loading />
-      ) : error ? (
-        <ErrorState message={error} />
-      ) : (
-        <form
-          onSubmit={submitHandler(async () => {
-            if (!startsAt) {
-              setTimeError(
-                'This local time does not exist because the clocks change. Choose another time.',
-              );
-              return;
-            }
-            setTimeError('');
-            return op.save({
-              name: form.name,
-              candidateId: form.candidateId,
-              ownerId: form.ownerId,
-              step: form.step,
-              startsAt,
-              durationMinutes: Number(form.durationMinutes),
-              meetingUrl: form.meetingUrl,
-              note: form.note,
-              status: form.status,
-            });
-          })}
-        >
-          <div className="modal-body">
-            <FormSection title="Interview details">
-              <Field label="Interview name *" className="span-2">
-                <input
-                  autoFocus
-                  required
-                  maxLength={180}
-                  value={form.name}
-                  onChange={(e) => set('name', e.target.value)}
-                  placeholder="e.g. Acme · Frontend technical interview"
-                />
-              </Field>
-              <OwnerField options={options!} value={form.ownerId} onChange={changeOwner} />
-              <Field
-                label="Candidate *"
-                hint={
-                  !form.ownerId
-                    ? 'Choose an owner first.'
-                    : 'Candidates from the owner’s admin team only.'
-                }
-              >
-                <select
-                  required
-                  aria-label="Candidate"
-                  value={form.candidateId}
-                  onChange={(e) => set('candidateId', e.target.value)}
-                  disabled={!form.ownerId}
-                >
-                  <option value="">Select a candidate</option>
-                  {available.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} · {c.position}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Interview step *">
-                <input
-                  required
-                  list="interview-steps"
-                  maxLength={100}
-                  value={form.step}
-                  onChange={(e) => set('step', e.target.value)}
-                />
-                <datalist id="interview-steps">
-                  {[
-                    'Screening',
-                    'Technical interview',
-                    'Client interview',
-                    'Final interview',
-                    'Offer discussion',
-                  ].map((v) => (
-                    <option key={v} value={v} />
-                  ))}
-                </datalist>
-              </Field>
-              <Field label="Status">
-                <select value={form.status} onChange={(e) => set('status', e.target.value)}>
-                  <SelectOptions values={['SCHEDULED', 'COMPLETED', 'CANCELLED']} />
-                </select>
-              </Field>
-            </FormSection>
-            <FormSection title="When & where">
-              <Field label="Date & time *" hint={timeZone}>
-                <input
-                  required
-                  type="datetime-local"
-                  value={form.datetime}
-                  onChange={(e) => {
-                    set('datetime', e.target.value);
-                    setTimeError('');
-                  }}
-                />
-              </Field>
-              {instants.length > 1 && (
+    <>
+      <Modal
+        title={interview ? 'Edit interview' : 'Make the next connection'}
+        subtitle={
+          interview
+            ? 'Review the interview and update its progress.'
+            : 'Bring the right people together at the right time.'
+        }
+        onClose={onClose}
+        wide
+      >
+        {loading ? (
+          <Loading />
+        ) : error ? (
+          <ErrorState message={error} />
+        ) : (
+          <form
+            onSubmit={submitHandler(async () => {
+              if (!startsAt) {
+                setTimeError(
+                  'This local time does not exist because the clocks change. Choose another time.',
+                );
+                return;
+              }
+              setTimeError('');
+              return saveInterview({
+                name: form.name,
+                candidateId: form.candidateId,
+                ownerId: form.ownerId,
+                step: form.step,
+                startsAt,
+                durationMinutes: Number(form.durationMinutes),
+                meetingUrl: form.meetingUrl,
+                note: form.note,
+                status: form.status,
+              });
+            })}
+          >
+            <div className="modal-body">
+              <FormSection title="Interview details">
+                <Field label="Interview name *" className="span-2">
+                  <input
+                    autoFocus
+                    required
+                    maxLength={180}
+                    value={form.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    placeholder="e.g. Acme · Frontend technical interview"
+                  />
+                </Field>
+                <OwnerField options={options!} value={form.ownerId} onChange={changeOwner} />
                 <Field
-                  label="Clock change"
-                  hint="This time occurs twice. Choose which occurrence to schedule."
+                  label="Candidate *"
+                  hint={
+                    !form.ownerId
+                      ? 'Choose an owner first.'
+                      : 'Candidates from the owner’s admin team only.'
+                  }
                 >
-                  <select value={startsAt} onChange={(e) => setOccurrence(e.target.value)}>
-                    {instants.map((instant, index) => (
-                      <option key={instant} value={instant}>
-                        {index === 0 ? 'First' : 'Second'} occurrence (
-                        {formatInZone(instant, timeZone, {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          timeZoneName: 'short',
-                        })}
-                        )
+                  <select
+                    required
+                    aria-label="Candidate"
+                    value={form.candidateId}
+                    onChange={(e) => set('candidateId', e.target.value)}
+                    disabled={!form.ownerId}
+                  >
+                    <option value="">Select a candidate</option>
+                    {available.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} · {c.position}
                       </option>
                     ))}
                   </select>
                 </Field>
-              )}
-              <Field label="Duration">
-                <select
-                  value={form.durationMinutes}
-                  onChange={(e) => set('durationMinutes', Number(e.target.value))}
-                >
-                  {[15, 30, 45, 60, 90, 120, 180, 240, 480].map((v) => (
-                    <option key={v} value={v}>
-                      {v} minutes
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Meeting URL" className="span-2">
-                <input
-                  type="url"
-                  maxLength={2000}
-                  value={form.meetingUrl}
-                  onChange={(e) => set('meetingUrl', e.target.value)}
-                  placeholder="https://meet.google.com/…"
-                />
-              </Field>
-              <Field label="Notes" className="span-2">
-                <textarea
-                  maxLength={5000}
-                  rows={3}
-                  value={form.note}
-                  onChange={(e) => set('note', e.target.value)}
-                  placeholder="Preparation, topics to cover, or anything helpful…"
-                />
-              </Field>
-            </FormSection>
-            <FormError error={timeError || op.error} />
-          </div>
-          <FormFooter
-            onClose={onClose}
-            saving={op.saving}
-            label={interview ? 'Save changes' : 'Schedule interview'}
-            onDelete={interview ? () => void op.remove() : undefined}
-          />
-        </form>
+                <Field label="Interview step *">
+                  <input
+                    required
+                    list="interview-steps"
+                    maxLength={100}
+                    value={form.step}
+                    onChange={(e) => set('step', e.target.value)}
+                  />
+                  <datalist id="interview-steps">
+                    {[
+                      'Screening',
+                      'Technical interview',
+                      'Client interview',
+                      'Final interview',
+                      'Offer discussion',
+                    ].map((v) => (
+                      <option key={v} value={v} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="Status">
+                  <select value={form.status} onChange={(e) => set('status', e.target.value)}>
+                    <SelectOptions values={['SCHEDULED', 'COMPLETED', 'CANCELLED']} />
+                  </select>
+                </Field>
+              </FormSection>
+              <FormSection title="When & where">
+                {form.candidateId && (
+                  <div className="candidate-availability-note span-2">
+                    <strong>Candidate availability</strong>
+                    <p>
+                      {available.find((candidate) => candidate.id === form.candidateId)
+                        ?.workingHours ||
+                        'No working hours recorded. You will be asked to confirm before scheduling.'}
+                    </p>
+                  </div>
+                )}
+                <Field label="Date & time *" hint={timeZone}>
+                  <input
+                    required
+                    type="datetime-local"
+                    value={form.datetime}
+                    onChange={(e) => {
+                      set('datetime', e.target.value);
+                      setTimeError('');
+                    }}
+                  />
+                </Field>
+                {instants.length > 1 && (
+                  <Field
+                    label="Clock change"
+                    hint="This time occurs twice. Choose which occurrence to schedule."
+                  >
+                    <select value={startsAt} onChange={(e) => setOccurrence(e.target.value)}>
+                      {instants.map((instant, index) => (
+                        <option key={instant} value={instant}>
+                          {index === 0 ? 'First' : 'Second'} occurrence (
+                          {formatInZone(instant, timeZone, {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                            timeZoneName: 'short',
+                          })}
+                          )
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="Duration">
+                  <select
+                    value={form.durationMinutes}
+                    onChange={(e) => set('durationMinutes', Number(e.target.value))}
+                  >
+                    {[15, 30, 45, 60, 90, 120, 180, 240, 480].map((v) => (
+                      <option key={v} value={v}>
+                        {v} minutes
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Meeting URL" className="span-2">
+                  <input
+                    type="url"
+                    maxLength={2000}
+                    value={form.meetingUrl}
+                    onChange={(e) => set('meetingUrl', e.target.value)}
+                    placeholder="https://meet.google.com/…"
+                  />
+                </Field>
+                <Field label="Notes" className="span-2">
+                  <textarea
+                    maxLength={5000}
+                    rows={3}
+                    value={form.note}
+                    onChange={(e) => set('note', e.target.value)}
+                    placeholder="Preparation, topics to cover, or anything helpful…"
+                  />
+                </Field>
+              </FormSection>
+              <FormError error={timeError || op.error} />
+            </div>
+            <FormFooter
+              onClose={onClose}
+              saving={op.saving}
+              label={interview ? 'Save changes' : 'Schedule interview'}
+              onDelete={interview ? () => void op.remove() : undefined}
+            />
+          </form>
+        )}
+      </Modal>
+      {availabilityWarning && (
+        <AvailabilityWarning
+          warning={availabilityWarning.warning}
+          timeZone={timeZone}
+          onCancel={() => setAvailabilityWarning(null)}
+          onContinue={() => {
+            const payload = availabilityWarning.payload;
+            setAvailabilityWarning(null);
+            void op.save({ ...payload, confirmAvailability: true });
+          }}
+        />
       )}
-    </Modal>
+    </>
   );
 }
 export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {

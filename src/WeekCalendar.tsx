@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import type { Interview } from '../shared/types';
-import { addDays, dayBoundary, formatDate, formatInZone } from '../shared/time';
+import {
+  addDays,
+  dayBoundary,
+  formatDate,
+  formatInZone,
+  formatTime,
+  zonedInput,
+} from '../shared/time';
 import { interviewEnd, weekSegments } from '../shared/calendar';
 import type { InterviewEventActions } from './InterviewEventPopover';
 
@@ -18,6 +25,8 @@ export function WeekCalendar({
   start,
   selected,
   today,
+  now,
+  focusNow,
   interviews,
   timeZone,
   onSelect,
@@ -26,6 +35,8 @@ export function WeekCalendar({
   start: string;
   selected: string;
   today: string;
+  now: number;
+  focusNow: number;
   interviews: Interview[];
   timeZone: string;
   onSelect: (date: string) => void;
@@ -33,22 +44,28 @@ export function WeekCalendar({
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  const currentTime = zonedInput(now, timeZone);
+  const currentMinute = Number(currentTime.slice(11, 13)) * 60 + Number(currentTime.slice(14, 16));
+  const includesToday = days.includes(today);
   const columns = days.map((day) => weekSegments(interviews, day, timeZone));
   const selectedColumn = columns[days.indexOf(selected)];
   const focusEvents = selectedColumn?.length ? selectedColumn : columns.flat();
   const earliest = focusEvents.length
     ? Math.min(...focusEvents.map((segment) => segment.top))
     : 8 * 60;
+  const scrollTime = useRef(earliest);
+  scrollTime.current = selected === today ? currentMinute : earliest;
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = Math.max(0, earliest - 30);
-  }, [start, timeZone, earliest]);
+    // Only recenter on navigation or Today, never on a clock tick.
+    if (scroll.current) scroll.current.scrollTop = Math.max(0, scrollTime.current - 90);
+  }, [start, timeZone, earliest, selected, today, focusNow]);
   useEffect(() => {
     const element = scroll.current;
     if (element && element.scrollWidth > element.clientWidth) {
       const index = Math.max(0, days.indexOf(selected));
       element.scrollLeft = (index * (element.scrollWidth - 56)) / 7;
     }
-  }, [start, selected]);
+  }, [start, selected, focusNow]);
   const time = (instant: string | number) =>
     formatInZone(instant, timeZone, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   return (
@@ -83,6 +100,14 @@ export function WeekCalendar({
                 {hour % 12 || 12} {hour < 12 ? 'AM' : 'PM'}
               </span>
             ))}
+            {includesToday && (
+              <span
+                className="week-current-time-label"
+                style={{ top: Math.max(10, Math.min(1430, currentMinute)) }}
+              >
+                {formatTime(now, timeZone)}
+              </span>
+            )}
           </div>
           {days.map((day, index) => (
             <div
@@ -112,6 +137,16 @@ export function WeekCalendar({
                   </button>
                 );
               })}
+              {day === today && (
+                <div
+                  className="week-current-time"
+                  style={{ top: currentMinute }}
+                  role="img"
+                  aria-label={`Current time: ${time(now)}, ${timeZone}`}
+                >
+                  <span className="week-current-time-dot" />
+                </div>
+              )}
             </div>
           ))}
         </div>

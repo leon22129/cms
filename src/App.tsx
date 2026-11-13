@@ -63,66 +63,81 @@ function Shell() {
   return (
     <div className="app-shell">
       {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
-      <aside className={`sidebar ${mobile ? 'is-open' : ''}`}>
-        <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
-          <Logo />
-        </Link>
-        <button
-          className="mobile-close icon-button"
-          aria-label="Close navigation"
-          onClick={() => setMobile(false)}
-        >
-          <X size={20} />
-        </button>
-        <div className="workspace-switch">
-          <span className="workspace-mark">G</span>
-          <div>
-            <strong>Candidate management</strong>
-            <small>One team. One system.</small>
-          </div>
-        </div>
-        <span className="nav-label">MANAGEMENT</span>
-        <nav>
-          {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
-              <Icon size={19} />
-              <span>{label}</span>
-              {to === '/candidates' && <span className="nav-dot" />}
-            </NavLink>
-          ))}
-        </nav>
-        <span className="nav-label team-nav">{canManageUsers ? 'TEAM & ACCOUNT' : 'ACCOUNT'}</span>
-        <nav>
-          {canManageUsers && (
-            <NavLink to="/users" onClick={() => setMobile(false)}>
-              <Users size={19} />
-              <span>Users</span>
-            </NavLink>
-          )}
-          <NavLink to="/settings" onClick={() => setMobile(false)}>
-            <Settings size={19} />
-            <span>Settings</span>
-          </NavLink>
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-message">
-            <span className="sprout">
-              <Sprout size={24} />
-            </span>
-            <strong>
-              People first.
-              <br />
-              Possibilities next.
-            </strong>
-            <p>A little care goes a long way.</p>
-          </div>
-          <div className="sidebar-profile">
-            <Avatar name={user!.name} size="small" />
+      <aside className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Main navigation">
+        <div className="sidebar-content">
+          <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
+            <Logo />
+          </Link>
+          <button
+            className="mobile-close icon-button"
+            aria-label="Close navigation"
+            onClick={() => setMobile(false)}
+          >
+            <X size={20} />
+          </button>
+          <div className="workspace-switch">
+            <span className="workspace-mark">G</span>
             <div>
-              <strong>{user!.name}</strong>
-              <small>{labels[user!.role]}</small>
+              <strong>Candidate management</strong>
+              <small>One team. One system.</small>
             </div>
           </div>
+          <span className="nav-label">MANAGEMENT</span>
+          <nav>
+            {nav.map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
+                <Icon size={19} />
+                <span>{label}</span>
+                {to === '/candidates' && <span className="nav-dot" />}
+              </NavLink>
+            ))}
+          </nav>
+          <span className="nav-label team-nav">
+            {canManageUsers ? 'TEAM & ACCOUNT' : 'ACCOUNT'}
+          </span>
+          <nav>
+            {canManageUsers && (
+              <NavLink to="/users" onClick={() => setMobile(false)}>
+                <Users size={19} />
+                <span>Users</span>
+              </NavLink>
+            )}
+            <NavLink to="/settings" onClick={() => setMobile(false)}>
+              <Settings size={19} />
+              <span>Settings</span>
+            </NavLink>
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="sidebar-message">
+              <span className="sprout">
+                <Sprout size={24} />
+              </span>
+              <strong>
+                People first.
+                <br />
+                Possibilities next.
+              </strong>
+              <p>A little care goes a long way.</p>
+            </div>
+            <div className="sidebar-profile">
+              <Avatar name={user!.name} size="small" />
+              <div>
+                <strong>{user!.name}</strong>
+                <small>{labels[user!.role]}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="sidebar-actions">
+          <button
+            type="button"
+            className="btn btn-secondary sidebar-logout"
+            disabled={loggingOut}
+            onClick={() => void logout()}
+          >
+            <LogOut size={18} />
+            {loggingOut ? 'Logging out…' : 'Log out'}
+          </button>
         </div>
       </aside>
       <div className="main-shell">

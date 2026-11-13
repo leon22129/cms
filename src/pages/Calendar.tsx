@@ -15,7 +15,7 @@ import {
 } from '../../shared/time';
 import { eventsOnDay, interviewEnd, overlaps } from '../../shared/calendar';
 import { queryString } from '../api';
-import { useData, useTimeZone } from '../hooks';
+import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
   Avatar,
   Badge,
@@ -38,7 +38,9 @@ import {
 export function CalendarPage() {
   const [params, setParams] = useSearchParams();
   const timeZone = useTimeZone();
-  const today = dateInZone(new Date(), timeZone);
+  const now = useCurrentTime();
+  const today = dateInZone(now, timeZone);
+  const [focusNow, setFocusNow] = useState(0);
   const dateParam = params.get('date');
   const current = validDateKey(dateParam) ? dateParam : today;
   const viewParam = params.get('view');
@@ -155,7 +157,13 @@ export function CalendarPage() {
               >
                 <ChevronRight size={18} />
               </button>
-              <button className="btn btn-secondary btn-small" onClick={() => move(today)}>
+              <button
+                className="btn btn-secondary btn-small"
+                onClick={() => {
+                  move(today);
+                  setFocusNow((value) => value + 1);
+                }}
+              >
                 Today
               </button>
             </div>
@@ -174,6 +182,17 @@ export function CalendarPage() {
           </div>
           <div className="calendar-preferences">
             <TimeZonePicker />
+            <div className="calendar-current-time">
+              <Clock3 size={15} aria-hidden="true" />
+              <span>Now</span>
+              <time dateTime={new Date(now).toISOString()} title={timeZone}>
+                {formatInZone(now, timeZone, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZoneName: 'short',
+                })}
+              </time>
+            </div>
             {mode === 'week' && (
               <p className="week-scroll-hint">Scroll the calendar to see more days and hours.</p>
             )}
@@ -187,6 +206,8 @@ export function CalendarPage() {
               start={start}
               selected={current}
               today={today}
+              now={now}
+              focusNow={focusNow}
               interviews={data || []}
               timeZone={timeZone}
               onSelect={move}

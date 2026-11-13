@@ -253,6 +253,79 @@ check('admin and user calendar links have the correct scope', async () => {
   assert.equal(own.body.length, 2);
   await root.agent.get('/api/interviews?from=not-a-date').expect(400);
 });
+
+check(
+  'availability warnings require confirmation without bypassing ownership or saving early',
+  async () => {
+    const created = await post(userA, '/api/candidates', {
+      ...candidateData(ids.userA),
+      workingHours: 'Mon-Fri 09:00-17:00, America/New_York',
+    }).expect(201);
+    const candidateId = created.body.id;
+    const records: string[] = [];
+    const outside = { ...interviewData(candidateId, ids.userA), startsAt: '2026-11-12T21:30:00Z' };
+    try {
+      for (const login of [userA, adminA, root]) {
+        const warning = await post(login, '/api/interviews', outside).expect(409);
+        assert.equal(warning.body.code, 'AVAILABILITY_WARNING');
+        assert.equal(warning.body.warning.status, 'outside');
+        assert.equal(warning.body.warning.timeZone, 'America/New_York');
+        const saved = await post(login, '/api/interviews', {
+          ...outside,
+          confirmAvailability: true,
+        }).expect(201);
+        records.push(saved.body.id);
+        await put(login, `/api/interviews/${saved.body.id}`, {
+          ...outside,
+          note: 'Notes only.',
+        }).expect(200);
+        await put(login, `/api/interviews/${saved.body.id}`, {
+          ...outside,
+          startsAt: '2026-11-12T23:00:00Z',
+        }).expect(409);
+        assert.equal(
+          new Date(
+            (await db.query('SELECT starts_at FROM interviews WHERE id=$1', [saved.body.id]))
+              .rows[0].starts_at,
+          ).toISOString(),
+          '2026-11-12T21:30:00.000Z',
+        );
+      }
+      assert.equal(
+        (
+          await db.query('SELECT count(*)::int AS count FROM interviews WHERE candidate_id=$1', [
+            candidateId,
+          ])
+        ).rows[0].count,
+        3,
+      );
+      const inside = await post(userA, '/api/interviews', {
+        ...outside,
+        startsAt: '2026-11-12T21:00:00Z',
+      }).expect(201);
+      records.push(inside.body.id);
+      await post(userB, '/api/interviews', {
+        ...outside,
+        ownerId: ids.userB,
+        confirmAvailability: true,
+      }).expect(403);
+      await post(userA, '/api/interviews', { ...outside, confirmAvailability: 'true' }).expect(400);
+      await put(userA, `/api/candidates/${candidateId}`, {
+        ...candidateData(ids.userA),
+        workingHours: '',
+      }).expect(200);
+      const unknown = await post(userA, '/api/interviews', outside).expect(409);
+      assert.equal(unknown.body.warning.status, 'unknown');
+    } finally {
+      for (const id of records)
+        await root.agent.delete(`/api/interviews/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
+      await root.agent
+        .delete(`/api/candidates/${candidateId}`)
+        .set('X-CSRF-Token', root.csrf)
+        .expect(200);
+    }
+  },
+);
 check('jobs reject cross-team candidates and preserve validated payroll schedules', async () => {
   await post(userA, '/api/jobs', jobData(ids.candidates[3], ids.userA)).expect(403);
   const created = await post(userA, '/api/jobs', jobData(ids.candidates[1], ids.userA)).expect(201);
