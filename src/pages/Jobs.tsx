@@ -52,7 +52,7 @@ export function JobsPage() {
   const rows = jobs.filter(
     (j) =>
       (!tab || j.status === tab) &&
-      `${j.company} ${j.role} ${j.candidateName || ''} ${j.ownerName} ${j.bankName || ''}`
+      `${j.company} ${j.role} ${j.profileName} ${j.employmentType ? labels[j.employmentType] : ''} ${j.candidateName || ''} ${j.ownerName} ${j.bankName || ''}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -70,6 +70,8 @@ export function JobsPage() {
       [
         'Company',
         'Role',
+        'Profile name',
+        'Employment type',
         'Owner',
         'Candidate (optional)',
         'Status',
@@ -87,6 +89,8 @@ export function JobsPage() {
       rows.map((j) => [
         j.company,
         j.role,
+        j.profileName,
+        j.employmentType ? labels[j.employmentType] : '',
         j.ownerName,
         j.candidateName || '',
         labels[j.status],
@@ -159,6 +163,8 @@ export function JobsPage() {
                 <span className="payday-alert-job">
                   <strong>{job.company}</strong>
                   <span>{job.role}</span>
+                  {job.profileName && <small>Profile: {job.profileName}</small>}
+                  {job.employmentType && <small>{labels[job.employmentType]}</small>}
                   <small>Owner: {job.ownerName}</small>
                   {job.candidateName && <small>Candidate: {job.candidateName}</small>}
                   {job.bankName && <small>Bank: {job.bankName}</small>}
@@ -201,7 +207,7 @@ export function JobsPage() {
               q ? next.set('q', q) : next.delete('q');
               setParams(next, { replace: true });
             }}
-            placeholder="Search company, owner, or bank…"
+            placeholder="Search jobs, profiles, employment type…"
           />
           <span className="toolbar-note">The details that keep things moving.</span>
         </div>
@@ -233,6 +239,8 @@ export function JobsPage() {
                 <thead>
                   <tr>
                     <th>Company & role</th>
+                    <th>Profile name</th>
+                    <th>Employment type</th>
                     <th>Owner</th>
                     <th>Candidate</th>
                     <th>Background check</th>
@@ -256,6 +264,14 @@ export function JobsPage() {
                             <small>{j.role}</small>
                           </span>
                         </button>
+                      </td>
+                      <td>{j.profileName || <span className="muted">Not added</span>}</td>
+                      <td>
+                        {j.employmentType ? (
+                          labels[j.employmentType]
+                        ) : (
+                          <span className="muted">Not specified</span>
+                        )}
                       </td>
                       <td>
                         <div className="person-cell">
@@ -323,8 +339,8 @@ export function JobsPage() {
         <div>
           <strong>A schedule that fits.</strong>
           <p>
-            Semi-monthly: two set days each month. Bi-weekly: every 14 days. Monthly: one set day
-            each month.
+            Weekly: every 7 days. Bi-weekly: every 14 days. Semi-monthly: two set days each month.
+            Monthly: one set day each month.
           </p>
         </div>
       </div>

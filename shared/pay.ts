@@ -45,12 +45,12 @@ export function nextPayDate(schedule: Schedule, from = iso(new Date())): string 
   const effective = schedule.startDate && schedule.startDate > from ? schedule.startDate : from;
   const today = new Date(`${effective}T00:00:00.000Z`);
   if (!Number.isFinite(today.getTime())) return null;
-  if (schedule.payFrequency === 'BI_WEEKLY') {
-    if (!schedule.payAnchor) return null;
+  if (schedule.payFrequency === 'WEEKLY' || schedule.payFrequency === 'BI_WEEKLY') {
+    if (!validDateKey(schedule.payAnchor)) return null;
     const anchor = new Date(`${schedule.payAnchor}T00:00:00.000Z`);
-    if (!Number.isFinite(anchor.getTime())) return null;
-    const periods = Math.max(0, Math.ceil((today.getTime() - anchor.getTime()) / (14 * dayMs)));
-    return iso(new Date(anchor.getTime() + periods * 14 * dayMs));
+    const periodMs = (schedule.payFrequency === 'WEEKLY' ? 7 : 14) * dayMs;
+    const periods = Math.max(0, Math.ceil((today.getTime() - anchor.getTime()) / periodMs));
+    return iso(new Date(anchor.getTime() + periods * periodMs));
   }
   const days =
     schedule.payFrequency === 'SEMI_MONTHLY'

@@ -688,6 +688,68 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     .expect(200);
 });
 check(
+  'weekly jobs preserve profile and employment details across edits and scoped reads',
+  async () => {
+    const input = {
+      ...jobData(null, ids.userA),
+      profileName: '  Alex Morgan  ',
+      employmentType: 'CONTRACT',
+      payFrequency: 'WEEKLY',
+      payAnchor: '2026-11-13',
+    };
+    const { id } = (await post(userA, '/api/jobs', input).expect(201)).body;
+    try {
+      for (const login of [userA, adminA, root]) {
+        const records = (await login.agent.get('/api/jobs').expect(200)).body;
+        const job = records.find((j: { id: string }) => j.id === id);
+        assert.equal(job.profileName, 'Alex Morgan');
+        assert.equal(job.employmentType, 'CONTRACT');
+        assert.equal(job.payFrequency, 'WEEKLY');
+        assert.equal(job.payAnchor, '2026-11-13');
+        assert.equal(job.payDay1, null);
+        assert.equal(job.payDay2, null);
+        assert.equal(new Date(`${job.nextPayDate}T00:00:00Z`).getUTCDay(), 5);
+      }
+      assert.ok(
+        !(await userB.agent.get('/api/jobs')).body.some((j: { id: string }) => j.id === id),
+      );
+      await put(userB, `/api/jobs/${id}`, { ...input, ownerId: ids.userB }).expect(404);
+      for (const fields of [
+        { employmentType: 'INVALID' },
+        { profileName: 'x'.repeat(161) },
+        { payAnchor: null },
+        { payDay1: 15 },
+      ])
+        await put(userA, `/api/jobs/${id}`, { ...input, ...fields }).expect(400);
+      await put(userA, `/api/jobs/${id}`, {
+        ...input,
+        profileName: 'Alex Morgan - Employee',
+        employmentType: 'EMPLOYEE',
+        payFrequency: 'MONTHLY',
+        payDay1: 15,
+        payAnchor: null,
+      }).expect(200);
+      // Older clients omit the new fields; their edits must preserve the saved values.
+      await put(userA, `/api/jobs/${id}`, jobData(null, ids.userA)).expect(200);
+      let job = (await userA.agent.get('/api/jobs')).body.find((j: { id: string }) => j.id === id);
+      assert.equal(job.profileName, 'Alex Morgan - Employee');
+      assert.equal(job.employmentType, 'EMPLOYEE');
+      assert.equal(job.payFrequency, 'BI_WEEKLY');
+      await put(userA, `/api/jobs/${id}`, {
+        ...input,
+        profileName: '',
+        employmentType: null,
+      }).expect(200);
+      job = (await userA.agent.get('/api/jobs')).body.find((j: { id: string }) => j.id === id);
+      assert.equal(job.profileName, '');
+      assert.equal(job.employmentType, null);
+      assert.equal(job.payFrequency, 'WEEKLY');
+    } finally {
+      await userA.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+    }
+  },
+);
+check(
   'jobs can belong to a user without a candidate while preserving owner and team permissions',
   async () => {
     const records: string[] = [];

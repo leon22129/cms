@@ -627,6 +627,8 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const [form, setForm] = useState({
     company: job?.company || '',
     role: job?.role || '',
+    profileName: job?.profileName || '',
+    employmentType: job?.employmentType || '',
     candidateId: job?.candidateId || '',
     ownerId: job?.ownerId || (user!.role === 'USER' ? user!.id : ''),
     status: job?.status || 'ACTIVE',
@@ -644,12 +646,14 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const owner = options?.users.find((u) => u.id === form.ownerId);
   const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
+  const usesReferenceDate = form.payFrequency === 'WEEKLY' || form.payFrequency === 'BI_WEEKLY';
   const payload = {
     ...form,
     candidateId: form.candidateId || null,
-    payDay1: form.payFrequency === 'BI_WEEKLY' ? null : Number(form.payDay1),
+    employmentType: form.employmentType || null,
+    payDay1: usesReferenceDate ? null : Number(form.payDay1),
     payDay2: form.payFrequency === 'SEMI_MONTHLY' ? Number(form.payDay2) : null,
-    payAnchor: form.payFrequency === 'BI_WEEKLY' ? form.payAnchor : null,
+    payAnchor: usesReferenceDate ? form.payAnchor : null,
   };
   const nextPay = nextPayDate(payload, today);
   return (
@@ -685,6 +689,24 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   onChange={(e) => set('role', e.target.value)}
                   placeholder="Job title"
                 />
+              </Field>
+              <Field label="Profile name">
+                <input
+                  maxLength={160}
+                  value={form.profileName}
+                  onChange={(e) => set('profileName', e.target.value)}
+                  placeholder="Name used for this job's profile"
+                />
+              </Field>
+              <Field label="Employment type">
+                <select
+                  aria-label="Employment type"
+                  value={form.employmentType}
+                  onChange={(e) => set('employmentType', e.target.value)}
+                >
+                  <option value="">Not specified</option>
+                  <SelectOptions values={['CONTRACT', 'EMPLOYEE']} />
+                </select>
               </Field>
               <OwnerField
                 options={options!}
@@ -768,7 +790,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   value={form.payFrequency}
                   onChange={(e) => set('payFrequency', e.target.value)}
                 >
-                  <SelectOptions values={['SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']} />
+                  <SelectOptions values={['WEEKLY', 'BI_WEEKLY', 'SEMI_MONTHLY', 'MONTHLY']} />
                 </select>
               </Field>
               <Field label="Bank" hint="Enter a bank name; any name is accepted.">
@@ -780,8 +802,11 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   placeholder="e.g. Citi Bank or Cross Bank"
                 />
               </Field>
-              {form.payFrequency === 'BI_WEEKLY' ? (
-                <Field label="First / reference pay date *" hint="Every 14 days from this date.">
+              {usesReferenceDate ? (
+                <Field
+                  label="First / reference pay date *"
+                  hint={`Every ${form.payFrequency === 'WEEKLY' ? 7 : 14} days from this date.`}
+                >
                   <input
                     required
                     type="date"
@@ -826,8 +851,8 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                       : 'Choose a pay schedule'}
                   </strong>
                   <small>
-                    {form.payFrequency === 'BI_WEEKLY'
-                      ? 'A consistent 14-day cycle, including across months.'
+                    {usesReferenceDate
+                      ? `A consistent ${form.payFrequency === 'WEEKLY' ? 7 : 14}-day cycle, including across months. Calendar dates do not adjust for bank holidays.`
                       : 'Day 31 means the last day in shorter months. Calendar dates do not adjust for bank holidays.'}
                   </small>
                 </div>

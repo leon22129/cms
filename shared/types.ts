@@ -57,11 +57,14 @@ export interface Interview {
   note: string;
   status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
 }
-export type PayFrequency = 'SEMI_MONTHLY' | 'BI_WEEKLY' | 'MONTHLY';
+export type PayFrequency = 'WEEKLY' | 'SEMI_MONTHLY' | 'BI_WEEKLY' | 'MONTHLY';
+export type EmploymentType = 'CONTRACT' | 'EMPLOYEE';
 export interface Job {
   id: string;
   company: string;
   role: string;
+  profileName: string;
+  employmentType: EmploymentType | null;
   candidateId: string | null;
   candidateName: string | null;
   ownerId: string;
@@ -131,6 +134,9 @@ export const labels: Record<string, string> = {
   SHIPPED: 'Shipped',
   DELIVERED: 'Delivered',
   RETURNED: 'Returned',
+  CONTRACT: 'Contract',
+  EMPLOYEE: 'Employee',
+  WEEKLY: 'Weekly',
   SEMI_MONTHLY: 'Semi-monthly',
   BI_WEEKLY: 'Bi-weekly',
   MONTHLY: 'Monthly',

@@ -304,6 +304,7 @@ export function DashboardPage() {
                       <span className="company-monogram">{j.company.slice(0, 1)}</span>
                       <div>
                         <strong>{j.company}</strong>
+                        {j.profileName && <small>Profile: {j.profileName}</small>}
                         <small>
                           {j.ownerName} · {labels[j.payFrequency]}
                         </small>

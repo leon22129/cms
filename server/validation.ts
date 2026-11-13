@@ -112,6 +112,8 @@ export const jobSchema = z
   .object({
     company: required(160),
     role: required(160),
+    profileName: short(160).optional(),
+    employmentType: z.enum(['CONTRACT', 'EMPLOYEE']).nullable().optional(),
     candidateId: uuid.nullable().optional(),
     ownerId: uuid,
     status: z.enum(['ACTIVE', 'ON_HOLD', 'ENDED']),
@@ -126,7 +128,7 @@ export const jobSchema = z
     ]),
     laptopAddress: short(1000),
     bankName: short(160).optional(),
-    payFrequency: z.enum(['SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']),
+    payFrequency: z.enum(['WEEKLY', 'SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']),
     payDay1: z.number().int().min(1).max(31).nullable(),
     payDay2: z.number().int().min(1).max(31).nullable(),
     payAnchor: date.nullable(),
@@ -135,7 +137,7 @@ export const jobSchema = z
   })
   .superRefine((data, ctx) => {
     const valid =
-      data.payFrequency === 'BI_WEEKLY'
+      data.payFrequency === 'WEEKLY' || data.payFrequency === 'BI_WEEKLY'
         ? data.payAnchor && data.payDay1 === null && data.payDay2 === null
         : data.payFrequency === 'MONTHLY'
           ? data.payDay1 && data.payDay2 === null && data.payAnchor === null
@@ -145,7 +147,7 @@ export const jobSchema = z
         code: 'custom',
         path: ['payFrequency'],
         message:
-          'Choose valid pay days (first day before second day) or a bi-weekly reference date.',
+          'Choose valid pay days (first day before second day) or a weekly/bi-weekly reference date.',
       });
   });
 export const filtersSchema = z.object({

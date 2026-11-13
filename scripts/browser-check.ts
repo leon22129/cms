@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
 import pg from 'pg';
 import { chromium, expect, type Browser } from '@playwright/test';
+import { dateInZone } from '../shared/time';
 
 export async function runBrowserCheck() {
   if (!process.env.TEST_DATABASE_URL)
@@ -399,6 +400,8 @@ export async function runBrowserCheck() {
     const jobDialog = page.getByRole('dialog');
     await jobDialog.getByLabel('Company *').fill('Browser Company');
     await jobDialog.getByLabel('Role *', { exact: true }).fill('Frontend engineer');
+    await jobDialog.getByLabel('Profile name', { exact: true }).fill('Alex Browser Profile');
+    await jobDialog.getByLabel('Employment type', { exact: true }).selectOption('CONTRACT');
     await jobDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
     await expect(jobDialog.getByLabel('Candidate', { exact: true })).toHaveValue('');
     await expect(jobDialog.getByLabel('Candidate', { exact: true })).not.toHaveAttribute(
@@ -406,12 +409,51 @@ export async function runBrowserCheck() {
       '',
     );
     await jobDialog.getByLabel('Current laptop address').fill('123 Browser Avenue, New York, NY');
-    await jobDialog.getByLabel('Pay frequency').selectOption('BI_WEEKLY');
-    await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill('2026-11-13');
+    await jobDialog.getByLabel('Pay frequency').selectOption('WEEKLY');
+    const payday = dateInZone(new Date(), 'America/New_York');
+    await jobDialog.getByLabel('Start date *').fill(payday);
+    await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill(payday);
+    await expect(
+      jobDialog.getByText('Every 7 days from this date.', { exact: true }),
+    ).toBeVisible();
+    await expect(jobDialog.locator('.pay-preview strong')).toContainText('Next pay date:');
     await jobDialog.getByRole('button', { name: 'Add job', exact: true }).click();
     await expect(jobDialog).not.toBeVisible();
-    await expect(page.getByRole('row').filter({ hasText: 'Browser Company' })).toBeVisible();
+    const browserJob = page.getByRole('row').filter({ hasText: 'Browser Company' });
+    await expect(browserJob).toContainText('Alex Browser Profile');
+    await expect(browserJob).toContainText('Contract');
+    await expect(browserJob).toContainText('Weekly');
+    await expect(browserJob).toContainText('Payment today');
+    await expect(
+      page.locator('.payday-alert-item').filter({ hasText: 'Browser Company' }),
+    ).toContainText('Alex Browser Profile');
+    const jobSearch = page.getByRole('textbox', {
+      name: 'Search jobs, profiles, employment type…',
+    });
+    await jobSearch.fill('Alex Browser Profile');
+    await expect(page.locator('.jobs-table tbody tr')).toHaveCount(1);
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const csvDownload = await downloadPromise;
+    await csvDownload.saveAs('.tmp/browser/jobs.csv');
+    const csv = readFileSync('.tmp/browser/jobs.csv', 'utf8');
+    expect(csv).toContain('Profile name');
+    expect(csv).toContain('Employment type');
+    expect(csv).toContain('Alex Browser Profile');
+    expect(csv).toContain('Contract');
+    expect(csv).toContain('Weekly');
+    await jobSearch.fill('contract');
+    await expect(browserJob).toBeVisible();
+    await jobSearch.fill('');
+    await page.reload();
     await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    await expect(jobDialog.getByLabel('Profile name')).toHaveValue('Alex Browser Profile');
+    await expect(jobDialog.getByLabel('Employment type')).toHaveValue('CONTRACT');
+    await expect(jobDialog.getByLabel('Pay frequency')).toHaveValue('WEEKLY');
+    await expect(
+      jobDialog.getByLabel('First / reference pay date *', { exact: false }),
+    ).toHaveValue(payday);
+    await jobDialog.getByLabel('Employment type').selectOption('EMPLOYEE');
     await page.getByRole('dialog').getByLabel('Pay frequency').selectOption('MONTHLY');
     await page.getByRole('dialog').getByLabel('Pay day of month *').fill('31');
     await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
@@ -422,6 +464,13 @@ export async function runBrowserCheck() {
         .filter({ hasText: 'Browser Company' })
         .getByText('Monthly', { exact: true }),
     ).toBeVisible();
+    await expect(browserJob).toContainText('Employee');
+    await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    await jobDialog.getByLabel('Pay frequency').selectOption('WEEKLY');
+    await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill(payday);
+    await jobDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(jobDialog).not.toBeVisible();
+    await expect(browserJob).toContainText('Weekly');
     await page.screenshot({ path: '.tmp/browser/jobs-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();
     await page.getByRole('button', { name: 'Add team member' }).click();
@@ -569,6 +618,19 @@ export async function runBrowserCheck() {
     await expect(mobileHandler).toHaveValue('');
     await expect(mobile.getByText('My own interview', { exact: true }).first()).toBeVisible();
     await expect(mobile.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
+    await mobile.goto(`${origin}/jobs`);
+    await expect(mobile.getByRole('row').filter({ hasText: 'Browser Company' })).toContainText(
+      'Alex Browser Profile',
+    );
+    expect(
+      await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+    await mobile.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    const mobileJob = mobile.getByRole('dialog');
+    await expect(mobileJob.getByLabel('Employment type')).toHaveValue('EMPLOYEE');
+    await expect(mobileJob.getByLabel('Pay frequency')).toHaveValue('WEEKLY');
+    await mobile.screenshot({ path: '.tmp/browser/job-weekly-mobile.png', fullPage: true });
+    await mobile.getByRole('button', { name: 'Close dialog' }).click();
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();

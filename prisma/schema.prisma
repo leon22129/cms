@@ -95,6 +95,8 @@ model Job {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   company         String    @db.VarChar(160)
   role            String    @db.VarChar(160)
+  profileName     String    @default("") @map("profile_name") @db.VarChar(160)
+  employmentType  String?   @map("employment_type")
   candidateId     String?   @map("candidate_id") @db.Uuid
   ownerId         String    @map("owner_id") @db.Uuid
   status          String    @default("ACTIVE")
