@@ -109,6 +109,12 @@ export async function runBrowserCheck() {
       .click();
     await expect(page).toHaveURL(new RegExp(`candidateId=${ids.candidates[0]}`));
     await expect(page.getByText('Jordan Lee’s calendar', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Filter by candidate', { exact: true })).toHaveValue(
+      ids.candidates[0],
+    );
+    await expect(page.getByLabel('Filter by interview handler', { exact: true })).toHaveValue(
+      'CANDIDATE',
+    );
     for (const view of ['Week', 'Month', 'Agenda']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await expect(page.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
@@ -126,6 +132,101 @@ export async function runBrowserCheck() {
     await page.getByRole('link', { name: 'Clear calendar filter', exact: true }).click();
     await expect(page).not.toHaveURL(/candidateId=/);
     await expect(page.getByText('Design portfolio review', { exact: true }).first()).toBeVisible();
+    // Calendar controls compose all four filters without requiring a candidate table link.
+    const adminFilter = page.getByLabel('Filter by admin', { exact: true });
+    const userFilter = page.getByLabel('Filter by member', { exact: true });
+    const handlerFilter = page.getByLabel('Filter by interview handler', { exact: true });
+    const candidateFilter = page.getByLabel('Filter by candidate', { exact: true });
+    await adminFilter.selectOption(ids.adminA);
+    await userFilter.selectOption(ids.userA);
+    await expect(adminFilter).toHaveValue(ids.adminA);
+    await expect(userFilter).toHaveValue(ids.userA);
+    await expect(candidateFilter.locator(`option[value="${ids.candidates[1]}"]`)).toHaveCount(1);
+    await expect(candidateFilter.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
+    await candidateFilter.selectOption(ids.candidates[0]);
+    await expect(handlerFilter).toHaveValue('CANDIDATE');
+    await expect(userFilter).toHaveValue('');
+    await expect(page).not.toHaveURL(/ownerId=/);
+    await page.getByRole('button', { name: 'Agenda', exact: true }).click();
+    await expect(page.locator('.calendar-scope .count-bubble')).toHaveText('2');
+    await expect(page.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('A new opportunity', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.scope-note')).toContainText('across all schedulers');
+    await page.screenshot({ path: '.tmp/browser/candidate-total-desktop.png', fullPage: true });
+    await userFilter.selectOption(ids.userA2);
+    await expect(page.locator('.calendar-scope .count-bubble')).toHaveText('1');
+    await expect(page.getByText('A new opportunity', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Technical conversation', { exact: true })).toHaveCount(0);
+    await userFilter.selectOption(ids.userA);
+
+    const adminCalendar = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    adminCalendar.on('pageerror', (error) => errors.push(error.message));
+    await adminCalendar.goto(origin);
+    await adminCalendar.getByLabel('Email address').fill('maya@workspace.local');
+    await adminCalendar.getByLabel('Password', { exact: true }).fill(password);
+    await adminCalendar.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(adminCalendar.getByRole('heading', { name: 'Welcome back, Maya.' })).toBeVisible();
+    await adminCalendar.goto(`${origin}/calendar?ownerId=${ids.userA}&view=agenda`);
+    await expect(adminCalendar.getByLabel('Filter by admin', { exact: true })).toBeDisabled();
+    await expect(adminCalendar.getByLabel('Filter by member', { exact: true })).toHaveValue(
+      ids.userA,
+    );
+    await adminCalendar
+      .getByLabel('Filter by candidate', { exact: true })
+      .selectOption(ids.candidates[0]);
+    await expect(adminCalendar.getByLabel('Filter by member', { exact: true })).toHaveValue('');
+    await expect(adminCalendar.locator('.calendar-scope .count-bubble')).toHaveText('2');
+    await expect(
+      adminCalendar.getByText('Technical conversation', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      adminCalendar.getByText('A new opportunity', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      adminCalendar
+        .getByLabel('Filter by candidate', { exact: true })
+        .locator(`option[value="${ids.candidates[3]}"]`),
+    ).toHaveCount(0);
+    await adminCalendar.screenshot({
+      path: '.tmp/browser/candidate-total-admin.png',
+      fullPage: true,
+    });
+    await adminCalendar.close();
+    for (const view of ['Week', 'Month', 'Agenda']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      await expect(page.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Design portfolio review', { exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`handler=CANDIDATE`));
+      await expect(adminFilter).toHaveValue(ids.adminA);
+      await expect(userFilter).toHaveValue(ids.userA);
+      await expect(candidateFilter).toHaveValue(ids.candidates[0]);
+    }
+    await page.reload();
+    await expect(candidateFilter).toHaveValue(ids.candidates[0]);
+    await page.screenshot({ path: '.tmp/browser/calendar-filters-desktop.png', fullPage: true });
+    await handlerFilter.selectOption('');
+    await expect(handlerFilter).toHaveValue('');
+    await expect(candidateFilter).toHaveValue('');
+    await candidateFilter.selectOption(ids.candidates[0]);
+    await handlerFilter.selectOption('MEMBER');
+    await expect(candidateFilter).toBeDisabled();
+    await expect(candidateFilter).toHaveValue('');
+    await expect(page).not.toHaveURL(/candidateId=/);
+    await expect(page.locator('.agenda-row')).toHaveCount(0);
+    await handlerFilter.selectOption('CANDIDATE');
+    await candidateFilter.selectOption(ids.candidates[0]);
+    await adminFilter.selectOption(ids.adminB);
+    await expect(userFilter).toHaveValue('');
+    await expect(candidateFilter).toHaveValue('');
+    await expect(candidateFilter.locator(`option[value="${ids.candidates[0]}"]`)).toHaveCount(0);
+    await expect(candidateFilter.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(1);
+    await page.getByRole('link', { name: 'Clear calendar filter', exact: true }).click();
+    await expect(adminFilter).toHaveValue('');
+    await expect(userFilter).toHaveValue('');
+    await expect(handlerFilter).toHaveValue('');
+    await expect(candidateFilter).toHaveValue('');
+    await expect(page).not.toHaveURL(/adminId=|ownerId=|candidateId=|handler=/);
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
     await page.getByRole('link', { name: 'Candidates', exact: true }).click();
     await page
       .getByRole('row')
@@ -441,6 +542,33 @@ export async function runBrowserCheck() {
       mobile.locator('.day-interview').filter({ hasText: 'My own interview' }),
     ).toHaveCSS('background-color', 'rgb(251, 233, 231)');
     await mobile.screenshot({ path: '.tmp/browser/calendar-mobile.png', fullPage: true });
+    await expect(mobile.getByLabel('Filter by admin', { exact: true })).toBeDisabled();
+    await expect(mobile.getByLabel('Filter by member', { exact: true })).toBeDisabled();
+    await expect(mobile.getByLabel('Filter by member', { exact: true })).toHaveValue(ids.userA);
+    const mobileHandler = mobile.getByLabel('Filter by interview handler', { exact: true });
+    const mobileCandidate = mobile.getByLabel('Filter by candidate', { exact: true });
+    await mobileHandler.selectOption('MEMBER');
+    await expect(mobileCandidate).toBeDisabled();
+    for (const view of ['Week', 'Month', 'Agenda']) {
+      await mobile.getByRole('button', { name: view, exact: true }).click();
+      await expect(mobile.getByText('My own interview', { exact: true }).first()).toBeVisible();
+      await expect(mobile.getByText('Browser team interview', { exact: true })).toHaveCount(0);
+      await expect(mobile).toHaveURL(/handler=MEMBER/);
+    }
+    await mobile.reload();
+    await expect(mobileHandler).toHaveValue('MEMBER');
+    await mobileHandler.selectOption('CANDIDATE');
+    await mobileCandidate.selectOption(ids.candidates[1]);
+    await expect(mobile.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
+    await expect(mobile.getByText('My own interview', { exact: true })).toHaveCount(0);
+    await mobile.screenshot({ path: '.tmp/browser/calendar-filters-mobile.png', fullPage: true });
+    await mobileHandler.selectOption('MEMBER');
+    await expect(mobileCandidate).toHaveValue('');
+    await expect(mobile).not.toHaveURL(/candidateId=/);
+    await mobile.getByRole('link', { name: 'Clear calendar filter', exact: true }).click();
+    await expect(mobileHandler).toHaveValue('');
+    await expect(mobile.getByText('My own interview', { exact: true }).first()).toBeVisible();
+    await expect(mobile.getByText('Browser team interview', { exact: true }).first()).toBeVisible();
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(mobile.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();

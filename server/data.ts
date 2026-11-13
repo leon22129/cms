@@ -44,11 +44,18 @@ export async function candidates(user: User, filters: Filters = {}) {
     )
   ).rows;
 }
-export async function interviews(user: User, filters: Filters & { candidateId?: string } = {}) {
+export async function interviews(
+  user: User,
+  filters: Filters & { candidateId?: string; handler?: Interview['handler'] } = {},
+) {
   const s = scope(user, filters);
   if (filters.candidateId) {
     s.values.push(filters.candidateId);
     s.conditions.push(`i.candidate_id = $${s.values.length}`);
+  }
+  if (filters.handler) {
+    s.values.push(filters.handler);
+    s.conditions.push(`i.handler = $${s.values.length}`);
   }
   if (filters.from) {
     s.values.push(filters.from);

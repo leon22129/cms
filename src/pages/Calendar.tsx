@@ -24,16 +24,8 @@ import {
 } from '../../shared/calendar-colors';
 import { queryString } from '../api';
 import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
-import {
-  Avatar,
-  Badge,
-  Empty,
-  ErrorState,
-  Loading,
-  MeetingLink,
-  PageHeader,
-  ScopeFilters,
-} from '../components';
+import { Avatar, Badge, Empty, ErrorState, Loading, MeetingLink, PageHeader } from '../components';
+import { CalendarFilters } from '../CalendarFilters';
 import { InterviewForm } from '../forms';
 import { TimeZonePicker } from '../TimeZonePicker';
 import { WeekCalendar } from '../WeekCalendar';
@@ -53,6 +45,9 @@ export function CalendarPage() {
   const appearance = (interview: Interview) => interviewAppearance(interview, role);
   const [params, setParams] = useSearchParams();
   const candidateId = params.get('candidateId') || undefined;
+  const handler = params.get('handler') || undefined;
+  const adminId = params.get('adminId') || undefined;
+  const ownerId = params.get('ownerId') || undefined;
   const timeZone = useTimeZone();
   const now = useCurrentTime();
   const today = dateInZone(now, timeZone);
@@ -98,16 +93,21 @@ export function CalendarPage() {
   const end = mode === 'week' ? addDays(start, 7) : addDays(weekStart(addDays(nextMonth, -1)), 7);
   const filters = queryString({
     candidateId,
-    adminId: params.get('adminId') || undefined,
-    ownerId: params.get('ownerId') || undefined,
+    handler,
+    adminId,
+    ownerId,
     from: dayBoundary(start, timeZone),
     to: dayBoundary(end, timeZone),
   });
   const { data, loading, error, retry } = useData<Interview[]>(`/interviews${filters}`);
   const { data: options } = useData<Options>('/options');
-  // Keep the previous request's records out of a newly selected candidate's calendar.
+  // Do not show stale records from the previous filter while the next request loads.
   const calendarInterviews = (data || []).filter(
-    (interview) => !candidateId || interview.candidateId === candidateId,
+    (interview) =>
+      (!candidateId || interview.candidateId === candidateId) &&
+      (!handler || interview.handler === handler) &&
+      (!adminId || interview.adminId === adminId) &&
+      (!ownerId || interview.ownerId === ownerId),
   );
   const days: string[] = [];
   for (let day = start; day < end; day = addDays(day, 1)) days.push(day);
@@ -123,16 +123,24 @@ export function CalendarPage() {
   const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
   const targetCandidate = options?.candidates.find((candidate) => candidate.id === candidateId);
+  const allCandidateSchedulers = !!candidateId && role !== 'USER' && !ownerId;
   const scopeDescription = [
     candidateId ? `assigned to ${targetCandidate?.name || 'the selected candidate'}` : '',
-    targetUser
-      ? `scheduled by ${targetUser.name}`
-      : targetAdmin
-        ? `across every user in ${targetAdmin.name}’s team`
+    handler === 'MEMBER'
+      ? 'attended by members themselves'
+      : handler === 'CANDIDATE' && !candidateId
+        ? 'attended by candidates'
         : '',
+    ownerId
+      ? `scheduled by ${targetUser?.name || 'the selected member'}`
+      : allCandidateSchedulers
+        ? 'across all schedulers'
+        : adminId
+          ? `across every member in ${targetAdmin?.name || 'the selected admin'}’s team`
+          : '',
   ]
     .filter(Boolean)
-    .join(' and ');
+    .join(', ');
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -183,11 +191,11 @@ export function CalendarPage() {
             {loading ? '…' : error ? '—' : visible.length}
           </span>
         </div>
-        <ScopeFilters options={options} />
       </div>
+      <CalendarFilters options={options} />
       {scopeDescription && (
         <div className="scope-note">
-          Showing interviews {scopeDescription}.{' '}
+          Showing {allCandidateSchedulers ? 'all ' : ''}interviews {scopeDescription}.{' '}
           <Link to={`/calendar?date=${current}&view=${mode}`}>Clear calendar filter</Link>
         </div>
       )}

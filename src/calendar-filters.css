@@ -1,0 +1,53 @@
+.calendar-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #e4e9df;
+  border-radius: 9px;
+  background: #fff;
+}
+.calendar-filters label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #526449;
+  font-size: 11px;
+  font-weight: 500;
+}
+.calendar-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #dce5d3;
+  border-radius: 6px;
+  background: #fdfefb;
+  color: #344b3b;
+  font-size: 12px;
+}
+.calendar-filters select:focus-visible {
+  outline: 2px solid #819b65;
+  outline-offset: 2px;
+}
+.calendar-filters select:disabled {
+  background: #f4f6f0;
+  color: #78846e;
+  opacity: 1;
+}
+@media (max-width: 1050px) {
+  .calendar-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .calendar-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .calendar-filters select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

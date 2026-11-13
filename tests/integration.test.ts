@@ -346,6 +346,70 @@ check(
 );
 
 check(
+  'calendar handler filters combine with admin, scheduler, candidate, and date scopes',
+  async () => {
+    const own = await post(userA, '/api/interviews', interviewData(null, ids.userA)).expect(201);
+    const otherTeam = await post(userB, '/api/interviews', interviewData(null, ids.userB)).expect(
+      201,
+    );
+    try {
+      for (const [login, expected] of [
+        [root, [own.body.id, otherTeam.body.id]],
+        [adminA, [own.body.id]],
+        [userA, [own.body.id]],
+        [userA2, []],
+        [userB, [otherTeam.body.id]],
+      ] as const) {
+        const result = await login.agent.get('/api/interviews?handler=MEMBER').expect(200);
+        assert.deepEqual(
+          result.body.map((interview: { id: string }) => interview.id).sort(),
+          [...expected].sort(),
+        );
+        assert.ok(
+          result.body.every(
+            (interview: { candidateId: string | null; handler: string }) =>
+              interview.candidateId === null && interview.handler === 'MEMBER',
+          ),
+        );
+      }
+      const personal = await root.agent
+        .get(`/api/interviews?handler=MEMBER&adminId=${ids.adminA}&ownerId=${ids.userA}`)
+        .expect(200);
+      assert.deepEqual(
+        personal.body.map((interview: { id: string }) => interview.id),
+        [own.body.id],
+      );
+      const candidate = await root.agent
+        .get(
+          `/api/interviews?handler=CANDIDATE&adminId=${ids.adminA}&ownerId=${ids.userA2}&candidateId=${ids.candidates[0]}`,
+        )
+        .expect(200);
+      assert.equal(candidate.body.length, 1);
+      assert.equal(candidate.body[0].candidateId, ids.candidates[0]);
+      assert.equal(candidate.body[0].handler, 'CANDIDATE');
+      for (const [login, query] of [
+        [root, `handler=MEMBER&candidateId=${ids.candidates[0]}`],
+        [root, 'handler=MEMBER&from=2027-01-01T00:00:00Z'],
+        [userA, `handler=MEMBER&ownerId=${ids.userB}`],
+        [adminA, `handler=MEMBER&adminId=${ids.adminB}`],
+      ] as const)
+        assert.deepEqual((await login.agent.get(`/api/interviews?${query}`).expect(200)).body, []);
+      await root.agent.get('/api/interviews?handler=INVALID').expect(400);
+      await root.agent.get('/api/interviews?handler=MEMBER&handler=CANDIDATE').expect(400);
+    } finally {
+      await userA.agent
+        .delete(`/api/interviews/${own.body.id}`)
+        .set('X-CSRF-Token', userA.csrf)
+        .expect(200);
+      await userB.agent
+        .delete(`/api/interviews/${otherTeam.body.id}`)
+        .set('X-CSRF-Token', userB.csrf)
+        .expect(200);
+    }
+  },
+);
+
+check(
   'only super admins add shared interview steps, and scheduling rejects unconfigured steps',
   async () => {
     const initial = await userA.agent.get('/api/interview-steps').expect(200);
