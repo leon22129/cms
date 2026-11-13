@@ -54,8 +54,8 @@ export interface Job {
   id: string;
   company: string;
   role: string;
-  candidateId: string;
-  candidateName: string;
+  candidateId: string | null;
+  candidateName: string | null;
   ownerId: string;
   ownerName: string;
   adminId: string;

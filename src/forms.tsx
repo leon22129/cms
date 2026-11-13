@@ -600,6 +600,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
   const payload = {
     ...form,
+    candidateId: form.candidateId || null,
     payDay1: form.payFrequency === 'BI_WEEKLY' ? null : Number(form.payDay1),
     payDay2: form.payFrequency === 'SEMI_MONTHLY' ? Number(form.payDay2) : null,
     payAnchor: form.payFrequency === 'BI_WEEKLY' ? form.payAnchor : null,
@@ -607,8 +608,8 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const nextPay = nextPayDate(payload, today);
   return (
     <Modal
-      title={job ? 'Placement details' : 'A new opportunity'}
-      subtitle="Track the placement, equipment, and pay schedule in one place."
+      title={job ? 'Job details' : 'Add job'}
+      subtitle="Assign a user to manage the job, equipment, and pay schedule."
       onClose={onClose}
       wide
     >
@@ -619,7 +620,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
       ) : (
         <form onSubmit={submitHandler(() => op.save(payload))}>
           <div className="modal-body">
-            <FormSection title="The opportunity">
+            <FormSection title="Job information">
               <Field label="Company *">
                 <input
                   autoFocus
@@ -647,15 +648,17 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   set('candidateId', '');
                 }}
               />
-              <Field label="Candidate *">
+              <Field
+                label="Candidate (optional)"
+                hint="Link a candidate only when relevant to this job."
+              >
                 <select
-                  required
                   aria-label="Candidate"
                   disabled={!form.ownerId}
                   value={form.candidateId}
                   onChange={(e) => set('candidateId', e.target.value)}
                 >
-                  <option value="">Select a candidate</option>
+                  <option value="">No candidate</option>
                   {available.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -789,7 +792,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   maxLength={5000}
                   value={form.note}
                   onChange={(e) => set('note', e.target.value)}
-                  placeholder="Placement notes…"
+                  placeholder="Job notes…"
                 />
               </Field>
             </FormSection>

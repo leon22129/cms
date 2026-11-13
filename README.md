@@ -34,7 +34,7 @@ npm run dev
 
 Open **http://127.0.0.1:5173** and sign in with email and password. The server provisions the initial super admin automatically. Its default email is `superadmin@cms.com`. Configure `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` (at least 8 characters), and optionally `SUPER_ADMIN_NAME` in `.env` before the first startup. If no local password is configured, a random password is saved in `.local/superadmin-credentials.txt`. Existing super admin accounts and passwords are preserved on restart. There is no public owner registration, setup token, or workspace creation screen.
 
-The super admin creates admins from **Users**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate and interview owners must be users. Create candidates before scheduling interviews or adding jobs.
+The super admin creates admins from **Users**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate, interview, and job owners must be users. Create candidates before scheduling interviews. Jobs require a user owner; a candidate is optional.
 
 Super admins can also create other super admins: **Users → Add team member → Role: Super admin**. Every super admin has the same full-system access, can create more super admins, and can approve admin registrations. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
 
@@ -107,7 +107,7 @@ Run the resolve command only after the comparison reports no differences and the
 
 - The API derives scope from the signed-in account on every request. Query parameters cannot expand access.
 - The Users page and member directory API are available only to admins and super admins. Users do not see the navigation item, and direct visits to `/users` redirect to Overview. User account settings and same-admin candidate selection remain available.
-- An interview or job owner and candidate must belong to the same admin team, including when created by the super admin.
+- An interview owner and candidate must belong to the same admin team, including when created by the super admin. Jobs are owned by users; if a candidate is linked, it must belong to that owner's admin team.
 - **View calendar** on an admin opens all interviews under that admin. On a user, it opens only interviews owned by that user.
 - Users can select another user's candidate **within the same admin team** when scheduling interviews. They cannot modify that candidate's profile.
 - User roles and admin assignments are immutable after creation to preserve record relationships. Candidate ownership can be reassigned by an admin/super admin within the existing team.
@@ -126,14 +126,14 @@ Before creating or rescheduling an interview, the server checks its entire durat
 
 Use explicit working hours such as `Mon-Fri 09:00-17:00, America/New_York`. Days are optional (every day when omitted); AM/PM, overnight hours, split hours (`09:00-12:00, 13:00-17:00`), and different day schedules separated by semicolons are supported. Include one IANA timezone (or UTC) at the end. Ambiguous text such as `9-5 Eastern` is preserved but cannot be automatically verified. Existing candidate records need no database migration.
 
-**Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. The optional **Bank** field accepts any bank name as text (up to 160 characters), such as Citi Bank or Cross Bank. It is stored in PostgreSQL and included in the job list, payday reminders, search, and CSV export. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
+**Jobs:** company, role, user owner, optional candidate, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. The user owner handles the job and determines who can see it. Jobs can be created, edited, and tracked without any candidate records. An optional candidate must belong to the owner's admin team; selecting **No candidate** removes an existing link. The optional **Bank** field accepts any bank name as text (up to 160 characters), such as Citi Bank or Cross Bank. It is stored in PostgreSQL and included in the job list, payday reminders, search, and CSV export. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
 
 - **Semi-monthly:** two fixed days of each month, such as 15 and 31.
 - **Bi-weekly:** every 14 calendar days from a reference payday.
 - **Monthly:** one fixed day each month.
 - Day 31 falls on the last day of shorter months. A next payday never precedes the job's start date. Calendar dates do not shift with daylight saving. Pay dates are inclusive of today and do not adjust for bank holidays.
 
-The Jobs page highlights paydays **today or within the next 7 days** for active jobs, with a reminder list and badges beside each pay schedule. Reminders follow the current search, status, admin, and owner filters. Select a reminder to open the job details. Today is based on your selected timezone (or device timezone by default); dates and reminders update automatically after midnight. On-hold and ended jobs do not generate reminders.
+The Jobs page highlights paydays **today or within the next 7 days** for active jobs, with a reminder list and badges beside each pay schedule. **Payment today** uses a red badge and red shading on the reminder and job row; **Payment tomorrow** uses lighter red. Reminders follow the current search, status, admin, and owner filters. Select a reminder to open the job details. Today is based on your selected timezone (or device timezone by default); dates and reminders update automatically after midnight. On-hold and ended jobs do not generate reminders.
 
 Candidate and job tables support search, filters, and CSV export. Account settings allow name and password changes after verifying the current password. There is no email invitation service: admins create accounts and provide credentials through their own secure channel.
 

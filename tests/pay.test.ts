@@ -57,9 +57,13 @@ test('payments cannot precede the job start date', () => {
 test('payday alerts include today through day seven, with distinct today and tomorrow labels', () => {
   const check = (nextPayDate: string | null) =>
     paydayAlert({ status: 'ACTIVE', nextPayDate }, '2026-11-12');
-  assert.deepEqual(check('2026-11-12'), { daysUntil: 0, label: 'Payday today', tone: 'today' });
-  assert.deepEqual(check('2026-11-13'), { daysUntil: 1, label: 'Payday tomorrow', tone: 'soon' });
-  assert.deepEqual(check('2026-11-19'), { daysUntil: 7, label: 'Payday in 7 days', tone: 'soon' });
+  assert.deepEqual(check('2026-11-12'), { daysUntil: 0, label: 'Payment today', tone: 'today' });
+  assert.deepEqual(check('2026-11-13'), {
+    daysUntil: 1,
+    label: 'Payment tomorrow',
+    tone: 'tomorrow',
+  });
+  assert.deepEqual(check('2026-11-19'), { daysUntil: 7, label: 'Payment in 7 days', tone: 'soon' });
   for (const date of ['2026-11-20', '2026-11-11', null, '2026-02-30', 'not-a-date'])
     assert.equal(check(date), null);
   for (const status of ['ON_HOLD', 'ENDED'] as const)
@@ -98,7 +102,7 @@ test('payday reminders follow the selected local date and advance after midnight
   assert.equal(
     paydayAlert({ status: 'ACTIVE', nextPayDate: nextPayDate(schedule, localDate) }, localDate)
       ?.label,
-    'Payday today',
+    'Payment today',
   );
   assert.equal(
     paydayAlert({ status: 'ACTIVE', nextPayDate: nextPayDate(schedule, utcDate) }, utcDate),

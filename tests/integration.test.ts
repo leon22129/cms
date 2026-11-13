@@ -57,7 +57,7 @@ const interviewData = (candidateId: string, ownerId: string) => ({
   note: 'Testing team boundaries.',
   status: 'SCHEDULED',
 });
-const jobData = (candidateId: string, ownerId: string) => ({
+const jobData = (candidateId: string | null, ownerId: string) => ({
   company: 'Test Company',
   role: 'Engineer',
   candidateId,
@@ -363,6 +363,58 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     .set('X-CSRF-Token', userA.csrf)
     .expect(200);
 });
+check(
+  'jobs can belong to a user without a candidate while preserving owner and team permissions',
+  async () => {
+    const records: string[] = [];
+    const { candidateId, ...withoutCandidate } = jobData(null, ids.userA);
+    try {
+      for (const input of [jobData(null, ids.userA), withoutCandidate]) {
+        const created = await post(userA, '/api/jobs', input).expect(201);
+        records.push(created.body.id);
+        for (const login of [root, adminA, userA]) {
+          const jobs = await login.agent.get('/api/jobs').expect(200);
+          const job = jobs.body.find((j: { id: string }) => j.id === created.body.id);
+          assert.equal(job.ownerId, ids.userA);
+          assert.equal(job.candidateId, null);
+          assert.equal(job.candidateName, null);
+          assert.equal(job.bankName, 'Citi Bank');
+        }
+        for (const login of [userA2, userB]) {
+          const jobs = await login.agent.get('/api/jobs').expect(200);
+          assert.ok(!jobs.body.some((j: { id: string }) => j.id === created.body.id));
+        }
+      }
+      const id = records[0];
+      const overview = await userA.agent.get('/api/dashboard').expect(200);
+      assert.ok(overview.body.upcomingPay.some((j: { id: string }) => j.id === id));
+      await post(userA, '/api/jobs', { ...withoutCandidate, ownerId: ids.userB }).expect(403);
+      await post(adminA, '/api/jobs', { ...withoutCandidate, ownerId: ids.userB }).expect(403);
+      await post(userA, '/api/jobs', { ...withoutCandidate, ownerId: undefined }).expect(400);
+      await put(userB, `/api/jobs/${id}`, jobData(null, ids.userB)).expect(404);
+      await put(userA, `/api/jobs/${id}`, jobData(ids.candidates[3], ids.userA)).expect(403);
+      await put(userA, `/api/jobs/${id}`, jobData(ids.candidates[1], ids.userA)).expect(200);
+      await put(userA, `/api/jobs/${id}`, withoutCandidate).expect(200);
+      let jobs = await userA.agent.get('/api/jobs').expect(200);
+      assert.equal(
+        jobs.body.find((j: { id: string }) => j.id === id).candidateId,
+        ids.candidates[1],
+      );
+      // Changing owner must still validate a candidate link omitted from the update.
+      await put(root, `/api/jobs/${id}`, { ...withoutCandidate, ownerId: ids.userB }).expect(403);
+      await put(userA, `/api/jobs/${id}`, jobData(null, ids.userA)).expect(200);
+      jobs = await userA.agent.get('/api/jobs').expect(200);
+      assert.equal(jobs.body.find((j: { id: string }) => j.id === id).candidateId, null);
+      await put(adminA, `/api/jobs/${id}`, jobData(null, ids.userA2)).expect(200);
+      await put(userA, `/api/jobs/${id}`, withoutCandidate).expect(404);
+      const reassigned = await userA2.agent.get('/api/jobs').expect(200);
+      assert.ok(reassigned.body.some((j: { id: string }) => j.id === id));
+    } finally {
+      for (const id of records)
+        await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
+    }
+  },
+);
 check('account hierarchy cannot be escalated or changed through update payloads', async () => {
   const input = {
     name: 'New user',

@@ -16,7 +16,7 @@ export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "can
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
   to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note
-  FROM jobs j JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=o.admin_id`;
+  FROM jobs j LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=o.admin_id`;
 
 export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
 /** Super admins have global access. Only users belong to admin teams; creation/approval history never limits access. */

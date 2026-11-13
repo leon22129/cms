@@ -2,7 +2,7 @@ import type { Job, PayFrequency } from './types';
 import { validDateKey } from './time';
 
 export const PAYDAY_ALERT_DAYS = 7;
-export type PaydayAlert = { daysUntil: number; label: string; tone: 'today' | 'soon' };
+export type PaydayAlert = { daysUntil: number; label: string; tone: 'today' | 'tomorrow' | 'soon' };
 
 /** Compare civil dates so daylight-saving changes never shorten the alert window. */
 export function paydayAlert(
@@ -18,11 +18,11 @@ export function paydayAlert(
     daysUntil,
     label:
       daysUntil === 0
-        ? 'Payday today'
+        ? 'Payment today'
         : daysUntil === 1
-          ? 'Payday tomorrow'
-          : `Payday in ${daysUntil} days`,
-    tone: daysUntil === 0 ? 'today' : 'soon',
+          ? 'Payment tomorrow'
+          : `Payment in ${daysUntil} days`,
+    tone: daysUntil === 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : 'soon',
   };
 }
 

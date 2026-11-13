@@ -53,7 +53,7 @@ export function JobsPage() {
   const rows = jobs.filter(
     (j) =>
       (!tab || j.status === tab) &&
-      `${j.company} ${j.role} ${j.candidateName} ${j.ownerName} ${j.bankName || ''}`
+      `${j.company} ${j.role} ${j.candidateName || ''} ${j.ownerName} ${j.bankName || ''}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -67,12 +67,12 @@ export function JobsPage() {
     formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
   const exportRows = () =>
     exportCsv(
-      'placements.csv',
+      'jobs.csv',
       [
         'Company',
         'Role',
-        'Candidate',
         'Owner',
+        'Candidate (optional)',
         'Status',
         'Background check',
         'Laptop',
@@ -88,8 +88,8 @@ export function JobsPage() {
       rows.map((j) => [
         j.company,
         j.role,
-        j.candidateName,
         j.ownerName,
+        j.candidateName || '',
         labels[j.status],
         labels[j.backgroundCheck],
         labels[j.laptopStatus],
@@ -106,9 +106,9 @@ export function JobsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="FROM POTENTIAL TO PLACEMENT"
-        title="Good people. Great work."
-        description="Keep every placement, onboarding detail, and payday in view."
+        eyebrow="WORK, EQUIPMENT & PAYDAYS"
+        title="Jobs and payments."
+        description="Track jobs by owner, with equipment and pay schedules in one place."
         actions={
           <>
             <button className="btn btn-secondary" disabled={!rows.length} onClick={exportRows}>
@@ -128,7 +128,7 @@ export function JobsPage() {
             <BriefcaseBusiness size={19} />
           </span>
           <strong>{data?.filter((j) => j.status === 'ACTIVE').length || 0}</strong>
-          <span>active placements</span>
+          <span>active jobs</span>
         </div>
         <div>
           <CalendarClock size={18} />
@@ -159,16 +159,15 @@ export function JobsPage() {
               <li key={job.id}>
                 <button
                   type="button"
-                  className="payday-alert-item"
-                  aria-label={`View ${job.company} job for ${job.candidateName}: ${job.paydayAlert!.label}`}
+                  className={`payday-alert-item payday-${job.paydayAlert!.tone}`}
+                  aria-label={`View ${job.company} job owned by ${job.ownerName}: ${job.paydayAlert!.label}`}
                   onClick={() => setEditor(job)}
                 >
                   <span className="payday-alert-job">
                     <strong>{job.company}</strong>
-                    <span>
-                      {job.candidateName} · {job.role}
-                    </span>
+                    <span>{job.role}</span>
                     <small>Owner: {job.ownerName}</small>
+                    {job.candidateName && <small>Candidate: {job.candidateName}</small>}
                     {job.bankName && <small>Bank: {job.bankName}</small>}
                   </span>
                   <span className="payday-alert-date">
@@ -211,7 +210,7 @@ export function JobsPage() {
               q ? next.set('q', q) : next.delete('q');
               setParams(next, { replace: true });
             }}
-            placeholder="Search company, candidate, or bank…"
+            placeholder="Search company, owner, or bank…"
           />
           <span className="toolbar-note">The details that keep things moving.</span>
         </div>
@@ -221,7 +220,7 @@ export function JobsPage() {
           <ErrorState message={error} retry={retry} />
         ) : !rows.length ? (
           <Empty
-            title={data?.length ? 'No matching placements' : 'Their next chapter starts here'}
+            title={data?.length ? 'No matching jobs' : 'No jobs yet'}
             description={
               data?.length
                 ? 'Try a different search or status.'
@@ -243,7 +242,7 @@ export function JobsPage() {
                 <thead>
                   <tr>
                     <th>Company & role</th>
-                    <th>Candidate & owner</th>
+                    <th>Owner</th>
                     <th>Background check</th>
                     <th>Laptop</th>
                     <th>Pay schedule</th>
@@ -253,7 +252,10 @@ export function JobsPage() {
                 </thead>
                 <tbody>
                   {rows.map((j) => (
-                    <tr key={j.id}>
+                    <tr
+                      key={j.id}
+                      className={j.paydayAlert ? `payday-${j.paydayAlert.tone}` : undefined}
+                    >
                       <td>
                         <button className="person-cell person-button" onClick={() => setEditor(j)}>
                           <span className="company-monogram">{j.company[0]}</span>
@@ -265,10 +267,11 @@ export function JobsPage() {
                       </td>
                       <td>
                         <div className="person-cell">
-                          <Avatar name={j.candidateName} size="small" />
+                          <Avatar name={j.ownerName} size="small" />
                           <div>
-                            <strong>{j.candidateName}</strong>
-                            <small>{j.ownerName}</small>
+                            <strong>{j.ownerName}</strong>
+                            <small>{j.adminName}</small>
+                            {j.candidateName && <small>Candidate: {j.candidateName}</small>}
                           </div>
                         </div>
                       </td>

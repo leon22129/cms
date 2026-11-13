@@ -1803,6 +1803,7 @@ svg {
   border-radius: 6px;
   text-align: left;
   line-height: 1.5;
+  border-left: 3px solid transparent;
 }
 .payday-alert-item:hover {
   background: #fff;
@@ -1848,8 +1849,44 @@ svg {
   color: #815411;
 }
 .payday-badge.today {
-  background: #fbe4df;
-  color: #a23b30;
+  background: #bc3028;
+  color: #fff;
+}
+.payday-badge.tomorrow {
+  background: #f8d7d1;
+  color: #963e33;
+}
+.payday-alert-item.payday-today {
+  background: #ffebe8;
+  border-left-color: #bc3028;
+}
+.payday-alert-item.payday-tomorrow {
+  background: #fff5f3;
+  border-left-color: #df9689;
+}
+.payday-alert-item.payday-today:hover {
+  background: #ffdfda;
+}
+.payday-alert-item.payday-tomorrow:hover {
+  background: #ffebe8;
+}
+.jobs-table tbody tr.payday-today {
+  background: #ffebe8;
+}
+.jobs-table tbody tr.payday-tomorrow {
+  background: #fff5f3;
+}
+.jobs-table tbody tr.payday-today:hover {
+  background: #ffdfda;
+}
+.jobs-table tbody tr.payday-tomorrow:hover {
+  background: #ffebe8;
+}
+.jobs-table .payday-today td:first-child {
+  box-shadow: inset 3px 0 #bc3028;
+}
+.jobs-table .payday-tomorrow td:first-child {
+  box-shadow: inset 3px 0 #df9689;
 }
 .jobs-table .payday-badge {
   margin-top: 7px;

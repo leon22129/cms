@@ -473,20 +473,18 @@ export function createApp() {
       data.durationMinutes,
     );
     if (!confirmAvailability && availability.status !== 'available') {
-      res
-        .status(409)
-        .json({
-          code: 'AVAILABILITY_WARNING',
-          error: availability.reason,
-          warning: {
-            ...availability,
-            candidateId: data.candidateId,
-            candidateName: candidate.name,
-            workingHours: candidate.working_hours,
-            startsAt: data.startsAt,
-            durationMinutes: data.durationMinutes,
-          },
-        });
+      res.status(409).json({
+        code: 'AVAILABILITY_WARNING',
+        error: availability.reason,
+        warning: {
+          ...availability,
+          candidateId: data.candidateId,
+          candidateName: candidate.name,
+          workingHours: candidate.working_hours,
+          startsAt: data.startsAt,
+          durationMinutes: data.durationMinutes,
+        },
+      });
       return;
     }
     res.status(201).json(await saveRecord('interviews', data));
@@ -509,20 +507,18 @@ export function createApp() {
         data.durationMinutes,
       );
       if (availability.status !== 'available') {
-        res
-          .status(409)
-          .json({
-            code: 'AVAILABILITY_WARNING',
-            error: availability.reason,
-            warning: {
-              ...availability,
-              candidateId: data.candidateId,
-              candidateName: candidate.name,
-              workingHours: candidate.working_hours,
-              startsAt: data.startsAt,
-              durationMinutes: data.durationMinutes,
-            },
-          });
+        res.status(409).json({
+          code: 'AVAILABILITY_WARNING',
+          error: availability.reason,
+          warning: {
+            ...availability,
+            candidateId: data.candidateId,
+            candidateName: candidate.name,
+            workingHours: candidate.working_hours,
+            startsAt: data.startsAt,
+            durationMinutes: data.durationMinutes,
+          },
+        });
         return;
       }
     }
@@ -534,15 +530,17 @@ export function createApp() {
   app.post('/api/jobs', async (req, res) => {
     const data = jobSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    await assertCandidateTeam(data.candidateId, owner);
+    if (data.candidateId) await assertCandidateTeam(data.candidateId, owner);
     res.status(201).json(await saveRecord('jobs', data));
   });
   app.put('/api/jobs/:id', async (req, res) => {
     const id = recordId(req);
-    await assertRecord(actor(req), 'jobs', id);
+    const previous = await assertRecord(actor(req), 'jobs', id);
     const data = jobSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    await assertCandidateTeam(data.candidateId, owner);
+    // Omitted means keep the existing link; null explicitly removes it.
+    const candidateId = data.candidateId === undefined ? previous.candidate_id : data.candidateId;
+    if (candidateId) await assertCandidateTeam(candidateId, owner);
     res.json(await saveRecord('jobs', data, id));
   });
   for (const table of ['candidates', 'interviews', 'jobs'] as const) {

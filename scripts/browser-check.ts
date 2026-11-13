@@ -183,7 +183,11 @@ export async function runBrowserCheck() {
     await jobDialog.getByLabel('Company *').fill('Browser Company');
     await jobDialog.getByLabel('Role *', { exact: true }).fill('Frontend engineer');
     await jobDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
-    await jobDialog.getByLabel('Candidate', { exact: true }).selectOption(ids.candidates[1]);
+    await expect(jobDialog.getByLabel('Candidate', { exact: true })).toHaveValue('');
+    await expect(jobDialog.getByLabel('Candidate', { exact: true })).not.toHaveAttribute(
+      'required',
+      '',
+    );
     await jobDialog.getByLabel('Current laptop address').fill('123 Browser Avenue, New York, NY');
     await jobDialog.getByLabel('Pay frequency').selectOption('BI_WEEKLY');
     await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill('2026-11-13');

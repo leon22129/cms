@@ -320,7 +320,7 @@ export function DashboardPage() {
                 <div className="panel-heading">
                   <div>
                     <h2>Upcoming pay dates</h2>
-                    <p>Keep your placements moving smoothly.</p>
+                    <p>Upcoming paydays for your users' jobs.</p>
                   </div>
                   <Link to={`/jobs${filters}`} className="text-link">
                     All jobs <ArrowRight size={14} />
@@ -337,7 +337,7 @@ export function DashboardPage() {
                       <div>
                         <strong>{j.company}</strong>
                         <small>
-                          {j.candidateName} · {labels[j.payFrequency]}
+                          {j.ownerName} · {labels[j.payFrequency]}
                         </small>
                       </div>
                       <span>

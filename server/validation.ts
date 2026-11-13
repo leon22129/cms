@@ -89,7 +89,7 @@ export const jobSchema = z
   .object({
     company: required(160),
     role: required(160),
-    candidateId: uuid,
+    candidateId: uuid.nullable().optional(),
     ownerId: uuid,
     status: z.enum(['ACTIVE', 'ON_HOLD', 'ENDED']),
     backgroundCheck: z.enum(['PENDING', 'IN_PROGRESS', 'CLEARED', 'FAILED']),
