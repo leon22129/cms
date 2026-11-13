@@ -95,8 +95,8 @@ test('filtering and adding accounts do not reassign colors; legend deduplicates 
   for (const role of ['SUPER_ADMIN', 'ADMIN'] as const) {
     const filtered = calendarColorLegend([events[2]], role)[0];
     assert.deepEqual(
-      filtered,
-      calendarColorLegend(events, role).find((group) => group.id === filtered.id),
+      filtered.color,
+      calendarColorLegend(events, role).find((group) => group.id === filtered.id)?.color,
     );
     const added = [
       ...events,
@@ -108,8 +108,8 @@ test('filtering and adding accounts do not reassign colors; legend deduplicates 
       }),
     ];
     assert.deepEqual(
-      filtered,
-      calendarColorLegend(added, role).find((group) => group.id === filtered.id),
+      filtered.color,
+      calendarColorLegend(added, role).find((group) => group.id === filtered.id)?.color,
     );
     assert.deepEqual(calendarColorLegend([], role), []);
   }

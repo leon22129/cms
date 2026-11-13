@@ -103,7 +103,9 @@ export function CalendarPage() {
   const visibleFrom = dayBoundary(mode === 'week' ? start : monthStart, timeZone);
   const visibleTo = dayBoundary(mode === 'week' ? end : nextMonth, timeZone);
   const visible = (data || []).filter((interview) => overlaps(interview, visibleFrom, visibleTo));
-  const colorLegend = calendarColorLegend(mode === 'agenda' ? visible : data || [], role);
+  const colorLegend = calendarColorLegend(visible, role);
+  const countPeriod = mode === 'week' ? 'Selected week' : 'Selected month';
+  const interviewCountLabel = `${visible.length} interview${visible.length === 1 ? '' : 's'}`;
   const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
   const change = (key: string, value: string) => {
@@ -139,7 +141,18 @@ export function CalendarPage() {
                 ? `${targetAdmin.name}’s team calendar`
                 : 'Interview calendar'}
           </strong>
-          <span className="count-bubble">{visible.length}</span>
+          <span
+            className="count-bubble"
+            aria-label={
+              loading
+                ? 'Updating interview count'
+                : error
+                  ? 'Interview count unavailable'
+                  : `${interviewCountLabel} in the ${countPeriod.toLowerCase()}`
+            }
+          >
+            {loading ? '…' : error ? '—' : visible.length}
+          </span>
         </div>
         <ScopeFilters options={options} />
       </div>
@@ -335,19 +348,40 @@ export function CalendarPage() {
           )}
           <div className="calendar-footer">
             {groupColors ? (
-              <div className="calendar-color-key" aria-label={`Meeting colors by ${groupLabel}`}>
-                <strong>Colors by {groupLabel}</strong>
-                {colorLegend.length ? (
-                  <ul className="calendar-color-legend">
-                    {colorLegend.map((group) => (
-                      <li key={group.id} style={calendarColorStyle(group.color)}>
-                        <i aria-hidden="true" />
-                        <span>{group.name}</span>
-                      </li>
-                    ))}
-                  </ul>
+              <div
+                className="calendar-color-key"
+                aria-label={`Meeting colors by ${groupLabel}`}
+                aria-busy={loading}
+              >
+                <strong>Interviews by {groupLabel}</strong>
+                {loading ? (
+                  <span role="status">Updating counts…</span>
+                ) : error ? (
+                  <span>Interview counts unavailable.</span>
                 ) : (
-                  <span>No meetings in this range.</span>
+                  <>
+                    <span className="calendar-count-period">
+                      {countPeriod} · {interviewCountLabel}
+                    </span>
+                    {colorLegend.length ? (
+                      <ul className="calendar-color-legend">
+                        {colorLegend.map((group) => (
+                          <li key={group.id} style={calendarColorStyle(group.color)}>
+                            <i aria-hidden="true" />
+                            <span>{group.name}</span>
+                            <span
+                              className="calendar-interview-count"
+                              aria-label={`${group.count} interview${group.count === 1 ? '' : 's'}`}
+                            >
+                              {group.count}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span>No meetings in this range.</span>
+                    )}
+                  </>
                 )}
               </div>
             ) : (

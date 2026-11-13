@@ -41,10 +41,14 @@ export function interviewStepClass(interview: Pick<Interview, 'status' | 'step'>
 }
 
 export function calendarColorLegend(interviews: Interview[], role: Role) {
-  const groups = new Map<string, CalendarColorGroup>();
+  const groups = new Map<string, CalendarColorGroup & { count: number }>();
   for (const interview of interviews) {
     const group = interviewColorGroup(interview, role);
-    if (group) groups.set(group.id, group);
+    if (group) {
+      const existing = groups.get(group.id);
+      if (existing) existing.count += 1;
+      else groups.set(group.id, { ...group, count: 1 });
+    }
   }
   return [...groups.values()].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
