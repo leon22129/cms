@@ -1721,11 +1721,159 @@ svg {
   display: block;
   color: #80946b;
 }
+.job-bank {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #526c48;
+}
+.job-bank > svg {
+  flex-shrink: 0;
+}
+.job-bank > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .next-pay {
   font-size: 9px;
   display: block;
   color: #a6b193;
   margin-top: 5px;
+}
+.payday-alerts {
+  margin-bottom: 22px;
+  padding: 18px 20px 10px;
+  border: 1px solid #ead5a8;
+  border-radius: 10px;
+  background: #fffaf0;
+  min-width: 0;
+}
+.payday-alert-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: #886015;
+}
+.payday-alert-heading > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.payday-alert-heading h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+}
+.payday-alert-heading h2 > span {
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: #f9ebcc;
+  font-size: 12px;
+}
+.payday-alert-heading p {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.payday-alert-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid #eadfc8;
+}
+.payday-alert-list li + li {
+  border-top: 1px solid #efe5d2;
+}
+.payday-alert-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 8px;
+  width: 100%;
+  border-radius: 6px;
+  text-align: left;
+  line-height: 1.5;
+}
+.payday-alert-item:hover {
+  background: #fff;
+}
+.payday-alert-item > svg {
+  color: #917b4a;
+}
+.payday-alert-job {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.payday-alert-job strong {
+  font-size: 13px;
+  color: #394d38;
+}
+.payday-alert-job > span,
+.payday-alert-date time {
+  font-size: 12px;
+  color: #64715c;
+}
+.payday-alert-job small {
+  font-size: 11px;
+  color: #64715c;
+}
+.payday-alert-date {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  white-space: nowrap;
+}
+.payday-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: #fff0d3;
+  color: #815411;
+}
+.payday-badge.today {
+  background: #fbe4df;
+  color: #a23b30;
+}
+.jobs-table .payday-badge {
+  margin-top: 7px;
+}
+@media (max-width: 600px) {
+  .payday-alerts {
+    padding: 16px 12px 8px;
+  }
+  .payday-alert-item {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 10px;
+    padding: 12px 4px;
+  }
+  .payday-alert-date {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .payday-alert-item > svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
 }
 .pay-schedule-guide {
   display: flex;

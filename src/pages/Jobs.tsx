@@ -1,17 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { format } from 'date-fns';
 import {
   BriefcaseBusiness,
+  BellRing,
   CalendarClock,
+  ChevronRight,
   Download,
+  Landmark,
   MapPin,
   MoreHorizontal,
   Plus,
 } from 'lucide-react';
 import type { Job, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { useData } from '../hooks';
+import { nextPayDate, paydayAlert, PAYDAY_ALERT_DAYS } from '../../shared/pay';
+import { dateInZone, formatDate } from '../../shared/time';
+import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import { queryString } from '../api';
 import {
   Avatar,
@@ -28,6 +32,9 @@ import { JobForm } from '../forms';
 
 export function JobsPage() {
   const [params, setParams] = useSearchParams();
+  const timeZone = useTimeZone();
+  const now = useCurrentTime();
+  const today = dateInZone(now, timeZone);
   const [tab, setTab] = useState('');
   const [editor, setEditor] = useState<Job | 'new' | null>(null);
   const search = params.get('q') || '';
@@ -35,13 +42,29 @@ export function JobsPage() {
     `/jobs${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
   );
   const { data: options } = useData<Options>('/options');
-  const rows = (data || []).filter(
+  const jobs = useMemo(
+    () =>
+      (data || []).map((job) => {
+        const dated = { ...job, nextPayDate: nextPayDate(job, today) };
+        return { ...dated, paydayAlert: paydayAlert(dated, today) };
+      }),
+    [data, today],
+  );
+  const rows = jobs.filter(
     (j) =>
       (!tab || j.status === tab) &&
-      `${j.company} ${j.role} ${j.candidateName} ${j.ownerName}`
+      `${j.company} ${j.role} ${j.candidateName} ${j.ownerName} ${j.bankName || ''}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  const alerts = rows
+    .filter((job) => job.paydayAlert)
+    .sort(
+      (a, b) =>
+        a.paydayAlert!.daysUntil - b.paydayAlert!.daysUntil || a.company.localeCompare(b.company),
+    );
+  const payDate = (date: string) =>
+    formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
   const exportRows = () =>
     exportCsv(
       'placements.csv',
@@ -54,6 +77,7 @@ export function JobsPage() {
         'Background check',
         'Laptop',
         'Current laptop address',
+        'Bank',
         'Pay frequency',
         'Pay day 1',
         'Pay day 2',
@@ -70,6 +94,7 @@ export function JobsPage() {
         labels[j.backgroundCheck],
         labels[j.laptopStatus],
         j.laptopAddress,
+        j.bankName,
         labels[j.payFrequency],
         j.payDay1,
         j.payDay2,
@@ -111,6 +136,54 @@ export function JobsPage() {
         </div>
         <ScopeFilters options={options} />
       </div>
+      <div className="visually-hidden" role="status">
+        {!loading && !error && alerts.length > 0
+          ? `${alerts.length} upcoming ${alerts.length === 1 ? 'payday' : 'paydays'}. ${alerts.filter((job) => job.paydayAlert!.daysUntil === 0).length} today.`
+          : ''}
+      </div>
+      {!loading && !error && alerts.length > 0 && (
+        <section className="payday-alerts" aria-labelledby="payday-alert-title">
+          <div className="payday-alert-heading">
+            <BellRing size={21} aria-hidden="true" />
+            <div>
+              <h2 id="payday-alert-title">
+                Payday reminders <span>{alerts.length}</span>
+              </h2>
+              <p>
+                Active jobs due today or in the next {PAYDAY_ALERT_DAYS} days · {timeZone}
+              </p>
+            </div>
+          </div>
+          <ul className="payday-alert-list">
+            {alerts.map((job) => (
+              <li key={job.id}>
+                <button
+                  type="button"
+                  className="payday-alert-item"
+                  aria-label={`View ${job.company} job for ${job.candidateName}: ${job.paydayAlert!.label}`}
+                  onClick={() => setEditor(job)}
+                >
+                  <span className="payday-alert-job">
+                    <strong>{job.company}</strong>
+                    <span>
+                      {job.candidateName} · {job.role}
+                    </span>
+                    <small>Owner: {job.ownerName}</small>
+                    {job.bankName && <small>Bank: {job.bankName}</small>}
+                  </span>
+                  <span className="payday-alert-date">
+                    <span className={`payday-badge ${job.paydayAlert!.tone}`}>
+                      {job.paydayAlert!.label}
+                    </span>
+                    <time dateTime={job.nextPayDate!}>{payDate(job.nextPayDate!)}</time>
+                  </span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="panel">
         <div className="tabs-row">
           <div className="tabs">
@@ -120,6 +193,7 @@ export function JobsPage() {
             ].map(({ value, label }) => (
               <button
                 className={tab === value ? 'active' : ''}
+                aria-pressed={tab === value}
                 key={value}
                 onClick={() => setTab(value)}
               >
@@ -137,7 +211,7 @@ export function JobsPage() {
               q ? next.set('q', q) : next.delete('q');
               setParams(next, { replace: true });
             }}
-            placeholder="Search company, role, or candidate…"
+            placeholder="Search company, candidate, or bank…"
           />
           <span className="toolbar-note">The details that keep things moving.</span>
         </div>
@@ -210,11 +284,18 @@ export function JobsPage() {
                       </td>
                       <td>
                         <span className="pay-frequency">{labels[j.payFrequency]}</span>
+                        <span className="job-bank" title={j.bankName || 'Bank not added'}>
+                          <Landmark size={13} aria-hidden="true" />
+                          <span>{j.bankName || 'Bank not added'}</span>
+                        </span>
                         <small className="next-pay">
-                          {j.nextPayDate
-                            ? `Next: ${format(new Date(`${j.nextPayDate}T12:00:00`), 'MMM d, yyyy')}`
-                            : 'Set pay dates'}
+                          {j.nextPayDate ? `Next: ${payDate(j.nextPayDate)}` : 'Set pay dates'}
                         </small>
+                        {j.paydayAlert && (
+                          <span className={`payday-badge ${j.paydayAlert.tone}`}>
+                            {j.paydayAlert.label}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <Badge value={j.status} />

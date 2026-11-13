@@ -84,6 +84,7 @@ model Job {
   backgroundCheck String    @default("PENDING") @map("background_check")
   laptopStatus    String    @default("NOT_REQUESTED") @map("laptop_status")
   laptopAddress   String    @default("") @map("laptop_address")
+  bankName        String    @default("") @map("bank_name") @db.VarChar(160)
   payFrequency    String    @map("pay_frequency")
   payDay1         Int?      @map("pay_day_1")
   payDay2         Int?      @map("pay_day_2")

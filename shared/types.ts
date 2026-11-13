@@ -64,6 +64,7 @@ export interface Job {
   backgroundCheck: 'PENDING' | 'IN_PROGRESS' | 'CLEARED' | 'FAILED';
   laptopStatus: 'NOT_REQUESTED' | 'REQUESTED' | 'ORDERED' | 'SHIPPED' | 'DELIVERED' | 'RETURNED';
   laptopAddress: string;
+  bankName: string;
   payFrequency: PayFrequency;
   payDay1: number | null;
   payDay2: number | null;

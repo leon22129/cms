@@ -1,4 +1,30 @@
-import type { PayFrequency } from './types';
+import type { Job, PayFrequency } from './types';
+import { validDateKey } from './time';
+
+export const PAYDAY_ALERT_DAYS = 7;
+export type PaydayAlert = { daysUntil: number; label: string; tone: 'today' | 'soon' };
+
+/** Compare civil dates so daylight-saving changes never shorten the alert window. */
+export function paydayAlert(
+  job: Pick<Job, 'status' | 'nextPayDate'>,
+  today: string,
+): PaydayAlert | null {
+  if (job.status !== 'ACTIVE' || !validDateKey(job.nextPayDate) || !validDateKey(today))
+    return null;
+  const daysUntil =
+    (Date.parse(`${job.nextPayDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / dayMs;
+  if (daysUntil < 0 || daysUntil > PAYDAY_ALERT_DAYS) return null;
+  return {
+    daysUntil,
+    label:
+      daysUntil === 0
+        ? 'Payday today'
+        : daysUntil === 1
+          ? 'Payday tomorrow'
+          : `Payday in ${daysUntil} days`,
+    tone: daysUntil === 0 ? 'today' : 'soon',
+  };
+}
 
 type Schedule = {
   payFrequency: PayFrequency;

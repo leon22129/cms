@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextPayDate } from '../shared/pay';
+import { nextPayDate, paydayAlert } from '../shared/pay';
+import { dateInZone } from '../shared/time';
 import { jobSchema } from '../server/validation';
 
 test('semi-monthly includes today and moves to the second pay date', () => {
@@ -51,6 +52,63 @@ test('payments cannot precede the job start date', () => {
     ),
     '2027-01-05',
   );
+});
+
+test('payday alerts include today through day seven, with distinct today and tomorrow labels', () => {
+  const check = (nextPayDate: string | null) =>
+    paydayAlert({ status: 'ACTIVE', nextPayDate }, '2026-11-12');
+  assert.deepEqual(check('2026-11-12'), { daysUntil: 0, label: 'Payday today', tone: 'today' });
+  assert.deepEqual(check('2026-11-13'), { daysUntil: 1, label: 'Payday tomorrow', tone: 'soon' });
+  assert.deepEqual(check('2026-11-19'), { daysUntil: 7, label: 'Payday in 7 days', tone: 'soon' });
+  for (const date of ['2026-11-20', '2026-11-11', null, '2026-02-30', 'not-a-date'])
+    assert.equal(check(date), null);
+  for (const status of ['ON_HOLD', 'ENDED'] as const)
+    assert.equal(paydayAlert({ status, nextPayDate: '2026-11-12' }, '2026-11-12'), null);
+});
+
+test('payday alerts use each recurring schedule, including start dates and month/year boundaries', () => {
+  const schedules = [
+    { payFrequency: 'MONTHLY', payDay1: 31, payDay2: null, payAnchor: null },
+    { payFrequency: 'SEMI_MONTHLY', payDay1: 15, payDay2: 31, payAnchor: null },
+    { payFrequency: 'BI_WEEKLY', payDay1: null, payDay2: null, payAnchor: '2028-02-15' },
+  ] as const;
+  for (const schedule of schedules) {
+    const due = nextPayDate(schedule, '2028-02-22');
+    assert.equal(due, '2028-02-29');
+    assert.equal(paydayAlert({ status: 'ACTIVE', nextPayDate: due }, '2028-02-22')?.daysUntil, 7);
+    const futureStart = nextPayDate({ ...schedule, startDate: '2028-03-01' }, '2028-02-22');
+    assert.equal(paydayAlert({ status: 'ACTIVE', nextPayDate: futureStart }, '2028-02-22'), null);
+  }
+  assert.equal(
+    paydayAlert({ status: 'ACTIVE', nextPayDate: '2027-01-01' }, '2026-12-25')?.daysUntil,
+    7,
+  );
+});
+
+test('payday reminders follow the selected local date and advance after midnight without stale alerts', () => {
+  const schedule = {
+    payFrequency: 'MONTHLY' as const,
+    payDay1: 12,
+    payDay2: null,
+    payAnchor: null,
+  };
+  const instant = '2026-11-13T01:00:00Z';
+  const localDate = dateInZone(instant, 'America/New_York');
+  const utcDate = dateInZone(instant, 'UTC');
+  assert.equal(
+    paydayAlert({ status: 'ACTIVE', nextPayDate: nextPayDate(schedule, localDate) }, localDate)
+      ?.label,
+    'Payday today',
+  );
+  assert.equal(
+    paydayAlert({ status: 'ACTIVE', nextPayDate: nextPayDate(schedule, utcDate) }, utcDate),
+    null,
+  );
+  for (const [from, to] of [
+    ['2026-03-07', '2026-03-14'],
+    ['2026-10-31', '2026-11-07'],
+  ])
+    assert.equal(paydayAlert({ status: 'ACTIVE', nextPayDate: to }, from)?.daysUntil, 7);
 });
 test('invalid payroll dates and mixed frequency fields are rejected', () => {
   const base = {

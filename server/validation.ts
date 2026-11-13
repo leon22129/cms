@@ -102,6 +102,7 @@ export const jobSchema = z
       'RETURNED',
     ]),
     laptopAddress: short(1000),
+    bankName: short(160).optional(),
     payFrequency: z.enum(['SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']),
     payDay1: z.number().int().min(1).max(31).nullable(),
     payDay2: z.number().int().min(1).max(31).nullable(),

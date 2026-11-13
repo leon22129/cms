@@ -126,12 +126,14 @@ Before creating or rescheduling an interview, the server checks its entire durat
 
 Use explicit working hours such as `Mon-Fri 09:00-17:00, America/New_York`. Days are optional (every day when omitted); AM/PM, overnight hours, split hours (`09:00-12:00, 13:00-17:00`), and different day schedules separated by semicolons are supported. Include one IANA timezone (or UTC) at the end. Ambiguous text such as `9-5 Eastern` is preserved but cannot be automatically verified. Existing candidate records need no database migration.
 
-**Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
+**Jobs:** company, role, candidate, owner, job status, background-check status, laptop status, current laptop address, start date, note, and pay schedule. The optional **Bank** field accepts any bank name as text (up to 160 characters), such as Citi Bank or Cross Bank. It is stored in PostgreSQL and included in the job list, payday reminders, search, and CSV export. Candidate job status is explicitly maintained on the candidate profile; creating or deleting a job does not silently overwrite it.
 
 - **Semi-monthly:** two fixed days of each month, such as 15 and 31.
 - **Bi-weekly:** every 14 calendar days from a reference payday.
 - **Monthly:** one fixed day each month.
 - Day 31 falls on the last day of shorter months. A next payday never precedes the job's start date. Calendar dates do not shift with daylight saving. Pay dates are inclusive of today and do not adjust for bank holidays.
+
+The Jobs page highlights paydays **today or within the next 7 days** for active jobs, with a reminder list and badges beside each pay schedule. Reminders follow the current search, status, admin, and owner filters. Select a reminder to open the job details. Today is based on your selected timezone (or device timezone by default); dates and reminders update automatically after midnight. On-hold and ended jobs do not generate reminders.
 
 Candidate and job tables support search, filters, and CSV export. Account settings allow name and password changes after verifying the current password. There is no email invitation service: admins create accounts and provide credentials through their own secure channel.
 

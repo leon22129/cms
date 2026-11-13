@@ -1,14 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { format } from 'date-fns';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
 import { api, ApiError, refreshData } from './api';
 import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/availability';
 import { AvailabilityWarning } from './AvailabilityWarning';
-import { useAuth, useData, useToast, useTimeZone } from './hooks';
-import { dateInZone, formatInZone, possibleInstants, zonedInput } from '../shared/time';
+import { useAuth, useCurrentTime, useData, useToast, useTimeZone } from './hooks';
+import { dateInZone, formatDate, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
   Avatar,
   ErrorState,
@@ -574,6 +573,9 @@ export function InterviewForm({
 }
 export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const { user } = useAuth();
+  const timeZone = useTimeZone();
+  const now = useCurrentTime();
+  const today = dateInZone(now, timeZone);
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('jobs', onClose, job?.id);
   const [form, setForm] = useState({
@@ -585,11 +587,12 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     backgroundCheck: job?.backgroundCheck || 'PENDING',
     laptopStatus: job?.laptopStatus || 'NOT_REQUESTED',
     laptopAddress: job?.laptopAddress || '',
+    bankName: job?.bankName || '',
     payFrequency: job?.payFrequency || 'SEMI_MONTHLY',
     payDay1: String(job?.payDay1 || 15),
     payDay2: String(job?.payDay2 || 31),
     payAnchor: job?.payAnchor || '',
-    startDate: job?.startDate || format(new Date(), 'yyyy-MM-dd'),
+    startDate: job?.startDate || today,
     note: job?.note || '',
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
@@ -601,7 +604,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     payDay2: form.payFrequency === 'SEMI_MONTHLY' ? Number(form.payDay2) : null,
     payAnchor: form.payFrequency === 'BI_WEEKLY' ? form.payAnchor : null,
   };
-  const nextPay = nextPayDate(payload);
+  const nextPay = nextPayDate(payload, today);
   return (
     <Modal
       title={job ? 'Placement details' : 'A new opportunity'}
@@ -719,6 +722,15 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   <SelectOptions values={['SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']} />
                 </select>
               </Field>
+              <Field label="Bank" hint="Enter a bank name; any name is accepted.">
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={form.bankName}
+                  onChange={(e) => set('bankName', e.target.value)}
+                  placeholder="e.g. Citi Bank or Cross Bank"
+                />
+              </Field>
               {form.payFrequency === 'BI_WEEKLY' ? (
                 <Field label="First / reference pay date *" hint="Every 14 days from this date.">
                   <input
@@ -761,7 +773,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                 <div>
                   <strong>
                     {nextPay
-                      ? `Next pay date: ${format(new Date(`${nextPay}T12:00:00`), 'MMMM d, yyyy')}`
+                      ? `Next pay date: ${formatDate(nextPay, { month: 'long', day: 'numeric', year: 'numeric' })}`
                       : 'Choose a pay schedule'}
                   </strong>
                   <small>

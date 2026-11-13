@@ -12,7 +12,7 @@ export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidat
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
   FROM interviews i JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
 export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
-  o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck",
+  o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
   to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note

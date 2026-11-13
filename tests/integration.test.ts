@@ -66,6 +66,7 @@ const jobData = (candidateId: string, ownerId: string) => ({
   backgroundCheck: 'PENDING',
   laptopStatus: 'SHIPPED',
   laptopAddress: '123 Test Street',
+  bankName: 'Citi Bank',
   payFrequency: 'BI_WEEKLY',
   payDay1: null,
   payDay2: null,
@@ -332,6 +333,7 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
   const own = await userA.agent.get('/api/jobs').expect(200);
   const job = own.body.find((j: { id: string }) => j.id === created.body.id);
   assert.equal(job.laptopAddress, '123 Test Street');
+  assert.equal(job.bankName, 'Citi Bank');
   assert.equal(job.payFrequency, 'BI_WEEKLY');
   assert.match(job.nextPayDate, /^\d{4}-\d{2}-\d{2}$/);
   await put(userB, `/api/jobs/${created.body.id}`, jobData(ids.candidates[3], ids.userB)).expect(
@@ -349,7 +351,13 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     payFrequency: 'MONTHLY',
     payDay1: 31,
     payAnchor: null,
+    bankName: 'Cross Bank',
   }).expect(200);
+  const updatedJobs = await userA.agent.get('/api/jobs').expect(200);
+  assert.equal(
+    updatedJobs.body.find((j: { id: string }) => j.id === created.body.id).bankName,
+    'Cross Bank',
+  );
   await userA.agent
     .delete(`/api/jobs/${created.body.id}`)
     .set('X-CSRF-Token', userA.csrf)
