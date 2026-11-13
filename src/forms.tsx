@@ -112,7 +112,7 @@ function OwnerField({
             'Contact your admin if your owner account is unavailable.'
           ) : (
             <>
-              Add a user in the <Link to="/users">Users page</Link> first.
+              Add a user in the <Link to="/users">Mmembers page</Link> first.
             </>
           )}
         </small>
