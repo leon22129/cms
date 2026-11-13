@@ -132,7 +132,7 @@ export function InterviewEventPopover({
       popover="auto"
       role={isMenu ? 'menu' : 'dialog'}
       aria-label={isMenu ? 'Interview actions' : 'Interview details'}
-      className={`interview-popover ${isMenu ? 'interview-context-menu' : 'interview-details'} ${color ? 'has-calendar-color' : ''}`}
+      className={`interview-popover ${isMenu ? 'interview-context-menu' : 'interview-details'} ${color ? 'has-calendar-color' : ''} ${interview.status === 'FAILED' ? 'event-failed' : ''}`}
       style={color ? calendarColorStyle(color) : undefined}
       onToggle={(event) => {
         if (!event.currentTarget.matches(':popover-open')) onClose();

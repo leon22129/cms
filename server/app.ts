@@ -36,6 +36,7 @@ import {
   loginSchema,
   registrationSchema,
   filtersSchema,
+  interviewFiltersSchema,
   password,
 } from './validation';
 
@@ -450,22 +451,58 @@ export function createApp() {
     res.json(await saveRecord('candidates', data, id));
   });
   app.get('/api/interviews', async (req, res) => {
-    res.json(await interviews(actor(req), filtersSchema.parse(req.query)));
+    res.json(await interviews(actor(req), interviewFiltersSchema.parse(req.query)));
   });
   app.get('/api/interview-steps', async (_req, res) => {
     res.json(await interviewSteps());
+  });
+  app.get('/api/interview-steps/manage', async (req, res) => {
+    if (actor(req).role !== 'SUPER_ADMIN')
+      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    res.json(
+      (
+        await pool.query(`SELECT s.id, s.name, count(i.id)::integer AS "interviewCount"
+      FROM interview_steps s LEFT JOIN interviews i ON i.step=s.name
+      WHERE s.active GROUP BY s.id,s.name,s.sort_order ORDER BY s.sort_order,s.name`)
+      ).rows,
+    );
   });
   app.post('/api/interview-steps', async (req, res) => {
     if (actor(req).role !== 'SUPER_ADMIN')
       throw new HttpError(403, 'Only super admins can add interview steps.');
     const { name } = interviewStepSchema.parse(req.body);
     const created = await pool.query(
-      'INSERT INTO interview_steps(name) VALUES($1) ON CONFLICT DO NOTHING RETURNING name',
+      `INSERT INTO interview_steps(name) VALUES($1)
+       ON CONFLICT (lower(name)) DO UPDATE SET active=true WHERE NOT interview_steps.active
+       RETURNING id,name`,
       [name],
     );
     if (!created.rowCount)
       throw new HttpError(409, 'An interview step with that name already exists.');
     res.status(201).json(created.rows[0]);
+  });
+  app.put('/api/interview-steps/:id', async (req, res) => {
+    if (actor(req).role !== 'SUPER_ADMIN')
+      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    const id = recordId(req);
+    const { name } = interviewStepSchema.parse(req.body);
+    const updated = await pool.query(
+      'UPDATE interview_steps SET name=$1 WHERE id=$2 AND active RETURNING id,name',
+      [name, id],
+    );
+    if (!updated.rowCount) throw new HttpError(404, 'Interview step not found.');
+    res.json(updated.rows[0]);
+  });
+  app.delete('/api/interview-steps/:id', async (req, res) => {
+    if (actor(req).role !== 'SUPER_ADMIN')
+      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    const id = recordId(req);
+    const removed = await pool.query(
+      'UPDATE interview_steps SET active=false WHERE id=$1 AND active RETURNING id',
+      [id],
+    );
+    if (!removed.rowCount) throw new HttpError(404, 'Interview step not found.');
+    res.json({ ok: true });
   });
   app.patch('/api/interviews/:id/status', async (req, res) => {
     const id = recordId(req);
@@ -513,7 +550,7 @@ export function createApp() {
     const previous = await assertRecord(actor(req), 'interviews', id);
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    data.step = await assertInterviewStep(data.step);
+    data.step = await assertInterviewStep(data.step, previous.step);
     const candidate = data.candidateId ? await assertCandidateTeam(data.candidateId, owner) : null;
     const rescheduled =
       previous.candidate_id !== data.candidateId ||
@@ -613,7 +650,11 @@ export function createApp() {
       return;
     }
     if (pgError.code === '23505') {
-      res.status(409).json({ error: 'An account with this email already exists.' });
+      res.status(409).json({
+        error: pgError.constraint?.startsWith('interview_steps_')
+          ? 'An interview step with this name already exists.'
+          : 'An account with this email already exists.',
+      });
       return;
     }
     if (pgError.code === '23503') {

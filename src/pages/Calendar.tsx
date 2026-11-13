@@ -17,7 +17,11 @@ import {
   weekStart,
 } from '../../shared/time';
 import { eventsOnDay, interviewEnd, overlaps } from '../../shared/calendar';
-import { calendarColorLegend, interviewColorGroup } from '../../shared/calendar-colors';
+import {
+  calendarColorLegend,
+  failedInterviewColor,
+  interviewColorGroup,
+} from '../../shared/calendar-colors';
 import { queryString } from '../api';
 import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
@@ -48,6 +52,7 @@ export function CalendarPage() {
   const groupColors = role !== 'USER';
   const appearance = (interview: Interview) => interviewAppearance(interview, role);
   const [params, setParams] = useSearchParams();
+  const candidateId = params.get('candidateId') || undefined;
   const timeZone = useTimeZone();
   const now = useCurrentTime();
   const today = dateInZone(now, timeZone);
@@ -92,6 +97,7 @@ export function CalendarPage() {
   const start = weekStart(mode === 'week' ? current : monthStart);
   const end = mode === 'week' ? addDays(start, 7) : addDays(weekStart(addDays(nextMonth, -1)), 7);
   const filters = queryString({
+    candidateId,
     adminId: params.get('adminId') || undefined,
     ownerId: params.get('ownerId') || undefined,
     from: dayBoundary(start, timeZone),
@@ -99,17 +105,34 @@ export function CalendarPage() {
   });
   const { data, loading, error, retry } = useData<Interview[]>(`/interviews${filters}`);
   const { data: options } = useData<Options>('/options');
+  // Keep the previous request's records out of a newly selected candidate's calendar.
+  const calendarInterviews = (data || []).filter(
+    (interview) => !candidateId || interview.candidateId === candidateId,
+  );
   const days: string[] = [];
   for (let day = start; day < end; day = addDays(day, 1)) days.push(day);
-  const dayInterviews = eventsOnDay(data || [], current, timeZone);
+  const dayInterviews = eventsOnDay(calendarInterviews, current, timeZone);
   const visibleFrom = dayBoundary(mode === 'week' ? start : monthStart, timeZone);
   const visibleTo = dayBoundary(mode === 'week' ? end : nextMonth, timeZone);
-  const visible = (data || []).filter((interview) => overlaps(interview, visibleFrom, visibleTo));
+  const visible = calendarInterviews.filter((interview) =>
+    overlaps(interview, visibleFrom, visibleTo),
+  );
   const colorLegend = calendarColorLegend(visible, role);
   const countPeriod = mode === 'week' ? 'Selected week' : 'Selected month';
   const interviewCountLabel = `${visible.length} interview${visible.length === 1 ? '' : 's'}`;
   const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
+  const targetCandidate = options?.candidates.find((candidate) => candidate.id === candidateId);
+  const scopeDescription = [
+    candidateId ? `assigned to ${targetCandidate?.name || 'the selected candidate'}` : '',
+    targetUser
+      ? `scheduled by ${targetUser.name}`
+      : targetAdmin
+        ? `across every user in ${targetAdmin.name}’s team`
+        : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -137,11 +160,15 @@ export function CalendarPage() {
         <div>
           <CalendarDays size={18} />
           <strong>
-            {targetUser
-              ? `${targetUser.name}’s calendar`
-              : targetAdmin
-                ? `${targetAdmin.name}’s team calendar`
-                : 'Interview calendar'}
+            {candidateId
+              ? targetCandidate
+                ? `${targetCandidate.name}’s calendar`
+                : 'Candidate calendar'
+              : targetUser
+                ? `${targetUser.name}’s calendar`
+                : targetAdmin
+                  ? `${targetAdmin.name}’s team calendar`
+                  : 'Interview calendar'}
           </strong>
           <span
             className="count-bubble"
@@ -158,13 +185,10 @@ export function CalendarPage() {
         </div>
         <ScopeFilters options={options} />
       </div>
-      {(targetUser || targetAdmin) && (
+      {scopeDescription && (
         <div className="scope-note">
-          Showing interviews{' '}
-          {targetUser
-            ? `owned by ${targetUser.name}`
-            : `across every user in ${targetAdmin!.name}’s team`}
-          . <Link to={`/calendar?date=${current}&view=${mode}`}>Clear calendar filter</Link>
+          Showing interviews {scopeDescription}.{' '}
+          <Link to={`/calendar?date=${current}&view=${mode}`}>Clear calendar filter</Link>
         </div>
       )}
       <div className="calendar-layout">
@@ -245,7 +269,7 @@ export function CalendarPage() {
               today={today}
               now={now}
               focusNow={focusNow}
-              interviews={data || []}
+              interviews={calendarInterviews}
               timeZone={timeZone}
               role={role}
               onSelect={move}
@@ -265,7 +289,7 @@ export function CalendarPage() {
                 </div>
                 <div className="calendar-days">
                   {days.map((day) => {
-                    const events = eventsOnDay(data || [], day, timeZone);
+                    const events = eventsOnDay(calendarInterviews, day, timeZone);
                     return (
                       <div
                         className={`calendar-day ${day.slice(0, 7) !== current.slice(0, 7) ? 'outside' : ''} ${day === current ? 'selected' : ''}`}
@@ -289,10 +313,10 @@ export function CalendarPage() {
                               title={`${interview.name} · ${interviewHandlerName(interview)} · ${interview.company} · ${interview.role} · Scheduler: ${interview.ownerName} · Admin: ${interview.adminName} · ${labels[interview.status]}`}
                             >
                               <span>{time(interview.startsAt)}</span>
-                              <strong>
-                                {interview.name}
-                                {interview.status === 'FAILED' && ' · Failed'}
-                              </strong>
+                              <strong>{interview.name}</strong>
+                              {interview.status === 'FAILED' && (
+                                <span className="calendar-failed-badge">Failed</span>
+                              )}
                             </button>
                           ))}
                           {events.length > 3 && (
@@ -312,7 +336,7 @@ export function CalendarPage() {
               {visible.length ? (
                 visible.map((interview) => (
                   <div
-                    className={`agenda-row ${groupColors ? appearance(interview).className : ''}`}
+                    className={`agenda-row ${groupColors || interview.status === 'FAILED' ? appearance(interview).className : ''}`}
                     style={appearance(interview).style}
                     key={interview.id}
                   >
@@ -405,6 +429,11 @@ export function CalendarPage() {
                 </span>
               </div>
             )}
+            {visible.some((interview) => interview.status === 'FAILED') && (
+              <span className="failed-calendar-key">
+                <i /> Failed interview
+              </span>
+            )}
             <span>
               <Globe2 size={13} />
               {timeZone}
@@ -432,7 +461,7 @@ export function CalendarPage() {
             <div className="day-interview-list">
               {dayInterviews.map((interview) => (
                 <div
-                  className={`day-interview ${groupColors ? appearance(interview).className : ''}`}
+                  className={`day-interview ${groupColors || interview.status === 'FAILED' ? appearance(interview).className : ''}`}
                   style={appearance(interview).style}
                   key={interview.id}
                 >
@@ -487,7 +516,11 @@ export function CalendarPage() {
         <InterviewEventPopover
           panel={eventPanel}
           timeZone={timeZone}
-          color={interviewColorGroup(eventPanel.interview, role)?.color}
+          color={
+            eventPanel.interview.status === 'FAILED'
+              ? failedInterviewColor
+              : interviewColorGroup(eventPanel.interview, role)?.color
+          }
           onClose={closeEvent}
           onEdit={() => {
             setEditor(eventPanel.interview);

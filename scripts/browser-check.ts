@@ -102,6 +102,39 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Jordan Lee' })
+      .getByRole('link', { name: 'View calendar' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`candidateId=${ids.candidates[0]}`));
+    await expect(page.getByText('Jordan Lee’s calendar', { exact: true })).toBeVisible();
+    for (const view of ['Week', 'Month', 'Agenda']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      await expect(page.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Design portfolio review', { exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`candidateId=${ids.candidates[0]}`));
+    }
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`candidateId=${ids.candidates[0]}`));
+    await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+    await page.reload();
+    await expect(page.getByText('Jordan Lee’s calendar', { exact: true })).toBeVisible();
+    await expect(page.getByText('Design portfolio review', { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: '.tmp/browser/candidate-calendar-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Clear calendar filter', exact: true }).click();
+    await expect(page).not.toHaveURL(/candidateId=/);
+    await expect(page.getByText('Design portfolio review', { exact: true }).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Candidates', exact: true }).click();
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Browser Candidate' })
+      .getByRole('link', { name: 'View calendar' })
+      .click();
+    await expect(page.getByText('Browser Candidate’s calendar', { exact: true })).toBeVisible();
+    await expect(page.locator('.week-time-slots')).toHaveCount(7);
+    await expect(page.locator('.week-event')).toHaveCount(0);
     // Admin links show every user under that admin; user links show the individual's interviews.
     await page.getByRole('link', { name: 'Members', exact: true }).click();
     let row = page.getByRole('row').filter({ hasText: 'maya@workspace.local' });
@@ -124,6 +157,37 @@ export async function runBrowserCheck() {
     await expect(page.getByLabel('Timezone', { exact: true })).toBeEnabled();
     await page.reload();
     await expect(page.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
+    await page.getByRole('link', { name: 'Interview steps', exact: true }).click();
+    for (const name of ['Temporary step', 'Portfolio draft']) {
+      await page.getByRole('button', { name: 'Add interview step', exact: true }).click();
+      await page.getByRole('dialog').getByLabel('Step name', { exact: true }).fill(name);
+      await page.getByRole('dialog').getByRole('button', { name: 'Add step', exact: true }).click();
+      await expect(page.getByRole('dialog')).not.toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
+    }
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Portfolio draft' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByLabel('Step name', { exact: true })
+      .fill('Portfolio review');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Save changes', exact: true })
+      .click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Portfolio review' })).toBeVisible();
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Temporary step' })
+      .getByRole('button', { name: 'Remove', exact: true })
+      .click();
+    await expect(page.getByRole('row').filter({ hasText: 'Temporary step' })).toHaveCount(0);
+    await page.screenshot({ path: '.tmp/browser/interview-steps-desktop.png', fullPage: true });
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click();
     await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
     await page.getByRole('dialog').getByLabel('Interview name *').fill('Browser team interview');
     await page.getByRole('dialog').getByLabel('Company name *').fill('Interview Company');
@@ -135,15 +199,10 @@ export async function runBrowserCheck() {
     const stepPicker = page.getByRole('dialog').getByLabel('Interview step *');
     for (const step of ['Phone call', 'Intro', 'Tech', 'Final'])
       await expect(stepPicker.locator('option', { hasText: step })).toHaveCount(1);
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Add interview step', exact: true })
-      .click();
-    await page
-      .getByRole('dialog')
-      .getByLabel('New interview step', { exact: false })
-      .fill('Portfolio review');
-    await page.getByRole('dialog').getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(
+      page.getByRole('dialog').getByRole('link', { name: 'Manage interview steps', exact: true }),
+    ).toHaveAttribute('href', '/interview-steps');
+    await stepPicker.selectOption('Portfolio review');
     await expect(stepPicker).toHaveValue('Portfolio review');
     const picker = page.getByRole('dialog').getByLabel('Candidate', { exact: true });
     await expect(picker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
@@ -206,8 +265,11 @@ export async function runBrowserCheck() {
     await details.getByRole('button', { name: 'Mark as failed', exact: true }).click();
     await expect(details).not.toBeVisible();
     await expect(calendarEvent).toContainText('Failed');
+    await expect(calendarEvent).toHaveClass(/event-failed/);
+    await expect(calendarEvent).toHaveCSS('background-color', 'rgb(251, 233, 231)');
     await calendarEvent.click();
     await expect(details.getByText('Failed', { exact: true })).toBeVisible();
+    await expect(details).toHaveCSS('background-color', 'rgb(251, 233, 231)');
     await expect(details.getByRole('button', { name: 'Mark as failed', exact: true })).toHaveCount(
       0,
     );
@@ -216,6 +278,20 @@ export async function runBrowserCheck() {
       'FAILED',
     );
     await page.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(
+      page.locator('.day-interview').filter({ hasText: 'Browser team interview' }),
+    ).toHaveCSS('background-color', 'rgb(251, 233, 231)');
+    for (const [view, selector] of [
+      ['Month', '.calendar-event'],
+      ['Agenda', '.agenda-row'],
+    ]) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      await expect(
+        page.locator(selector).filter({ hasText: 'Browser team interview' }).first(),
+      ).toHaveCSS('background-color', 'rgb(251, 233, 231)');
+    }
+    await page.screenshot({ path: '.tmp/browser/failed-interview-agenda.png', fullPage: true });
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
     await page.screenshot({ path: '.tmp/browser/calendar-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Jobs', exact: true }).click();
     await page.getByRole('button', { name: 'Add job', exact: true }).first().click();
@@ -274,6 +350,11 @@ export async function runBrowserCheck() {
     await expect(mobile).toHaveURL(`${origin}/`);
     await expect(mobile.getByRole('heading', { name: 'Welcome back, Nora.' })).toBeVisible();
     expect((await mobile.request.get(`${origin}/api/users`)).status()).toBe(403);
+    await mobile.goto(`${origin}/interview-steps`);
+    await expect(mobile).toHaveURL(`${origin}/`);
+    await expect(
+      mobile.getByRole('link', { name: 'Interview steps', exact: true, includeHidden: true }),
+    ).toHaveCount(0);
     await mobile.screenshot({ path: '.tmp/browser/overview-mobile.png', fullPage: true });
     const overflow = await mobile.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -312,6 +393,16 @@ export async function runBrowserCheck() {
     await mobile.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
     await expect(mobile.getByRole('dialog').getByLabel('Owner', { exact: true })).toBeDisabled();
     await mobile.getByRole('button', { name: 'Close dialog' }).click();
+    await mobile
+      .getByRole('row')
+      .filter({ hasText: 'Jordan Lee' })
+      .getByRole('link', { name: 'View calendar' })
+      .click();
+    await expect(mobile.getByText('Jordan Lee’s calendar', { exact: true })).toBeVisible();
+    await expect(mobile.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
+    await expect(mobile.getByText('Browser team interview', { exact: true })).toHaveCount(0);
+    await mobile.screenshot({ path: '.tmp/browser/candidate-calendar-mobile.png', fullPage: true });
+    await mobile.getByRole('link', { name: 'Clear calendar filter', exact: true }).click();
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.getByRole('link', { name: 'Calendar', exact: true }).click();
     await mobile.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
@@ -342,6 +433,13 @@ export async function runBrowserCheck() {
     await expect(
       mobile.locator('.week-event').filter({ hasText: 'My own interview' }),
     ).toContainText('Failed');
+    await expect(mobile.locator('.week-event').filter({ hasText: 'My own interview' })).toHaveCSS(
+      'background-color',
+      'rgb(251, 233, 231)',
+    );
+    await expect(
+      mobile.locator('.day-interview').filter({ hasText: 'My own interview' }),
+    ).toHaveCSS('background-color', 'rgb(251, 233, 231)');
     await mobile.screenshot({ path: '.tmp/browser/calendar-mobile.png', fullPage: true });
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();

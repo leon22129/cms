@@ -117,12 +117,14 @@
 .interview-detail-footer .form-error {
   flex-basis: 100%;
 }
-.interview-step-picker > .text-button,
-.interview-step-add {
+.interview-step-picker > .text-link {
+  display: inline-flex;
   margin-top: 8px;
 }
-.interview-step-add > button {
-  margin: 8px 8px 0 0;
+.step-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .interview-detail-footer .btn {
   font-size: 13px;

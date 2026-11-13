@@ -154,3 +154,4 @@ export const filtersSchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
 });
+export const interviewFiltersSchema = filtersSchema.extend({ candidateId: uuid.optional() });

@@ -3,6 +3,7 @@ import type { Interview, Role } from '../shared/types';
 import {
   interviewColorGroup,
   interviewStepClass,
+  failedInterviewColor,
   type CalendarColor,
 } from '../shared/calendar-colors';
 
@@ -15,6 +16,11 @@ export function calendarColorStyle(color: CalendarColor) {
 }
 
 export function interviewAppearance(interview: Interview, role: Role) {
+  if (interview.status === 'FAILED')
+    return {
+      className: 'calendar-owned-event event-failed',
+      style: calendarColorStyle(failedInterviewColor),
+    };
   const group = interviewColorGroup(interview, role);
   return {
     className: group

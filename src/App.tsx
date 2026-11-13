@@ -6,6 +6,7 @@ import {
   ChevronRight,
   LayoutDashboard,
   LoaderCircle,
+  ListChecks,
   LogOut,
   Menu,
   Search,
@@ -25,6 +26,7 @@ import { CandidatesPage } from './pages/Candidates';
 import { CalendarPage } from './pages/Calendar';
 import { JobsPage } from './pages/Jobs';
 import { UsersPage, SettingsPage } from './pages/Users';
+import { InterviewStepsPage } from './pages/InterviewSteps';
 
 import { Login } from './pages/Login';
 
@@ -71,9 +73,12 @@ function Shell() {
     };
   }, [mobile]);
   const title =
-    [...nav, { to: '/users', label: 'Members' }, { to: '/settings', label: 'Settings' }].find(
-      (n) => n.to === location.pathname,
-    )?.label || 'Workspace';
+    [
+      ...nav,
+      { to: '/users', label: 'Members' },
+      { to: '/settings', label: 'Settings' },
+      { to: '/interview-steps', label: 'Interview steps' },
+    ].find((n) => n.to === location.pathname)?.label || 'Workspace';
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -126,6 +131,12 @@ function Shell() {
               <NavLink to="/users" onClick={() => setMobile(false)}>
                 <Users size={19} />
                 <span>Members</span>
+              </NavLink>
+            )}
+            {user!.role === 'SUPER_ADMIN' && (
+              <NavLink to="/interview-steps" onClick={() => setMobile(false)}>
+                <ListChecks size={19} />
+                <span>Interview steps</span>
               </NavLink>
             )}
             <NavLink to="/settings" onClick={() => setMobile(false)}>
@@ -230,6 +241,12 @@ function Shell() {
               element={canManageUsers ? <UsersPage /> : <Navigate to="/" replace />}
             />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route
+              path="/interview-steps"
+              element={
+                user!.role === 'SUPER_ADMIN' ? <InterviewStepsPage /> : <Navigate to="/" replace />
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           <footer className="workspace-footer">

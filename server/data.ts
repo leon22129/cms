@@ -44,8 +44,12 @@ export async function candidates(user: User, filters: Filters = {}) {
     )
   ).rows;
 }
-export async function interviews(user: User, filters: Filters = {}) {
+export async function interviews(user: User, filters: Filters & { candidateId?: string } = {}) {
   const s = scope(user, filters);
+  if (filters.candidateId) {
+    s.values.push(filters.candidateId);
+    s.conditions.push(`i.candidate_id = $${s.values.length}`);
+  }
   if (filters.from) {
     s.values.push(filters.from);
     s.conditions.push(
@@ -65,16 +69,20 @@ export async function interviews(user: User, filters: Filters = {}) {
 }
 export async function interviewSteps() {
   return (
-    await pool.query<{ name: string }>('SELECT name FROM interview_steps ORDER BY sort_order, name')
+    await pool.query<{ name: string }>(
+      'SELECT name FROM interview_steps WHERE active ORDER BY sort_order, name',
+    )
   ).rows.map((row) => row.name);
 }
-export async function assertInterviewStep(name: string) {
+export async function assertInterviewStep(name: string, previous?: string) {
   const step = (
     await pool.query<{ name: string }>(
-      'SELECT name FROM interview_steps WHERE lower(name)=lower($1)',
+      'SELECT name FROM interview_steps WHERE active AND lower(name)=lower($1)',
       [name],
     )
   ).rows[0];
+  // Removed steps remain valid on existing interviews when their step is unchanged.
+  if (!step && previous === name) return previous;
   if (!step)
     throw new HttpError(
       400,

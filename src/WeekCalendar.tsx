@@ -133,10 +133,10 @@ export function WeekCalendar({
                     aria-label={description}
                     {...eventActions(interview)}
                   >
-                    <strong>
-                      {interview.name}
-                      {interview.status === 'FAILED' && ' · Failed'}
-                    </strong>
+                    <strong>{interview.name}</strong>
+                    {interview.status === 'FAILED' && (
+                      <span className="calendar-failed-badge">Failed</span>
+                    )}
                     <span>{time(interview.startsAt)}</span>
                     {end - top >= 55 && <span>{interviewHandlerName(interview)}</span>}
                   </button>

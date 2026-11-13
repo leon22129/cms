@@ -27,6 +27,41 @@
 .calendar-owned-event.event-cancelled .day-interview-title {
   text-decoration: line-through;
 }
+.week-event.event-failed,
+.calendar-event.event-failed {
+  border-left: 4px solid var(--event-accent);
+}
+.event-failed .calendar-failed-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--event-accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+}
+.failed-calendar-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #813b37;
+  font-size: 11px;
+}
+.failed-calendar-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #bb5a53;
+}
+.interview-details.event-failed {
+  background: var(--event-background);
+}
+.interview-details.event-failed .interview-detail-footer {
+  background: #fff5f3;
+  border-color: #e8c6c2;
+}
 .calendar-color-key {
   display: grid;
   flex: 1 1 220px;

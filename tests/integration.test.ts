@@ -291,6 +291,61 @@ check('admin and user calendar links have the correct scope', async () => {
 });
 
 check(
+  'candidate calendars filter by candidate while preserving scheduler, date, and team access',
+  async () => {
+    const personal = await post(userA, '/api/interviews', interviewData(null, ids.userA)).expect(
+      201,
+    );
+    const route = `/api/interviews?candidateId=${ids.candidates[0]}`;
+    try {
+      for (const [login, count] of [
+        [root, 2],
+        [adminA, 2],
+        [userA, 1],
+        [userA2, 1],
+        [userB, 0],
+      ] as const) {
+        const result = await login.agent.get(route).expect(200);
+        assert.equal(result.body.length, count);
+        assert.ok(
+          result.body.every((i: { candidateId: string }) => i.candidateId === ids.candidates[0]),
+        );
+        assert.ok(!result.body.some((i: { id: string }) => i.id === personal.body.id));
+      }
+      const owner = await root.agent.get(`${route}&ownerId=${ids.userA2}`).expect(200);
+      assert.equal(owner.body.length, 1);
+      assert.equal(owner.body[0].ownerId, ids.userA2);
+      const all = await root.agent.get(route).expect(200);
+      const first = all.body[0];
+      const range = new URLSearchParams({
+        from: new Date(first.startsAt).toISOString(),
+        to: new Date(Date.parse(first.startsAt) + first.durationMinutes * 60_000).toISOString(),
+      });
+      const dated = await root.agent.get(`${route}&${range}`).expect(200);
+      assert.deepEqual(
+        dated.body.map((i: { id: string }) => i.id),
+        [first.id],
+      );
+      for (const [login, query] of [
+        [root, `/api/interviews?candidateId=${ids.candidates[2]}`],
+        [root, `/api/interviews?candidateId=${crypto.randomUUID()}`],
+        [root, `${route}&adminId=${ids.adminB}`],
+        [adminA, `/api/interviews?candidateId=${ids.candidates[3]}`],
+        [userA, `${route}&ownerId=${ids.userA2}`],
+      ] as const) {
+        assert.deepEqual((await login.agent.get(query).expect(200)).body, []);
+      }
+      await root.agent.get('/api/interviews?candidateId=not-a-uuid').expect(400);
+    } finally {
+      await userA.agent
+        .delete(`/api/interviews/${personal.body.id}`)
+        .set('X-CSRF-Token', userA.csrf)
+        .expect(200);
+    }
+  },
+);
+
+check(
   'only super admins add shared interview steps, and scheduling rejects unconfigured steps',
   async () => {
     const initial = await userA.agent.get('/api/interview-steps').expect(200);
@@ -397,6 +452,68 @@ check(
     }
   },
 );
+
+check('super admins rename and remove steps without losing interview history', async () => {
+  const original = 'Management test step';
+  const renamed = 'Renamed management step';
+  const step = await post(root, '/api/interview-steps', { name: original }).expect(201);
+  const route = `/api/interview-steps/${step.body.id}`;
+  const data = { ...interviewData(null, ids.userA), step: original };
+  const created = await post(userA, '/api/interviews', data).expect(201);
+  const interviewRoute = `/api/interviews/${created.body.id}`;
+  try {
+    await supertest(app).get('/api/interview-steps/manage').expect(401);
+    for (const member of [userA, adminA]) {
+      await member.agent.get('/api/interview-steps/manage').expect(403);
+      await put(member, route, { name: renamed }).expect(403);
+      await member.agent.delete(route).set('X-CSRF-Token', member.csrf).expect(403);
+    }
+    const directory = await root.agent.get('/api/interview-steps/manage').expect(200);
+    assert.equal(
+      directory.body.find((s: { id: string }) => s.id === step.body.id).interviewCount,
+      1,
+    );
+    await put(root, route, { name: '  ' }).expect(400);
+    await put(root, route, { name: 'Tech' }).expect(409);
+    await put(root, route, { name: renamed }).expect(200);
+    let saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+      (i: { id: string }) => i.id === created.body.id,
+    );
+    assert.equal(saved.step, renamed);
+    assert.ok(
+      !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(original),
+    );
+    await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
+    assert.ok(
+      !(await root.agent.get('/api/interview-steps/manage').expect(200)).body.some(
+        (s: { id: string }) => s.id === step.body.id,
+      ),
+    );
+    assert.ok(
+      !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
+    );
+    await post(userA, '/api/interviews', { ...data, step: renamed }).expect(400);
+    await put(userA, interviewRoute, { ...data, step: renamed, note: 'History preserved.' }).expect(
+      200,
+    );
+    saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+      (i: { id: string }) => i.id === created.body.id,
+    );
+    assert.equal(saved.step, renamed);
+    assert.equal(saved.note, 'History preserved.');
+    const restored = await post(root, '/api/interview-steps', {
+      name: renamed.toLowerCase(),
+    }).expect(201);
+    assert.equal(restored.body.id, step.body.id);
+    assert.equal(restored.body.name, renamed);
+    assert.ok(
+      (await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
+    );
+  } finally {
+    await userA.agent.delete(interviewRoute).set('X-CSRF-Token', userA.csrf).expect(200);
+    await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
+  }
+});
 
 check(
   'availability warnings require confirmation without bypassing ownership or saving early',

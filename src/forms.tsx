@@ -349,7 +349,7 @@ export function InterviewForm({
     handler: interview?.handler || 'CANDIDATE',
     candidateId: interview?.candidateId || '',
     ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : defaultOwnerId || ''),
-    step: interview?.step || 'Phone call',
+    step: interview?.step || '',
     datetime: interview
       ? zonedInput(interview.startsAt, timeZone)
       : slot?.datetime || `${date || dateInZone(new Date(), timeZone)}T10:00`,
@@ -362,6 +362,7 @@ export function InterviewForm({
     setForm((f) => ({ ...f, [key]: value }));
   const instants = possibleInstants(form.datetime, timeZone);
   const startsAt = instants.includes(occurrence) ? occurrence : instants[0];
+  const selectedStep = form.step || options?.interviewSteps[0] || '';
   const owner = options?.users.find((u) => u.id === form.ownerId);
   const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
   const changeOwner = (id: string) => {
@@ -408,7 +409,7 @@ export function InterviewForm({
                 handler: form.handler,
                 candidateId: form.handler === 'CANDIDATE' ? form.candidateId : null,
                 ownerId: form.ownerId,
-                step: form.step,
+                step: selectedStep,
                 startsAt,
                 durationMinutes: Number(form.durationMinutes),
                 meetingUrl: form.meetingUrl,
@@ -502,7 +503,7 @@ export function InterviewForm({
                 )}
                 <InterviewStepPicker
                   steps={options!.interviewSteps}
-                  value={form.step}
+                  value={selectedStep}
                   onChange={(step) => set('step', step)}
                 />
                 <Field label="Status">

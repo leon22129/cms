@@ -76,6 +76,37 @@ test(
         ),
         { code: '23514' },
       );
+      // The management upgrade also reconciles legacy capitalization and unlisted steps.
+      await db.query("UPDATE interviews SET step='intro' WHERE handler='MEMBER'");
+      await db.query("DELETE FROM interview_steps WHERE name='Existing custom step'");
+      await db.query(
+        await readFile(
+          path.join(migrations, '20261113040000_interview_step_management', 'migration.sql'),
+          'utf8',
+        ),
+      );
+      assert.equal(
+        (await db.query("SELECT step FROM interviews WHERE handler='MEMBER'")).rows[0].step,
+        'Intro',
+      );
+      const custom = (
+        await db.query("SELECT * FROM interview_steps WHERE name='Existing custom step'")
+      ).rows[0];
+      assert.ok(custom.id);
+      assert.equal(custom.active, true);
+      await db.query("UPDATE interview_steps SET name='Updated custom step' WHERE id=$1", [
+        custom.id,
+      ]);
+      await db.query('UPDATE interview_steps SET active=false WHERE id=$1', [custom.id]);
+      const preserved = (await db.query('SELECT * FROM interviews WHERE id=$1', [before.id]))
+        .rows[0];
+      assert.equal(preserved.step, 'Updated custom step');
+      assert.equal(preserved.candidate_id, candidate);
+      assert.equal(preserved.owner_id, member);
+      assert.equal(preserved.status, 'FAILED');
+      await assert.rejects(db.query('DELETE FROM interview_steps WHERE id=$1', [custom.id]), {
+        code: '23503',
+      });
     } finally {
       await db.query('ROLLBACK');
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

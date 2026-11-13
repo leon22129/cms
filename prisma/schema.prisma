@@ -71,8 +71,9 @@ model Interview {
   status          String   @default("SCHEDULED")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
-  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
+  candidate      Candidate?    @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
+  stepDefinition InterviewStep @relation(fields: [step], references: [name], onDelete: Restrict, onUpdate: Cascade, map: "interviews_step_fkey")
 
   @@index([ownerId, startsAt], map: "interviews_owner_date_idx")
   @@index([candidateId], map: "interviews_candidate_idx")
@@ -81,8 +82,11 @@ model Interview {
 
 // Case-insensitive name uniqueness is enforced by the migration's expression index.
 model InterviewStep {
-  name      String @id @db.VarChar(100)
-  sortOrder Int    @default(autoincrement()) @map("sort_order")
+  id         String      @unique(map: "interview_steps_id_key") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String      @id @db.VarChar(100)
+  sortOrder  Int         @default(autoincrement()) @map("sort_order")
+  active     Boolean     @default(true)
+  interviews Interview[]
 
   @@map("interview_steps")
 }

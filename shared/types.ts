@@ -87,6 +87,11 @@ export interface Options {
   candidates: Candidate[];
   interviewSteps: string[];
 }
+export interface InterviewStep {
+  id: string;
+  name: string;
+  interviewCount: number;
+}
 export interface Dashboard {
   stats: {
     candidates: number;

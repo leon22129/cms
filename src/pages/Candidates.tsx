@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Download, Eye, MapPin, MoreHorizontal, Plus, ShieldCheck, UsersRound } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  CalendarDays,
+  ChevronRight,
+  Download,
+  Eye,
+  MapPin,
+  MoreHorizontal,
+  Plus,
+  ShieldCheck,
+  UsersRound,
+} from 'lucide-react';
 import type { Candidate, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
 import { useAuth, useData } from '../hooks';
@@ -178,6 +188,7 @@ export function CandidatesPage() {
                     <th>Verification</th>
                     <th>Job status</th>
                     <th>Owner</th>
+                    <th>Calendar</th>
                     <th>
                       <span className="visually-hidden">Actions</span>
                     </th>
@@ -223,6 +234,13 @@ export function CandidatesPage() {
                             <small>{c.adminName}</small>
                           </div>
                         </div>
+                      </td>
+                      <td>
+                        <Link to={`/calendar?candidateId=${c.id}`} className="calendar-link">
+                          <CalendarDays size={15} />
+                          View calendar
+                          <ChevronRight size={13} />
+                        </Link>
                       </td>
                       <td>
                         <button

@@ -1,6 +1,11 @@
 import type { Interview, Role } from './types';
 
 export type CalendarColor = { background: string; text: string; accent: string };
+export const failedInterviewColor: CalendarColor = {
+  background: '#fbe9e7',
+  text: '#813b37',
+  accent: '#bb5a53',
+};
 export type CalendarColorGroup = { id: string; name: string; color: CalendarColor };
 
 /** The database assigns each account a permanent index. Never derive colors from list order. */

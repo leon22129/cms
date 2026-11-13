@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Interview } from '../shared/types';
 import { calendarColorLegend, interviewColorGroup } from '../shared/calendar-colors';
 import { interviewAppearance } from '../src/calendar-colors';
+import { failedInterviewColor } from '../shared/calendar-colors';
 
 const meeting = (changes: Partial<Interview> = {}): Interview => ({
   id: 'interview-1',
@@ -133,4 +134,17 @@ test('regular users retain interview-step colors and no team legend', () => {
     'event-cancelled',
   );
   assert.deepEqual(calendarColorLegend([meeting()], 'USER'), []);
+});
+
+test('failed interviews use a consistent red treatment for every role', () => {
+  for (const role of ['USER', 'ADMIN', 'SUPER_ADMIN'] as const) {
+    const failed = interviewAppearance(meeting({ status: 'FAILED' }), role);
+    assert.match(failed.className, /event-failed/);
+    assert.deepEqual(failed.style, {
+      '--event-background': failedInterviewColor.background,
+      '--event-text': failedInterviewColor.text,
+      '--event-accent': failedInterviewColor.accent,
+    });
+    assert.notDeepEqual(failed.style, interviewAppearance(meeting(), role).style);
+  }
 });
