@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { Dashboard, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
+import { interviewHandlerName } from '../../shared/interviews';
 import { useAuth, useData, useTimeZone } from '../hooks';
 import { dateInZone, formatInZone, formatTime } from '../../shared/time';
 import { queryString } from '../api';
@@ -259,7 +260,7 @@ export function DashboardPage() {
                             <strong>{i.name}</strong>
                           </Link>
                           <span>
-                            {i.candidateName} <i>·</i> {formatTime(i.startsAt, timeZone)}
+                            {interviewHandlerName(i)} <i>·</i> {formatTime(i.startsAt, timeZone)}
                           </span>
                           <MeetingLink url={i.meetingUrl} />
                         </div>

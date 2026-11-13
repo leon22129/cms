@@ -8,9 +8,10 @@ export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_numb
   c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
+  i.handler, i.company, i.role,
   i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
-  FROM interviews i JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
+  FROM interviews i LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
 export const jobSelect = `SELECT j.id, j.company, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
   o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
@@ -61,6 +62,25 @@ export async function interviews(user: User, filters: Filters = {}) {
       s.values,
     )
   ).rows;
+}
+export async function interviewSteps() {
+  return (
+    await pool.query<{ name: string }>('SELECT name FROM interview_steps ORDER BY sort_order, name')
+  ).rows.map((row) => row.name);
+}
+export async function assertInterviewStep(name: string) {
+  const step = (
+    await pool.query<{ name: string }>(
+      'SELECT name FROM interview_steps WHERE lower(name)=lower($1)',
+      [name],
+    )
+  ).rows[0];
+  if (!step)
+    throw new HttpError(
+      400,
+      'Choose an interview step from the list. A super admin can add new steps.',
+    );
+  return step.name;
 }
 export async function jobs(user: User, filters: Filters = {}) {
   const s = scope(user, filters);

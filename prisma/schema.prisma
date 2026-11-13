@@ -58,7 +58,10 @@ model Candidate {
 model Interview {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name            String   @db.VarChar(180)
-  candidateId     String   @map("candidate_id") @db.Uuid
+  candidateId     String?  @map("candidate_id") @db.Uuid
+  handler         String   @default("CANDIDATE")
+  company         String   @default("") @db.VarChar(160)
+  role            String   @default("") @db.VarChar(160)
   ownerId         String   @map("owner_id") @db.Uuid
   step            String   @db.VarChar(100)
   startsAt        DateTime @map("starts_at") @db.Timestamptz(6)
@@ -68,12 +71,20 @@ model Interview {
   status          String   @default("SCHEDULED")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
-  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
+  candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
 
   @@index([ownerId, startsAt], map: "interviews_owner_date_idx")
   @@index([candidateId], map: "interviews_candidate_idx")
   @@map("interviews")
+}
+
+// Case-insensitive name uniqueness is enforced by the migration's expression index.
+model InterviewStep {
+  name      String @id @db.VarChar(100)
+  sortOrder Int    @default(autoincrement()) @map("sort_order")
+
+  @@map("interview_steps")
 }
 
 model Job {
@@ -96,7 +107,7 @@ model Job {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
-  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
 
   @@index([ownerId], map: "jobs_owner_idx")
   @@index([candidateId], map: "jobs_candidate_idx")

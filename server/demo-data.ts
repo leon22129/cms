@@ -124,12 +124,12 @@ export async function seedDemo(db: Pool, password: string) {
       );
     const interviewIds: string[] = [];
     const interviewSpecs = [
-      ['Technical conversation', 0, userA, 'Technical interview', 0, 14],
-      ['Design portfolio review', 1, userA2, 'Client interview', 0, 16],
-      ['Meet the team', 5, userA, 'Final interview', 1, 11],
-      ['Backend screening', 3, userB, 'Screening', 2, 10],
-      ['A new opportunity', 0, userA2, 'Screening', 3, 13],
-      ['Data engineering chat', 6, userA, 'Technical interview', 5, 15],
+      ['Technical conversation', 0, userA, 'Tech', 0, 14],
+      ['Design portfolio review', 1, userA2, 'Intro', 0, 16],
+      ['Meet the team', 5, userA, 'Final', 1, 11],
+      ['Backend screening', 3, userB, 'Phone call', 2, 10],
+      ['A new opportunity', 0, userA2, 'Phone call', 3, 13],
+      ['Data engineering chat', 6, userA, 'Tech', 5, 15],
     ] as const;
     for (const [name, index, owner, step, offset, hour] of interviewSpecs) {
       const date = new Date();
@@ -138,7 +138,7 @@ export async function seedDemo(db: Pool, password: string) {
       interviewIds.push(
         (
           await client.query(
-            'INSERT INTO interviews(name,candidate_id,owner_id,step,starts_at,duration_minutes,meeting_url,note) VALUES($1,$2,$3,$4,$5,60,$6,$7) RETURNING id',
+            'INSERT INTO interviews(name,candidate_id,owner_id,step,starts_at,duration_minutes,meeting_url,note,company,role) VALUES($1,$2,$3,$4,$5,60,$6,$7,$8,$9) RETURNING id',
             [
               name,
               candidates[index],
@@ -147,6 +147,8 @@ export async function seedDemo(db: Pool, password: string) {
               date.toISOString(),
               'https://meet.google.com/',
               'Review the candidate’s background and prepare a few thoughtful questions.',
+              'Example Company',
+              profiles[index][2],
             ],
           )
         ).rows[0].id,

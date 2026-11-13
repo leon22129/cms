@@ -103,12 +103,26 @@
   font-weight: 600;
 }
 .interview-detail-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   position: sticky;
   bottom: 0;
   padding: 12px 20px;
   border-top: 1px solid #edf1e7;
   background: #fbfcf8;
   text-align: right;
+}
+.interview-detail-footer .form-error {
+  flex-basis: 100%;
+}
+.interview-step-picker > .text-button,
+.interview-step-add {
+  margin-top: 8px;
+}
+.interview-step-add > button {
+  margin: 8px 8px 0 0;
 }
 .interview-detail-footer .btn {
   font-size: 13px;

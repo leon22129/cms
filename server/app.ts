@@ -16,6 +16,8 @@ import { trustedOrigins } from './network';
 import {
   candidates,
   interviews,
+  interviewSteps,
+  assertInterviewStep,
   jobs,
   visibleUsers,
   userColumns,
@@ -27,6 +29,7 @@ import {
 import {
   candidateSchema,
   interviewSchema,
+  interviewStepSchema,
   jobSchema,
   userCreateSchema,
   userUpdateSchema,
@@ -293,7 +296,11 @@ export function createApp() {
   });
   app.get('/api/options', async (req, res) => {
     const me = actor(req);
-    const [users, teamCandidates] = await Promise.all([visibleUsers(me), candidates(me)]);
+    const [users, teamCandidates, steps] = await Promise.all([
+      visibleUsers(me),
+      candidates(me),
+      interviewSteps(),
+    ]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
     // Stable sorting retains the existing newest-first order within each group.
     if (me.role === 'USER') {
@@ -303,6 +310,7 @@ export function createApp() {
       users: users.filter((u) => u.role === 'USER' && u.accountStatus === 'ACTIVE'),
       admins: users.filter((u) => u.role === 'ADMIN' && u.accountStatus === 'ACTIVE'),
       candidates: teamCandidates,
+      interviewSteps: steps,
     });
   });
   app.get('/api/dashboard', async (req, res) => {
@@ -444,16 +452,46 @@ export function createApp() {
   app.get('/api/interviews', async (req, res) => {
     res.json(await interviews(actor(req), filtersSchema.parse(req.query)));
   });
+  app.get('/api/interview-steps', async (_req, res) => {
+    res.json(await interviewSteps());
+  });
+  app.post('/api/interview-steps', async (req, res) => {
+    if (actor(req).role !== 'SUPER_ADMIN')
+      throw new HttpError(403, 'Only super admins can add interview steps.');
+    const { name } = interviewStepSchema.parse(req.body);
+    const created = await pool.query(
+      'INSERT INTO interview_steps(name) VALUES($1) ON CONFLICT DO NOTHING RETURNING name',
+      [name],
+    );
+    if (!created.rowCount)
+      throw new HttpError(409, 'An interview step with that name already exists.');
+    res.status(201).json(created.rows[0]);
+  });
+  app.patch('/api/interviews/:id/status', async (req, res) => {
+    const id = recordId(req);
+    const { status } = z
+      .object({ status: z.literal('FAILED') })
+      .strict()
+      .parse(req.body);
+    await assertRecord(actor(req), 'interviews', id);
+    await pool.query('UPDATE interviews SET status=$1 WHERE id=$2', [status, id]);
+    res.json({ id, status });
+  });
   app.post('/api/interviews', async (req, res) => {
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    const candidate = await assertCandidateTeam(data.candidateId, owner);
-    const availability = checkAvailability(
-      candidate.working_hours,
-      data.startsAt,
-      data.durationMinutes,
-    );
-    if (!confirmAvailability && availability.status !== 'available') {
+    data.step = await assertInterviewStep(data.step);
+    const candidate = data.candidateId ? await assertCandidateTeam(data.candidateId, owner) : null;
+    const availability = candidate
+      ? checkAvailability(candidate.working_hours, data.startsAt, data.durationMinutes)
+      : null;
+    if (
+      candidate &&
+      availability &&
+      data.status === 'SCHEDULED' &&
+      !confirmAvailability &&
+      availability.status !== 'available'
+    ) {
       res.status(409).json({
         code: 'AVAILABILITY_WARNING',
         error: availability.reason,
@@ -475,13 +513,14 @@ export function createApp() {
     const previous = await assertRecord(actor(req), 'interviews', id);
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    const candidate = await assertCandidateTeam(data.candidateId, owner);
+    data.step = await assertInterviewStep(data.step);
+    const candidate = data.candidateId ? await assertCandidateTeam(data.candidateId, owner) : null;
     const rescheduled =
       previous.candidate_id !== data.candidateId ||
       new Date(previous.starts_at).getTime() !== Date.parse(data.startsAt) ||
       previous.duration_minutes !== data.durationMinutes ||
       (previous.status !== 'SCHEDULED' && data.status === 'SCHEDULED');
-    if (rescheduled && !confirmAvailability) {
+    if (candidate && data.status === 'SCHEDULED' && rescheduled && !confirmAvailability) {
       const availability = checkAvailability(
         candidate.working_hours,
         data.startsAt,

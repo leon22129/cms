@@ -38,9 +38,12 @@ export interface Candidate {
 export interface Interview {
   id: string;
   name: string;
-  candidateId: string;
-  candidateName: string;
-  candidatePosition: string;
+  candidateId: string | null;
+  candidateName: string | null;
+  candidatePosition: string | null;
+  handler: 'CANDIDATE' | 'MEMBER';
+  company: string;
+  role: string;
   ownerId: string;
   ownerName: string;
   adminId: string;
@@ -52,7 +55,7 @@ export interface Interview {
   durationMinutes: number;
   meetingUrl: string;
   note: string;
-  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
 }
 export type PayFrequency = 'SEMI_MONTHLY' | 'BI_WEEKLY' | 'MONTHLY';
 export interface Job {
@@ -82,6 +85,7 @@ export interface Options {
   users: User[];
   admins: User[];
   candidates: Candidate[];
+  interviewSteps: string[];
 }
 export interface Dashboard {
   stats: {

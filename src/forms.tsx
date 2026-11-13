@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { InterviewStepPicker } from './InterviewStepPicker';
 import { Link } from 'react-router-dom';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
@@ -79,21 +80,23 @@ function OwnerField({
   value,
   onChange,
   adminId,
+  label = 'Owner',
 }: {
   options: Options;
   value: string;
   onChange: (id: string) => void;
   adminId?: string;
+  label?: string;
 }) {
   const { user } = useAuth();
   const users = options.users.filter(
     (u) => (user!.role !== 'USER' || u.id === user!.id) && (!adminId || u.adminId === adminId),
   );
   return (
-    <Field label="Owner *">
+    <Field label={`${label} *`}>
       <select
         required
-        aria-label="Owner"
+        aria-label={label}
         value={value}
         disabled={user!.role === 'USER'}
         onChange={(e) => onChange(e.target.value)}
@@ -341,9 +344,12 @@ export function InterviewForm({
   );
   const [form, setForm] = useState({
     name: interview?.name || '',
+    company: interview?.company || '',
+    role: interview?.role || '',
+    handler: interview?.handler || 'CANDIDATE',
     candidateId: interview?.candidateId || '',
     ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : defaultOwnerId || ''),
-    step: interview?.step || 'Screening',
+    step: interview?.step || 'Phone call',
     datetime: interview
       ? zonedInput(interview.startsAt, timeZone)
       : slot?.datetime || `${date || dateInZone(new Date(), timeZone)}T10:00`,
@@ -397,7 +403,10 @@ export function InterviewForm({
               setTimeError('');
               return saveInterview({
                 name: form.name,
-                candidateId: form.candidateId,
+                company: form.company,
+                role: form.role,
+                handler: form.handler,
+                candidateId: form.handler === 'CANDIDATE' ? form.candidateId : null,
                 ownerId: form.ownerId,
                 step: form.step,
                 startsAt,
@@ -420,58 +429,94 @@ export function InterviewForm({
                     placeholder="e.g. Acme · Frontend technical interview"
                   />
                 </Field>
-                <OwnerField options={options!} value={form.ownerId} onChange={changeOwner} />
-                <Field
-                  label="Candidate *"
-                  hint={
-                    !form.ownerId
-                      ? 'Choose an owner first.'
-                      : 'Candidates from the owner’s admin team only.'
-                  }
-                >
-                  <select
-                    required
-                    aria-label="Candidate"
-                    value={form.candidateId}
-                    onChange={(e) => set('candidateId', e.target.value)}
-                    disabled={!form.ownerId}
-                  >
-                    <option value="">Select a candidate</option>
-                    {available.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} · {c.ownerName} · {c.position}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Interview step *">
+                <Field label="Company name *">
                   <input
                     required
-                    list="interview-steps"
-                    maxLength={100}
-                    value={form.step}
-                    onChange={(e) => set('step', e.target.value)}
+                    maxLength={160}
+                    value={form.company}
+                    onChange={(e) => set('company', e.target.value)}
+                    placeholder="e.g. Acme"
                   />
-                  <datalist id="interview-steps">
-                    {[
-                      'Screening',
-                      'Technical interview',
-                      'Client interview',
-                      'Final interview',
-                      'Offer discussion',
-                    ].map((v) => (
-                      <option key={v} value={v} />
-                    ))}
-                  </datalist>
                 </Field>
+                <Field label="Role *">
+                  <input
+                    required
+                    maxLength={160}
+                    value={form.role}
+                    onChange={(e) => set('role', e.target.value)}
+                    placeholder="e.g. Frontend engineer"
+                  />
+                </Field>
+                <OwnerField
+                  options={options!}
+                  value={form.ownerId}
+                  onChange={changeOwner}
+                  label="Scheduler"
+                />
+                <Field label="Interview handler *" hint="Who will attend the interview?">
+                  <select
+                    aria-label="Interview handler"
+                    value={form.handler}
+                    onChange={(e) => {
+                      setForm((f) => ({
+                        ...f,
+                        handler: e.target.value as Interview['handler'],
+                        candidateId: '',
+                      }));
+                    }}
+                  >
+                    <option value="CANDIDATE">Candidate</option>
+                    <option value="MEMBER">
+                      {user!.role === 'USER'
+                        ? 'Myself'
+                        : owner
+                          ? `Scheduler (${owner.name})`
+                          : 'Scheduler'}
+                    </option>
+                  </select>
+                </Field>
+                {form.handler === 'CANDIDATE' && (
+                  <Field
+                    label="Candidate *"
+                    hint={
+                      !form.ownerId
+                        ? 'Choose a scheduler first.'
+                        : 'Candidates from the scheduler’s admin team only.'
+                    }
+                  >
+                    <select
+                      required
+                      aria-label="Candidate"
+                      value={form.candidateId}
+                      onChange={(e) => set('candidateId', e.target.value)}
+                      disabled={!form.ownerId}
+                    >
+                      <option value="">Select a candidate</option>
+                      {available.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} · {c.ownerName} · {c.position}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <InterviewStepPicker
+                  steps={options!.interviewSteps}
+                  value={form.step}
+                  onChange={(step) => set('step', step)}
+                />
                 <Field label="Status">
-                  <select value={form.status} onChange={(e) => set('status', e.target.value)}>
-                    <SelectOptions values={['SCHEDULED', 'COMPLETED', 'CANCELLED']} />
+                  <select
+                    aria-label="Status"
+                    value={form.status}
+                    onChange={(e) => set('status', e.target.value)}
+                  >
+                    <SelectOptions values={['SCHEDULED', 'COMPLETED', 'CANCELLED', 'FAILED']} />
                   </select>
                 </Field>
               </FormSection>
               <FormSection title="When & where">
-                {form.candidateId && (
+                {form.handler === 'CANDIDATE' && form.candidateId && (
                   <div className="candidate-availability-note span-2">
                     <strong>Candidate availability</strong>
                     <p>

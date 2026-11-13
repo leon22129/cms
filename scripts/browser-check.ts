@@ -126,7 +126,25 @@ export async function runBrowserCheck() {
     await expect(page.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
     await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
     await page.getByRole('dialog').getByLabel('Interview name *').fill('Browser team interview');
-    await page.getByRole('dialog').getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await page.getByRole('dialog').getByLabel('Company name *').fill('Interview Company');
+    await page.getByRole('dialog').getByLabel('Role *', { exact: true }).fill('Product designer');
+    await page.getByRole('dialog').getByLabel('Scheduler', { exact: true }).selectOption(ids.userA);
+    await expect(
+      page.getByRole('dialog').getByLabel('Interview handler', { exact: true }),
+    ).toHaveValue('CANDIDATE');
+    const stepPicker = page.getByRole('dialog').getByLabel('Interview step *');
+    for (const step of ['Phone call', 'Intro', 'Tech', 'Final'])
+      await expect(stepPicker.locator('option', { hasText: step })).toHaveCount(1);
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Add interview step', exact: true })
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByLabel('New interview step', { exact: false })
+      .fill('Portfolio review');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(stepPicker).toHaveValue('Portfolio review');
     const picker = page.getByRole('dialog').getByLabel('Candidate', { exact: true });
     await expect(picker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
     await picker.selectOption(ids.candidates[1]);
@@ -153,6 +171,10 @@ export async function runBrowserCheck() {
     await expect(details).toBeVisible();
     await expect(details.getByRole('heading', { name: 'Browser team interview' })).toBeVisible();
     await expect(details).toContainText('A shared candidate within the same admin team.');
+    await expect(details).toContainText('Interview Company');
+    await expect(details).toContainText('Product designer');
+    await expect(details).toContainText('Scheduler');
+    await expect(details).toContainText('Portfolio review');
     await expect(details.locator('input, select, textarea')).toHaveCount(0);
     await expect(details.getByRole('link', { name: 'Join meeting' })).toHaveAttribute(
       'href',
@@ -179,6 +201,20 @@ export async function runBrowserCheck() {
     await expect(availabilityWarning).toBeVisible();
     await availabilityWarning.getByRole('button', { name: 'Change time' }).click();
     await expect(interviewTime).toHaveValue(`${scheduledTime.slice(0, 10)}T20:00`);
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    await calendarEvent.click();
+    await details.getByRole('button', { name: 'Mark as failed', exact: true }).click();
+    await expect(details).not.toBeVisible();
+    await expect(calendarEvent).toContainText('Failed');
+    await calendarEvent.click();
+    await expect(details.getByText('Failed', { exact: true })).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Mark as failed', exact: true })).toHaveCount(
+      0,
+    );
+    await details.getByRole('button', { name: 'Edit interview', exact: true }).click();
+    await expect(page.getByRole('dialog').getByLabel('Status', { exact: true })).toHaveValue(
+      'FAILED',
+    );
     await page.getByRole('button', { name: 'Close dialog' }).click();
     await page.screenshot({ path: '.tmp/browser/calendar-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Jobs', exact: true }).click();
@@ -282,7 +318,30 @@ export async function runBrowserCheck() {
     const mobilePicker = mobile.getByRole('dialog').getByLabel('Candidate', { exact: true });
     await expect(mobilePicker.locator(`option[value="${ids.candidates[1]}"]`)).toHaveCount(1);
     await expect(mobilePicker.locator(`option[value="${ids.candidates[3]}"]`)).toHaveCount(0);
-    await mobile.getByRole('button', { name: 'Close dialog' }).click();
+    const selfInterview = mobile.getByRole('dialog');
+    await expect(selfInterview.getByLabel('Scheduler', { exact: true })).toBeDisabled();
+    await expect(
+      selfInterview.getByRole('button', { name: 'Add interview step', exact: true }),
+    ).toHaveCount(0);
+    await selfInterview.getByLabel('Interview handler', { exact: true }).selectOption('MEMBER');
+    await expect(selfInterview.getByLabel('Candidate', { exact: true })).toHaveCount(0);
+    await selfInterview.getByLabel('Interview name *').fill('My own interview');
+    await selfInterview.getByLabel('Company name *').fill('Personal Company');
+    await selfInterview.getByLabel('Role *', { exact: true }).fill('Engineer');
+    await selfInterview.getByLabel('Interview step *').selectOption('Portfolio review');
+    await selfInterview.getByRole('button', { name: 'Schedule interview', exact: true }).click();
+    await expect(selfInterview).not.toBeVisible();
+    await mobile.locator('.week-event').filter({ hasText: 'My own interview' }).click();
+    const selfDetails = mobile.getByRole('dialog', { name: 'Interview details', exact: true });
+    await expect(selfDetails).toContainText('Attending personally');
+    await expect(selfDetails).toContainText('Personal Company');
+    await mobile.screenshot({ path: '.tmp/browser/member-interview-mobile.png', fullPage: true });
+    await selfDetails.getByRole('button', { name: 'Edit interview', exact: true }).click();
+    await mobile.getByRole('dialog').getByLabel('Status', { exact: true }).selectOption('FAILED');
+    await mobile.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await expect(
+      mobile.locator('.week-event').filter({ hasText: 'My own interview' }),
+    ).toContainText('Failed');
     await mobile.screenshot({ path: '.tmp/browser/calendar-mobile.png', fullPage: true });
     await mobile.getByRole('button', { name: 'Open navigation' }).click();
     await mobile.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();

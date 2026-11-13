@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
 import type { Interview, Options } from '../../shared/types';
+import { labels } from '../../shared/types';
+import { interviewHandlerName } from '../../shared/interviews';
 import type { CalendarSlot } from '../../shared/calendar-selection';
 import {
   addDays,
@@ -284,10 +286,13 @@ export function CalendarPage() {
                               style={appearance(interview).style}
                               key={interview.id}
                               {...eventActions(interview)}
-                              title={`${interview.name} · ${interview.candidateName} · Owner: ${interview.ownerName} · Admin: ${interview.adminName}${interview.status === 'CANCELLED' ? ' · Cancelled' : ''}`}
+                              title={`${interview.name} · ${interviewHandlerName(interview)} · ${interview.company} · ${interview.role} · Scheduler: ${interview.ownerName} · Admin: ${interview.adminName} · ${labels[interview.status]}`}
                             >
                               <span>{time(interview.startsAt)}</span>
-                              <strong>{interview.name}</strong>
+                              <strong>
+                                {interview.name}
+                                {interview.status === 'FAILED' && ' · Failed'}
+                              </strong>
                             </button>
                           ))}
                           {events.length > 3 && (
@@ -326,7 +331,7 @@ export function CalendarPage() {
                     <button className="agenda-name" {...eventActions(interview)}>
                       <strong>{interview.name}</strong>
                       <span>
-                        {interview.candidateName} · {interview.ownerName}
+                        {interviewHandlerName(interview)} · Scheduler: {interview.ownerName}
                       </span>
                     </button>
                     <Badge value={interview.status} />
@@ -388,11 +393,11 @@ export function CalendarPage() {
               <div className="calendar-legend">
                 <span>
                   <i className="event-green" />
-                  Screening
+                  Phone call & intro
                 </span>
                 <span>
                   <i className="event-purple" />
-                  Technical
+                  Tech
                 </span>
                 <span>
                   <i className="event-orange" />
@@ -440,10 +445,10 @@ export function CalendarPage() {
                   </button>
                   <div className="step-label">{interview.step}</div>
                   <div className="person-cell">
-                    <Avatar name={interview.candidateName} size="small" />
+                    <Avatar name={interviewHandlerName(interview)} size="small" />
                     <div>
-                      <strong>{interview.candidateName}</strong>
-                      <small>Owner: {interview.ownerName}</small>
+                      <strong>{interviewHandlerName(interview)}</strong>
+                      <small>Scheduler: {interview.ownerName}</small>
                     </div>
                   </div>
                   {interview.status !== 'SCHEDULED' && <Badge value={interview.status} />}

@@ -7,6 +7,9 @@ import { interviewAppearance } from '../src/calendar-colors';
 const meeting = (changes: Partial<Interview> = {}): Interview => ({
   id: 'interview-1',
   name: 'Interview',
+  handler: 'CANDIDATE',
+  company: 'Example Company',
+  role: 'Developer',
   candidateId: 'candidate-1',
   candidateName: 'Candidate',
   candidatePosition: 'Developer',

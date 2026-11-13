@@ -33,7 +33,7 @@ export function interviewColorGroup(interview: Interview, role: Role): CalendarC
 export function interviewStepClass(interview: Pick<Interview, 'status' | 'step'>) {
   return interview.status === 'CANCELLED'
     ? 'event-cancelled'
-    : /technical/i.test(interview.step)
+    : /tech/i.test(interview.step)
       ? 'event-purple'
       : /client|final|offer/i.test(interview.step)
         ? 'event-orange'

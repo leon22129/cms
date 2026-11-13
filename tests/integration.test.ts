@@ -46,11 +46,14 @@ const candidateData = (ownerId: string) => ({
   workingHours: '9–5 Eastern',
   photo: '',
 });
-const interviewData = (candidateId: string, ownerId: string) => ({
+const interviewData = (candidateId: string | null, ownerId: string) => ({
   name: 'Technical interview',
+  company: 'Test Company',
+  role: 'Engineer',
+  handler: candidateId ? 'CANDIDATE' : 'MEMBER',
   candidateId,
   ownerId,
-  step: 'Technical interview',
+  step: 'Tech',
   startsAt: '2026-12-12T15:00:00.000Z',
   durationMinutes: 60,
   meetingUrl: 'https://meet.example.com/interview',
@@ -286,6 +289,114 @@ check('admin and user calendar links have the correct scope', async () => {
   assert.equal(own.body.length, 2);
   await root.agent.get('/api/interviews?from=not-a-date').expect(400);
 });
+
+check(
+  'only super admins add shared interview steps, and scheduling rejects unconfigured steps',
+  async () => {
+    const initial = await userA.agent.get('/api/interview-steps').expect(200);
+    for (const name of ['Phone call', 'Intro', 'Tech', 'Final'])
+      assert.ok(initial.body.includes(name));
+    const step = { name: 'Portfolio review' };
+    await supertest(app).post('/api/interview-steps').send(step).expect(403);
+    await post(userA, '/api/interview-steps', step).expect(403);
+    await post(adminA, '/api/interview-steps', step).expect(403);
+    await post(root, '/api/interview-steps', { name: '  ' }).expect(400);
+    await post(root, '/api/interview-steps', { name: 'x'.repeat(101) }).expect(400);
+    await post(root, '/api/interview-steps', step).expect(201);
+    await post(root, '/api/interview-steps', { name: ' portfolio REVIEW ' }).expect(409);
+    for (const member of [userA, userB]) {
+      const options = await member.agent.get('/api/options').expect(200);
+      assert.ok(options.body.interviewSteps.includes(step.name));
+    }
+    await post(userA, '/api/interviews', {
+      ...interviewData(null, ids.userA),
+      step: 'Unconfigured step',
+    }).expect(400);
+    const created = await post(userA, '/api/interviews', {
+      ...interviewData(null, ids.userA),
+      step: 'portfolio review',
+    }).expect(201);
+    try {
+      const saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+        (i: { id: string }) => i.id === created.body.id,
+      );
+      assert.equal(saved.step, step.name);
+    } finally {
+      await userA.agent
+        .delete(`/api/interviews/${created.body.id}`)
+        .set('X-CSRF-Token', userA.csrf)
+        .expect(200);
+    }
+  },
+);
+
+check(
+  'member handlers need no candidate, and company, role, scheduler, and failed status persist',
+  async () => {
+    const input = interviewData(null, ids.userA);
+    await post(userA, '/api/interviews', { ...input, company: '' }).expect(400);
+    await post(userA, '/api/interviews', { ...input, role: '' }).expect(400);
+    await post(userA, '/api/interviews', { ...input, handler: 'CANDIDATE' }).expect(400);
+    await post(userA, '/api/interviews', { ...input, candidateId: ids.candidates[0] }).expect(400);
+    await post(userA, '/api/interviews', { ...input, ownerId: ids.userA2 }).expect(403);
+    await post(adminA, '/api/interviews', { ...input, ownerId: ids.userB }).expect(403);
+    const created = await post(userA, '/api/interviews', input).expect(201);
+    const route = `/api/interviews/${created.body.id}`;
+    const mark = (login: Login, data = { status: 'FAILED' }) =>
+      login.agent.patch(`${route}/status`).set('X-CSRF-Token', login.csrf).send(data);
+    try {
+      const saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+        (i: { id: string }) => i.id === created.body.id,
+      );
+      assert.equal(saved.handler, 'MEMBER');
+      assert.equal(saved.candidateId, null);
+      assert.equal(saved.candidateName, null);
+      assert.equal(saved.ownerId, ids.userA);
+      assert.equal(saved.company, input.company);
+      assert.equal(saved.role, input.role);
+      assert.ok(
+        (await adminA.agent.get('/api/interviews').expect(200)).body.some(
+          (i: { id: string }) => i.id === created.body.id,
+        ),
+      );
+      assert.ok(
+        !(await userB.agent.get('/api/interviews').expect(200)).body.some(
+          (i: { id: string }) => i.id === created.body.id,
+        ),
+      );
+      await userA.agent.patch(`${route}/status`).send({ status: 'FAILED' }).expect(403);
+      await mark(userA2).expect(404);
+      await mark(userB).expect(404);
+      await mark(userA, { status: 'SCHEDULED' }).expect(400);
+      await put(userA, route, { ...input, status: 'FAILED' }).expect(200);
+      await put(userA, route, {
+        ...interviewData(ids.candidates[1], ids.userA),
+        status: 'FAILED',
+      }).expect(200);
+      await put(userA, route, input).expect(200);
+      for (const manager of [userA, adminA, root]) await mark(manager).expect(200);
+      const failed = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+        (i: { id: string }) => i.id === created.body.id,
+      );
+      assert.equal(failed.status, 'FAILED');
+      assert.equal(failed.handler, 'MEMBER');
+      assert.equal(failed.company, input.company);
+      assert.equal(failed.role, input.role);
+      assert.ok(
+        !(await userA.agent.get('/api/dashboard').expect(200)).body.upcomingInterviews.some(
+          (i: { id: string }) => i.id === created.body.id,
+        ),
+      );
+      // The quick action also works for pre-upgrade records without company/role details.
+      await db.query("UPDATE interviews SET company='',role='',status='SCHEDULED' WHERE id=$1", [
+        created.body.id,
+      ]);
+      await mark(userA).expect(200);
+    } finally {
+      await userA.agent.delete(route).set('X-CSRF-Token', userA.csrf).expect(200);
+    }
+  },
+);
 
 check(
   'availability warnings require confirmation without bypassing ownership or saving early',

@@ -1,7 +1,9 @@
-import { useId, useLayoutEffect, useRef, type ButtonHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarDays,
+  Building2,
+  CircleX,
   ClipboardList,
   Clock3,
   Pencil,
@@ -11,6 +13,9 @@ import {
   X,
 } from 'lucide-react';
 import type { Interview } from '../shared/types';
+import { interviewHandlerName } from '../shared/interviews';
+import { api, refreshData } from './api';
+import { useToast } from './hooks';
 import type { CalendarColor } from '../shared/calendar-colors';
 import { calendarColorStyle } from './calendar-colors';
 import { dateInZone, formatInZone } from '../shared/time';
@@ -47,6 +52,26 @@ export function InterviewEventPopover({
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   const isMenu = panel.kind === 'menu';
+  const [failing, setFailing] = useState(false);
+  const [error, setError] = useState('');
+  const toast = useToast();
+  const markFailed = async () => {
+    setFailing(true);
+    setError('');
+    try {
+      await api(`/interviews/${panel.interview.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'FAILED' }),
+      });
+      onClose();
+      refreshData();
+      toast('Interview marked as failed.');
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setFailing(false);
+    }
+  };
   useLayoutEffect(() => {
     const element = ref.current!;
     const anchor = panel.anchor;
@@ -163,12 +188,18 @@ export function InterviewEventPopover({
             <div className="interview-detail-row">
               <UserRound size={18} />
               <div>
-                <span className="detail-label">Candidate</span>
+                <span className="detail-label">
+                  Interview handler · {interview.handler === 'MEMBER' ? 'Member' : 'Candidate'}
+                </span>
                 <div className="interview-detail-person">
-                  <Avatar name={interview.candidateName} size="small" />
+                  <Avatar name={interviewHandlerName(interview)} size="small" />
                   <div>
-                    <strong>{interview.candidateName}</strong>
-                    <small>{interview.candidatePosition}</small>
+                    <strong>{interviewHandlerName(interview)}</strong>
+                    <small>
+                      {interview.handler === 'MEMBER'
+                        ? 'Attending personally'
+                        : interview.candidatePosition}
+                    </small>
                   </div>
                 </div>
               </div>
@@ -176,9 +207,17 @@ export function InterviewEventPopover({
             <div className="interview-detail-row">
               <UsersRound size={18} />
               <div>
-                <span className="detail-label">Owner</span>
+                <span className="detail-label">Scheduler</span>
                 <strong>{interview.ownerName}</strong>
                 <small>Admin: {interview.adminName}</small>
+              </div>
+            </div>
+            <div className="interview-detail-row">
+              <Building2 size={18} />
+              <div>
+                <span className="detail-label">Company & role</span>
+                <strong>{interview.company || 'Company not added'}</strong>
+                <small>{interview.role || 'Role not added'}</small>
               </div>
             </div>
             <div className="interview-detail-row">
@@ -207,7 +246,22 @@ export function InterviewEventPopover({
             </div>
           </div>
           <div className="interview-detail-footer">
-            <button type="button" className="btn btn-secondary" onClick={onEdit}>
+            {error && (
+              <div className="form-error" role="alert">
+                {error}
+              </div>
+            )}
+            {interview.status !== 'FAILED' && (
+              <button
+                type="button"
+                className="btn btn-danger-text"
+                disabled={failing}
+                onClick={() => void markFailed()}
+              >
+                <CircleX size={16} /> {failing ? 'Saving…' : 'Mark as failed'}
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary" disabled={failing} onClick={onEdit}>
               <Pencil size={16} /> Edit interview
             </button>
           </div>

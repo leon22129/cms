@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Interview, Role } from '../shared/types';
+import { labels } from '../shared/types';
+import { interviewHandlerName } from '../shared/interviews';
 import {
   addDays,
   dayBoundary,
@@ -114,7 +116,7 @@ export function WeekCalendar({
             >
               <WeekTimeSlots date={day} timeZone={timeZone} onSelect={onCreate} />
               {columns[index].map(({ interview, top, end, column, columns: count }) => {
-                const description = `${interview.name}, ${interview.candidateName}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, owner: ${interview.ownerName}, admin: ${interview.adminName}${interview.status === 'CANCELLED' ? ', Cancelled' : ''}`;
+                const description = `${interview.name}, ${interviewHandlerName(interview)}, ${interview.company}, ${interview.role}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, scheduler: ${interview.ownerName}, admin: ${interview.adminName}, ${labels[interview.status]}`;
                 const appearance = interviewAppearance(interview, role);
                 return (
                   <button
@@ -131,9 +133,12 @@ export function WeekCalendar({
                     aria-label={description}
                     {...eventActions(interview)}
                   >
-                    <strong>{interview.name}</strong>
+                    <strong>
+                      {interview.name}
+                      {interview.status === 'FAILED' && ' · Failed'}
+                    </strong>
                     <span>{time(interview.startsAt)}</span>
-                    {end - top >= 55 && <span>{interview.candidateName}</span>}
+                    {end - top >= 55 && <span>{interviewHandlerName(interview)}</span>}
                   </button>
                 );
               })}

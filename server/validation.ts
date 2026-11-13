@@ -70,18 +70,37 @@ export const candidateSchema = z.object({
   workingHours: short(4000).default(''),
   photo: photo.default(''),
 });
-export const interviewSchema = z.object({
-  confirmAvailability: z.boolean().default(false),
-  name: required(180),
-  candidateId: uuid,
-  ownerId: uuid,
-  step: required(100),
-  startsAt: z.string().datetime({ offset: true }),
-  durationMinutes: z.number().int().min(15).max(480),
-  meetingUrl: url.default(''),
-  note: short(5000).default(''),
-  status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']),
-});
+export const interviewStepSchema = z.object({ name: required(100) });
+export const interviewSchema = z
+  .object({
+    confirmAvailability: z.boolean().default(false),
+    name: required(180),
+    candidateId: uuid.nullable().default(null),
+    handler: z.enum(['CANDIDATE', 'MEMBER']).default('CANDIDATE'),
+    company: required(160),
+    role: required(160),
+    ownerId: uuid,
+    step: required(100),
+    startsAt: z.string().datetime({ offset: true }),
+    durationMinutes: z.number().int().min(15).max(480),
+    meetingUrl: url.default(''),
+    note: short(5000).default(''),
+    status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED', 'FAILED']),
+  })
+  .superRefine((data, ctx) => {
+    if (data.handler === 'CANDIDATE' && !data.candidateId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['candidateId'],
+        message: 'Choose the candidate attending this interview.',
+      });
+    if (data.handler === 'MEMBER' && data.candidateId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['candidateId'],
+        message: 'Choose either a candidate or the scheduler as the interview handler.',
+      });
+  });
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date.')
