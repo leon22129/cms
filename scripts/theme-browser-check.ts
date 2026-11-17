@@ -119,6 +119,7 @@ export async function checkAppearance(page: Page) {
   for (const path of [
     '',
     'candidates',
+    'interviews',
     'calendar',
     'jobs',
     'users',

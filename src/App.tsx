@@ -9,6 +9,7 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  MessagesSquare,
   Search,
   Settings,
   Users,
@@ -24,6 +25,7 @@ import { labels } from '../shared/types';
 import { DashboardPage } from './pages/Dashboard';
 import { CandidatesPage } from './pages/Candidates';
 import { CalendarPage } from './pages/Calendar';
+import { InterviewsPage } from './pages/Interviews';
 import { JobsPage } from './pages/Jobs';
 import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
@@ -34,6 +36,7 @@ import { Login } from './pages/Login';
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
   { to: '/candidates', label: 'Candidates', icon: UsersRound },
+  { to: '/interviews', label: 'Interviews', icon: MessagesSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
 ];
@@ -236,6 +239,7 @@ function Shell() {
           <Routes>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/candidates" element={<CandidatesPage />} />
+            <Route path="/interviews" element={<InterviewsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route
