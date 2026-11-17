@@ -20,53 +20,25 @@
   font-size: 12px;
   line-height: 1.6;
 }
-.calendar-report-total,
-.calendar-report-handler {
+.calendar-report-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+.calendar-report-summary > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--theme-surface-subtle, #fcfdf9);
 }
-.calendar-report-total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 18px 0 12px;
-}
-.calendar-report-handlers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.calendar-report-handler-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.calendar-report-handler-heading h3 {
-  font-size: 14px;
-}
-.calendar-report-handler-heading > span {
-  font-size: 12px;
-  color: var(--theme-muted, #64735d);
-}
-.calendar-report-total dt,
-.calendar-report-handler-heading h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .calendar-report dt {
   color: var(--theme-muted, #64735d);
   font-size: 12px;
-}
-.calendar-report dt svg {
-  flex-shrink: 0;
+  line-height: 1.5;
 }
 .calendar-report dd {
   margin: 10px 0 0;
@@ -75,26 +47,18 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.calendar-report-stages {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(65px, 1fr));
+.calendar-report-details-toggle {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin: 16px 0 0;
+  margin: 18px 0 12px;
+  font-size: 12px;
+  cursor: pointer;
 }
-.calendar-report-stages > div {
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--theme-surface, #fff);
-}
-.calendar-report-stages dt {
-  font-size: 11px;
-}
-.calendar-report-total dd {
-  margin: 0;
-}
-.calendar-report-stages dd {
-  font-size: 22px;
+.calendar-report-details-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
 }
 .calendar-report-toolbar {
   display: flex;
@@ -148,6 +112,14 @@
   text-align: center;
   font-weight: 600;
 }
+.calendar-report-counts {
+  table-layout: fixed;
+}
+.calendar-report-counts .calendar-report-person,
+.calendar-report-counts th[scope='row'] {
+  width: 34%;
+  min-width: 0;
+}
 .calendar-report-table .calendar-report-handler-header,
 .calendar-report-table .calendar-report-group-start {
   border-left: 1px solid var(--border);
@@ -163,14 +135,21 @@
   font-weight: 400;
 }
 .calendar-report-table thead,
-.calendar-report-table tfoot {
+.calendar-report-admin-row {
   background: var(--theme-surface-subtle, #fcfdf9);
 }
-.calendar-report-table tfoot td {
+.calendar-report-grand-total {
+  background: var(--theme-surface-tint, #eaf1df);
+}
+.calendar-report-grand-total td,
+.calendar-report-admin-row td {
   font-weight: 600;
 }
-.calendar-report-table tfoot th,
-.calendar-report-table tfoot td {
+.calendar-report-user-row th[scope='row'] {
+  padding-left: 30px;
+}
+.calendar-report-table tbody:last-child tr:last-child th,
+.calendar-report-table tbody:last-child tr:last-child td {
   border-bottom: 0;
 }
 @media (max-width: 600px) {
@@ -180,10 +159,20 @@
   .calendar-report {
     padding: 18px;
   }
-  .calendar-report-handlers {
-    grid-template-columns: 1fr;
+  .calendar-report-summary {
+    gap: 8px;
   }
-  .calendar-report-stages {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .calendar-report-summary > div {
+    padding: 12px;
+  }
+  .calendar-report-counts th,
+  .calendar-report-counts td {
+    padding: 12px 8px;
+  }
+  .calendar-report-counts thead th {
+    white-space: normal;
+  }
+  .calendar-report-counts .calendar-report-user-row th {
+    padding-left: 18px;
   }
 }

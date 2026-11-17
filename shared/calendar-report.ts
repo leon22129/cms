@@ -34,8 +34,14 @@ export type CalendarReportCounts = {
 export type CalendarReportGroup = {
   id: string;
   name: string;
-  adminName?: string;
   counts: CalendarReportCounts;
+};
+
+export type CalendarReportCandidate = {
+  id: string;
+  name: string;
+  position: string | null;
+  count: number;
 };
 
 const emptyStageCounts = (): CalendarReportStageCounts => ({
@@ -79,29 +85,53 @@ function countInterview(counts: CalendarReportCounts, interview: Interview) {
 /** Aggregate the permission-scoped interviews returned for the selected reporting period. */
 export function calendarReport(interviews: Interview[]) {
   const totals = emptyCounts();
-  const admins = new Map<string, CalendarReportGroup>();
-  const users = new Map<string, CalendarReportGroup>();
+  const admins = new Map<
+    string,
+    CalendarReportGroup & { users: Map<string, CalendarReportGroup> }
+  >();
+  const candidates = new Map<string, CalendarReportCandidate>();
   for (const interview of interviews) {
     countInterview(totals, interview);
     let admin = admins.get(interview.adminId);
     if (!admin) {
-      admin = { id: interview.adminId, name: interview.adminName, counts: emptyCounts() };
+      admin = {
+        id: interview.adminId,
+        name: interview.adminName,
+        counts: emptyCounts(),
+        users: new Map(),
+      };
       admins.set(admin.id, admin);
     }
     countInterview(admin.counts, interview);
-    let user = users.get(interview.ownerId);
+    let user = admin.users.get(interview.ownerId);
     if (!user) {
       user = {
         id: interview.ownerId,
         name: interview.ownerName,
-        adminName: interview.adminName,
         counts: emptyCounts(),
       };
-      users.set(user.id, user);
+      admin.users.set(user.id, user);
     }
     countInterview(user.counts, interview);
+    if (interview.handler === 'CANDIDATE' && interview.candidateId) {
+      let candidate = candidates.get(interview.candidateId);
+      if (!candidate) {
+        candidate = {
+          id: interview.candidateId,
+          name: interview.candidateName || 'Unnamed candidate',
+          position: interview.candidatePosition,
+          count: 0,
+        };
+        candidates.set(candidate.id, candidate);
+      }
+      candidate.count += 1;
+    }
   }
-  const sorted = (groups: Map<string, CalendarReportGroup>) =>
+  const sorted = <T extends { id: string; name: string }>(groups: Map<string, T>) =>
     [...groups.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  return { totals, byAdmin: sorted(admins), byUser: sorted(users) };
+  return {
+    totals,
+    byAdmin: sorted(admins).map(({ users, ...admin }) => ({ ...admin, users: sorted(users) })),
+    byCandidate: sorted(candidates),
+  };
 }

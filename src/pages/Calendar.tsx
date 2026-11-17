@@ -553,7 +553,6 @@ export function CalendarPage() {
           filters={{ adminId, ownerId, candidateId, handler }}
           timeZone={timeZone}
           scopeDescription={scopeDescription}
-          role={role}
           onClose={() => setReportOpen(false)}
         />
       )}

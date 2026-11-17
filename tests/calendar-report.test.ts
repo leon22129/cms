@@ -128,25 +128,34 @@ test('reports each interview under its scheduler and admin, with independent han
       ['admin-2', 1],
     ],
   );
-  assert.deepEqual(report.byUser.find(({ id }) => id === 'user-2')?.counts, {
+  const users = report.byAdmin.flatMap((admin) => admin.users);
+  assert.deepEqual(users.find(({ id }) => id === 'user-2')?.counts, {
     total: 2,
     byCaller: expectedStages({ total: 2, tech: 1, final: 1 }),
     byUser: expectedStages(),
   });
-  assert.equal(report.byUser.find(({ id }) => id === 'user-3')?.adminName, 'Admin Two');
+  assert.deepEqual(
+    report.byAdmin.map(({ id, users }) => [id, users.map((user) => user.id)]),
+    [
+      ['admin-1', ['user-1', 'user-2']],
+      ['admin-2', ['user-3']],
+    ],
+  );
   // Each column reconciles at both grouping levels, including failed and cancelled interviews.
-  for (const groups of [report.byAdmin, report.byUser]) {
+  for (const [groups, totals] of [
+    [report.byAdmin, report.totals],
+    [users, report.totals],
+    ...report.byAdmin.map((admin) => [admin.users, admin.counts] as const),
+  ] as const) {
     assert.equal(
       groups.reduce((sum, group) => sum + group.counts.total, 0),
-      report.totals.total,
+      totals.total,
     );
     for (const handler of ['byCaller', 'byUser'] as const) {
-      for (const key of Object.keys(
-        report.totals[handler],
-      ) as (keyof CalendarReportStageCounts)[]) {
+      for (const key of Object.keys(totals[handler]) as (keyof CalendarReportStageCounts)[]) {
         assert.equal(
           groups.reduce((sum, group) => sum + group.counts[handler][key], 0),
-          report.totals[handler][key],
+          totals[handler][key],
         );
       }
     }
@@ -185,8 +194,9 @@ test('phone call counts require the exact step and stay separate for callers and
     byCaller: expectedStages({ total: 6, phoneCall: 1, intro: 1, tech: 1, final: 1, other: 2 }),
     byUser: expectedStages({ total: 6, phoneCall: 2, intro: 1, tech: 1, final: 1, other: 1 }),
   });
-  assert.equal(report.byUser.find(({ id }) => id === 'user-1')?.counts.byUser.phoneCall, 1);
-  assert.equal(report.byUser.find(({ id }) => id === 'user-2')?.counts.byUser.phoneCall, 1);
+  const users = report.byAdmin.flatMap((admin) => admin.users);
+  assert.equal(users.find(({ id }) => id === 'user-1')?.counts.byUser.phoneCall, 1);
+  assert.equal(users.find(({ id }) => id === 'user-2')?.counts.byUser.phoneCall, 1);
   for (const handler of ['CANDIDATE', 'MEMBER'] as const) {
     const filtered = calendarReport(records.filter((record) => record.handler === handler));
     const included = handler === 'CANDIDATE' ? 'byCaller' : 'byUser';
@@ -205,7 +215,7 @@ test('accounts with identical names stay separate and keep a stable order', () =
     ['admin-1', 'admin-2'],
   );
   assert.deepEqual(
-    report.byUser.map(({ id }) => id),
+    report.byAdmin.flatMap((admin) => admin.users.map(({ id }) => id)),
     ['user-1', 'user-2'],
   );
   assert.deepEqual(calendarReport([...records].reverse()), report);
@@ -231,17 +241,64 @@ test('standard step names tolerate casing and spacing, while custom steps remain
 });
 
 test('filtered input does not add other users or admins to the report', () => {
-  const records = [interview('1'), interview('2', { ownerId: 'user-2', adminId: 'admin-2' })];
+  const records = [
+    interview('1'),
+    interview('2', { ownerId: 'user-2', adminId: 'admin-2', candidateId: 'other-candidate' }),
+  ];
   const report = calendarReport(records.filter(({ ownerId }) => ownerId === 'user-1'));
   assert.equal(report.totals.total, 1);
   assert.deepEqual(
-    report.byUser.map(({ id }) => id),
+    report.byAdmin.flatMap((admin) => admin.users.map(({ id }) => id)),
     ['user-1'],
   );
   assert.deepEqual(
     report.byAdmin.map(({ id }) => id),
     ['admin-1'],
   );
+  assert.deepEqual(
+    report.byCandidate.map(({ id, count }) => [id, count]),
+    [['shared-candidate', 1]],
+  );
+});
+
+test('candidate totals combine schedulers and statuses without counting member interviews', () => {
+  const records = [
+    interview('1'),
+    interview('2', { ownerId: 'user-2', ownerName: 'User Two', status: 'COMPLETED' }),
+    interview('3', { ownerId: 'user-2', ownerName: 'User Two', status: 'CANCELLED' }),
+    interview('4', { status: 'FAILED' }),
+    interview('5', { handler: 'MEMBER', candidateId: null, candidateName: null }),
+    // A stale candidate reference must not count a member-attended interview for that candidate.
+    interview('6', { handler: 'MEMBER' }),
+    interview('7', { candidateId: null, candidateName: null }),
+  ];
+  const report = calendarReport(records);
+  assert.equal(report.totals.total, 7);
+  assert.deepEqual(report.byCandidate, [
+    { id: 'shared-candidate', name: 'Candidate', position: 'Engineer', count: 4 },
+  ]);
+  assert.deepEqual(
+    calendarReport(records.filter(({ handler }) => handler === 'MEMBER')).byCandidate,
+    [],
+  );
+});
+
+test('candidates with identical names stay separate and sort consistently by ID', () => {
+  const records = [
+    interview('1', { candidateId: 'candidate-b' }),
+    interview('2', { candidateId: 'candidate-a', candidatePosition: 'Designer' }),
+    interview('3', { candidateId: 'candidate-b' }),
+  ];
+  const report = calendarReport(records);
+  assert.deepEqual(report.byCandidate, [
+    { id: 'candidate-a', name: 'Candidate', position: 'Designer', count: 1 },
+    { id: 'candidate-b', name: 'Candidate', position: 'Engineer', count: 2 },
+  ]);
+  assert.equal(
+    report.byCandidate.reduce((sum, candidate) => sum + candidate.count, 0),
+    report.totals.byCaller.total,
+  );
+  assert.deepEqual(calendarReport([...records].reverse()), report);
 });
 
 test('an empty calendar produces zero counts and no groups', () => {
@@ -252,6 +309,6 @@ test('an empty calendar produces zero counts and no groups', () => {
       byUser: expectedStages(),
     },
     byAdmin: [],
-    byUser: [],
+    byCandidate: [],
   });
 });
