@@ -549,14 +549,11 @@ export function CalendarPage() {
       </div>
       {reportOpen && (
         <CalendarReport
-          interviews={visible}
-          period={`${countPeriod}: ${title}`}
+          today={today}
+          filters={{ adminId, ownerId, candidateId, handler }}
           timeZone={timeZone}
           scopeDescription={scopeDescription}
           role={role}
-          loading={loading}
-          error={error}
-          retry={retry}
           onClose={() => setReportOpen(false)}
         />
       )}

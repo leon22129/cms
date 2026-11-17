@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarReport } from '../shared/calendar-report';
+import { calendarReport, calendarReportRange } from '../shared/calendar-report';
+import { overlaps } from '../shared/calendar';
 import type { Interview } from '../shared/types';
 
 const interview = (id: string, changes: Partial<Interview> = {}): Interview => ({
@@ -25,6 +26,56 @@ const interview = (id: string, changes: Partial<Interview> = {}): Interview => (
   note: '',
   status: 'SCHEDULED',
   ...changes,
+});
+
+test('report ranges include both full dates and support periods beyond the calendar view', () => {
+  const range = calendarReportRange('2026-10-31', '2026-12-01', 'UTC');
+  assert.deepEqual(range, {
+    from: '2026-10-31T00:00:00.000Z',
+    to: '2026-12-02T00:00:00.000Z',
+  });
+  const records = [
+    interview('ends-at-start', { startsAt: '2026-10-30T23:00:00Z' }),
+    interview('overnight', { startsAt: '2026-10-30T23:30:00Z' }),
+    interview('first-day', { startsAt: '2026-10-31T00:00:00Z' }),
+    interview('last-day', { startsAt: '2026-12-01T23:59:00Z' }),
+    interview('after-end', { startsAt: '2026-12-02T00:00:00Z' }),
+  ];
+  const included = records.filter((event) => overlaps(event, range.from!, range.to!));
+  assert.deepEqual(
+    included.map(({ id }) => id),
+    ['overnight', 'first-day', 'last-day'],
+  );
+  assert.equal(calendarReport(included).totals.total, 3);
+});
+
+test('single-day reports use local date boundaries across daylight-saving transitions', () => {
+  assert.deepEqual(calendarReportRange('2026-03-08', '2026-03-08', 'America/New_York'), {
+    from: '2026-03-08T05:00:00.000Z',
+    to: '2026-03-09T04:00:00.000Z',
+  });
+  assert.deepEqual(calendarReportRange('2026-11-01', '2026-11-01', 'America/New_York'), {
+    from: '2026-11-01T04:00:00.000Z',
+    to: '2026-11-02T05:00:00.000Z',
+  });
+  assert.deepEqual(calendarReportRange('2026-12-31', '2027-01-01', 'Asia/Kolkata'), {
+    from: '2026-12-30T18:30:00.000Z',
+    to: '2027-01-01T18:30:00.000Z',
+  });
+});
+
+test('incomplete, invalid, and reversed report dates never produce query boundaries', () => {
+  for (const [start, end] of [
+    ['', '2026-11-22'],
+    ['2026-11-16', ''],
+    ['2026-02-30', '2026-11-22'],
+    ['2026-11-16', '2026-11-15'],
+  ]) {
+    const range = calendarReportRange(start, end, 'UTC');
+    assert.ok(range.error);
+    assert.equal(range.from, undefined);
+    assert.equal(range.to, undefined);
+  }
 });
 
 test('reports each interview under its scheduler and admin, with independent handler and stage totals', () => {

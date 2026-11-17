@@ -1,4 +1,20 @@
 import type { Interview } from './types';
+import { addDays, dayBoundary, validDateKey } from './time';
+
+export function calendarReportRange(startDate: string, endDate: string, timeZone: string) {
+  if (!validDateKey(startDate) || !validDateKey(endDate)) {
+    return { error: 'Choose a valid start and end date.' };
+  }
+  if (startDate > endDate) {
+    return { error: 'End date must be on or after start date.' };
+  }
+  const nextDay = addDays(endDate, 1);
+  if (!validDateKey(nextDay)) return { error: 'Choose an earlier end date.' };
+  return {
+    from: dayBoundary(startDate, timeZone),
+    to: dayBoundary(nextDay, timeZone),
+  };
+}
 
 export type CalendarReportCounts = {
   total: number;
@@ -51,7 +67,7 @@ function countInterview(counts: CalendarReportCounts, interview: Interview) {
   }
 }
 
-/** Use the calendar's visible, permission-scoped interviews so every view has matching totals. */
+/** Aggregate the permission-scoped interviews returned for the selected reporting period. */
 export function calendarReport(interviews: Interview[]) {
   const totals = emptyCounts();
   const admins = new Map<string, CalendarReportGroup>();

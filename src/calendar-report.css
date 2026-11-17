@@ -1,6 +1,19 @@
 .modal.calendar-report-dialog {
   width: 1060px;
 }
+.calendar-report-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+.calendar-report-dates input {
+  width: 100%;
+  min-width: 0;
+}
+.calendar-report-date-note {
+  margin: 10px 0 18px;
+}
 .calendar-report-scope,
 .calendar-report-note {
   color: var(--theme-muted, #64735d);
@@ -115,6 +128,9 @@
   border-bottom: 0;
 }
 @media (max-width: 600px) {
+  .calendar-report-dates {
+    grid-template-columns: 1fr;
+  }
   .calendar-report {
     padding: 18px;
   }
