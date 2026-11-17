@@ -243,6 +243,16 @@ export function CandidatesPage() {
                             </small>
                           </span>
                         </button>
+                        <dl className="candidate-contacts">
+                          <div>
+                            <dt>Phone</dt>
+                            <dd>{c.whatsappNumber || 'Not added'}</dd>
+                          </div>
+                          <div>
+                            <dt>Telegram</dt>
+                            <dd>{c.telegramId || 'Not added'}</dd>
+                          </div>
+                        </dl>
                       </td>
                       <td>
                         <span className="position-title">{c.position}</span>
