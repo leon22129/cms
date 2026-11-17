@@ -8,6 +8,7 @@ import { rateLimit } from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { User } from '../shared/types';
+import { canReviewRegistration } from '../shared/registration';
 import { isTimeZone } from '../shared/time';
 import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
@@ -225,7 +226,7 @@ export function createApp() {
       message:
         data.role === 'ADMIN'
           ? 'Your account is waiting for super admin approval.'
-          : 'Your account is waiting for approval from your selected admin.',
+          : 'Your account is waiting for approval from your selected admin or a super admin.',
     });
   });
   app.post('/api/auth/login', loginLimit, async (req, res) => {
@@ -246,7 +247,7 @@ export function createApp() {
         403,
         user.role === 'ADMIN'
           ? 'Your account is waiting for super admin approval.'
-          : 'Your account is waiting for approval from your selected admin.',
+          : 'Your account is waiting for approval from your selected admin or a super admin.',
       );
     if (user.account_status !== 'ACTIVE')
       throw new HttpError(403, 'Your registration was rejected. Contact your admin for help.');
@@ -391,17 +392,11 @@ export function createApp() {
     const { decision } = z.object({ decision: z.enum(['APPROVE', 'REJECT']) }).parse(req.body);
     const me = actor(req);
     if (me.role === 'USER')
-      throw new HttpError(403, 'Only the responsible admin can review this request.');
-    // Approval and authorization are one atomic conditional update. An admin can never review another team's request.
+      throw new HttpError(403, 'Only a super admin or the assigned admin can review this request.');
+    // Super admins can review all registrations; admins can only review their own team's users.
     const target = (await visibleUsers(me)).find((u) => u.id === id);
-    if (
-      !target ||
-      !(
-        (target.role === 'ADMIN' && me.role === 'SUPER_ADMIN') ||
-        (target.role === 'USER' && me.role === 'ADMIN' && target.adminId === me.id)
-      )
-    ) {
-      throw new HttpError(403, 'Only the responsible admin can review this request.');
+    if (!target || !canReviewRegistration(me, target)) {
+      throw new HttpError(403, 'Only a super admin or the assigned admin can review this request.');
     }
     const result = await pool.query(
       "UPDATE users SET account_status=$1,reviewed_by=$2,reviewed_at=now() WHERE id=$3 AND account_status='PENDING' RETURNING id",

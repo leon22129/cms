@@ -41,6 +41,11 @@
   display: flex;
   gap: 8px;
 }
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .badge-rejected {
   background: var(--theme-danger-soft, #f9eaea);
   color: var(--theme-danger-text, #9f5f59);

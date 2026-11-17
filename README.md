@@ -38,18 +38,18 @@ Open **http://127.0.0.1:5173** and sign in with email and password. The server p
 
 The super admin creates admins from **Members**. Admins sign in and create users for their teams. Accounts created directly by an authorized manager are active immediately. Candidate, interview, and job owners must be users. Interviews require a candidate when that candidate attends; members can also schedule themselves without a candidate. Jobs require a user owner; a candidate is optional.
 
-Super admins can also create other super admins: **Members → Add team member → Role: Super admin**. Every super admin has global access to accounts and records, can create more super admins, and can approve admin registrations. Only the default super admin (the first super admin account) can access interview-step management. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
+Super admins can also create other super admins: **Members → Add team member → Role: Super admin**. Every super admin has global access to accounts and records, can create more super admins, and can approve admin and user registrations. Only the default super admin (the first super admin account) can access interview-step management. Admins and users cannot create super admins, and public registration only offers User and Admin roles.
 
 **Super admin is a global role.** Admin accounts belong to the system and are never assigned to a specific super admin. Every super admin can see and manage every admin, regardless of who created or approved the account. Only users are assigned to admins, and candidates are owned by users. The stored approval reviewer is an audit record and never determines ownership or access.
 
 ## Registration and approval
 
 - Anyone can choose **Create an account** from the sign-in page.
-- A **user** selects an approved admin. The new account stays **Pending** until that selected admin approves it.
+- A **user** selects an approved admin. The new account stays **Pending** until that selected admin or a super admin approves it.
 - An **admin** registers without selecting a team. The account stays **Pending** until the super admin approves it.
-- The responsible reviewer sees the request in **Members → Pending approval** and can **Approve** or **Reject** it.
+- The responsible reviewers see the request in **Members → Pending approval** and can **Approve** or **Reject** it. The same buttons appear in the pending member's table row.
 - Pending and rejected accounts cannot sign in, use authenticated APIs, or be selected as record owners. Pending admins do not appear in the registration admin selector.
-- Only the super admin can approve admin requests; only the selected admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
+- Only super admins can approve admin requests; the selected admin or any super admin can approve user requests. Approval decisions are recorded with the reviewer and timestamp, and cannot be applied twice.
 - Accounts show Active, Pending, or Rejected in the Members table, with a status filter. A rejected registration can be deleted by an authorized manager before the applicant registers again using the same email.
 
 The API runs on port 4000. Vite proxies `/api` to it. `npm run dev` applies committed Prisma migrations before starting the development servers. `npm start` builds the client, server, and seed script when compiled files are missing or source files have changed, applies committed Prisma migrations, and starts the app. After copying updated source code, stop the running server with Ctrl+C and run `npm start` again. A content fingerprint prevents an existing old build from hiding new features; unchanged builds start without rebuilding.

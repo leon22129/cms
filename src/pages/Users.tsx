@@ -10,6 +10,7 @@ import {
   Shield,
 } from 'lucide-react';
 import type { User } from '../../shared/types';
+import { canReviewRegistration } from '../../shared/registration';
 import { useAuth, useData, useToast, useTimeZone } from '../hooks';
 import { TimeZonePicker } from '../TimeZonePicker';
 import { AppearanceSetting } from '../Theme';
@@ -55,10 +56,7 @@ export function UsersPage() {
     user!.role === 'SUPER_ADMIN' ||
     (user!.role === 'ADMIN' && u.role === 'USER' && u.adminId === user!.id);
   const requests = (data || []).filter(
-    (u) =>
-      u.accountStatus === 'PENDING' &&
-      ((user!.role === 'SUPER_ADMIN' && u.role === 'ADMIN') ||
-        (user!.role === 'ADMIN' && u.role === 'USER' && u.adminId === user!.id)),
+    (u) => u.accountStatus === 'PENDING' && canReviewRegistration(user!, u),
   );
   const review = async (id: string, decision: 'APPROVE' | 'REJECT') => {
     if (decision === 'REJECT' && !window.confirm('Reject this account registration?')) return;
@@ -77,6 +75,24 @@ export function UsersPage() {
       setReviewing(null);
     }
   };
+  const reviewActions = (request: User) => (
+    <div className="approval-actions">
+      <button
+        className="btn btn-secondary btn-small"
+        disabled={reviewing !== null}
+        onClick={() => void review(request.id, 'REJECT')}
+      >
+        Reject
+      </button>
+      <button
+        className="btn btn-primary btn-small"
+        disabled={reviewing !== null}
+        onClick={() => void review(request.id, 'APPROVE')}
+      >
+        {reviewing === request.id ? 'Saving…' : 'Approve'}
+      </button>
+    </div>
+  );
   const calendarUrl = (u: User) =>
     u.role === 'ADMIN'
       ? `/calendar?adminId=${u.id}`
@@ -107,7 +123,7 @@ export function UsersPage() {
               </h2>
               <p>
                 {user!.role === 'SUPER_ADMIN'
-                  ? 'Review admin registrations.'
+                  ? 'Review admin and user registrations across all teams.'
                   : 'Review users who selected you as their admin.'}
               </p>
             </div>
@@ -122,22 +138,7 @@ export function UsersPage() {
                 </div>
               </div>
               <Badge value={request.role} />
-              <div className="approval-actions">
-                <button
-                  className="btn btn-secondary btn-small"
-                  disabled={reviewing !== null}
-                  onClick={() => void review(request.id, 'REJECT')}
-                >
-                  Reject
-                </button>
-                <button
-                  className="btn btn-primary btn-small"
-                  disabled={reviewing !== null}
-                  onClick={() => void review(request.id, 'APPROVE')}
-                >
-                  {reviewing === request.id ? 'Saving…' : 'Approve'}
-                </button>
-              </div>
+              {reviewActions(request)}
             </article>
           ))}
         </section>
@@ -232,7 +233,7 @@ export function UsersPage() {
                     <th>Candidates</th>
                     <th>Interviews</th>
                     <th>Calendar</th>
-                    <th />
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -293,15 +294,20 @@ export function UsersPage() {
                         )}
                       </td>
                       <td>
-                        {canEdit(u) && (
-                          <button
-                            className="icon-button"
-                            aria-label={`Edit ${u.name}`}
-                            onClick={() => setEditor(u)}
-                          >
-                            <MoreHorizontal size={20} />
-                          </button>
-                        )}
+                        <div className="member-actions">
+                          {u.accountStatus === 'PENDING' &&
+                            canReviewRegistration(user!, u) &&
+                            reviewActions(u)}
+                          {canEdit(u) && (
+                            <button
+                              className="icon-button"
+                              aria-label={`Edit ${u.name}`}
+                              onClick={() => setEditor(u)}
+                            >
+                              <MoreHorizontal size={20} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

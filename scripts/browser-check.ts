@@ -982,7 +982,9 @@ export async function runBrowserCheck() {
     await userApplicant.screenshot({ path: '.tmp/browser/register-mobile.png', fullPage: true });
     await userApplicant.getByRole('button', { name: 'Submit registration' }).click();
     await expect(
-      userApplicant.getByText('Your account is waiting for approval from your selected admin.'),
+      userApplicant.getByText(
+        'Your account is waiting for approval from your selected admin or a super admin.',
+      ),
     ).toBeVisible();
     await applicant.getByRole('link', { name: 'Members', exact: true }).click();
     const userRequest = applicant
@@ -996,6 +998,59 @@ export async function runBrowserCheck() {
     await expect(
       userApplicant.getByRole('heading', { name: 'Welcome back, Approval.' }),
     ).toBeVisible();
+    // Super admins also see user requests, including actions in the filtered Members table.
+    const globalApplicant = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await globalApplicant.goto(origin);
+    await globalApplicant.getByRole('button', { name: 'Create an account', exact: true }).click();
+    await globalApplicant.getByLabel('Full name', { exact: true }).fill('Global Approval User');
+    await globalApplicant.getByLabel('Email address').fill('global.approval.user@example.com');
+    await globalApplicant.getByLabel('Password', { exact: true }).fill(password);
+    await globalApplicant
+      .getByLabel('Your admin', { exact: true })
+      .selectOption({ label: 'Approval Admin' });
+    await globalApplicant.getByRole('button', { name: 'Submit registration' }).click();
+    await expect(
+      globalApplicant.getByRole('heading', { name: 'Registration submitted' }),
+    ).toBeVisible();
+    await page.reload();
+    const globalRequest = page
+      .locator('.approval-request')
+      .filter({ hasText: 'global.approval.user@example.com' });
+    await expect(globalRequest.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(globalRequest.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(
+      globalRequest.getByRole('button', { name: 'Approve', exact: true }),
+    ).toBeInViewport();
+    await page.screenshot({
+      path: '.tmp/browser/superadmin-user-approval-mobile.png',
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByLabel('Filter account status').selectOption('PENDING');
+    const globalRow = page.getByRole('row').filter({ hasText: 'global.approval.user@example.com' });
+    await expect(globalRow.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
+    await expect(
+      globalRow.getByRole('button', { name: 'Edit Global Approval User', exact: true }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: '.tmp/browser/superadmin-user-approval-desktop.png',
+      fullPage: true,
+    });
+    await globalRow.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(globalRequest).toHaveCount(0);
+    await expect(globalRow).toHaveCount(0);
+    await page.getByLabel('Filter account status').selectOption('ACTIVE');
+    await expect(globalRow.getByText('Active', { exact: true })).toBeVisible();
+    await expect(globalRow.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await globalApplicant.getByRole('button', { name: 'Back to sign in' }).click();
+    await globalApplicant.getByLabel('Password', { exact: true }).fill(password);
+    await globalApplicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+      globalApplicant.getByRole('heading', { name: 'Welcome back, Global.' }),
+    ).toBeVisible();
+    await globalApplicant.close();
+    await page.getByLabel('Filter account status').selectOption('');
     // An admin can also create an active user directly, without an approval request.
     await applicant.getByRole('button', { name: 'Add team member' }).click();
     await applicant.getByRole('dialog').getByLabel('Full name *').fill('Direct User');

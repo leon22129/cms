@@ -1128,7 +1128,7 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
               <Info size={17} />
               <p>
                 {form.role === 'SUPER_ADMIN'
-                  ? 'Super admins have full access to every admin, user, candidate, interview, and job. They can create other super admins and approve admin registrations.'
+                  ? 'Super admins have full access to every admin, user, candidate, interview, and job. They can create other super admins and approve admin and user registrations.'
                   : form.role === 'ADMIN'
                     ? 'Admins manage their own users and their team’s candidates, interviews, and jobs. Every super admin can manage this admin account.'
                     : 'Users can view all candidates in their admin team, manage their own records, and schedule interviews with any candidate in the team.'}

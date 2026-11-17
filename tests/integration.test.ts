@@ -1279,8 +1279,8 @@ check('logout ends the authenticated session', async () => {
   await login.agent.get('/api/jobs').expect(401);
 });
 
-async function visitor() {
-  const agent = supertest.agent(app);
+async function visitor(targetApp = app) {
+  const agent = supertest.agent(targetApp);
   const session = await agent.get('/api/auth/session').expect(200);
   return { agent, csrf: session.body.csrfToken } as Login;
 }
@@ -1330,7 +1330,7 @@ check(
 );
 type UserRow = { id: string; email: string; accountStatus: string };
 check(
-  'users choose an approved admin and only that admin can approve their registration',
+  'users choose an approved admin who can approve their registration; other teams and users cannot',
   async () => {
     const applicant = await visitor();
     const registration = {
@@ -1362,7 +1362,7 @@ check(
     await post(root, '/api/candidates', candidateData(target.id)).expect(403);
     const otherAdmin = await signIn('oliver@workspace.local');
     await post(otherAdmin, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
-    await post(root, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
+    await post(userA, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(403);
     await put(adminA, `/api/users/${target.id}`, {
       name: registration.name,
       email: registration.email,
@@ -1381,6 +1381,66 @@ check(
     await root.agent.delete(`/api/users/${target.id}`).set('X-CSRF-Token', root.csrf).expect(200);
   },
 );
+check('every super admin can approve or reject user registrations across admin teams', async () => {
+  // This scenario makes several login attempts; give it its own rate-limit window.
+  const reviewApp = (await import('../server/app')).createApp();
+  const peerAccount = await post(root, '/api/users', {
+    name: 'Registration Reviewer',
+    email: 'registration.reviewer@example.com',
+    password: pass,
+    role: 'SUPER_ADMIN',
+  }).expect(201);
+  const peer = await signIn('registration.reviewer@example.com', pass, reviewApp);
+  const otherAdmin = await signIn('oliver@workspace.local', pass, reviewApp);
+  for (const [reviewer, reviewerId] of [
+    [root, ids.root],
+    [peer, peerAccount.body.id],
+  ] as const) {
+    await post(reviewer, `/api/users/${ids.root}/approval`, { decision: 'APPROVE' }).expect(403);
+    for (const decision of ['APPROVE', 'REJECT'] as const) {
+      const assignedAdmin = decision === 'APPROVE' ? adminA : otherAdmin;
+      const adminId = decision === 'APPROVE' ? ids.adminA : ids.adminB;
+      const applicant = await visitor(reviewApp);
+      const email = `registration.${reviewerId}.${decision.toLowerCase()}@example.com`;
+      await post(applicant, '/api/auth/register', {
+        name: 'User Awaiting Review',
+        email,
+        password: pass,
+        role: 'USER',
+        adminId,
+      }).expect(201);
+      const target = (await reviewer.agent.get('/api/users').expect(200)).body.find(
+        (u: UserRow) => u.email === email,
+      );
+      assert.equal(target.accountStatus, 'PENDING');
+      await post(applicant, '/api/auth/login', { email, password: pass }).expect(403);
+      const result = await post(reviewer, `/api/users/${target.id}/approval`, { decision }).expect(
+        200,
+      );
+      assert.equal(result.body.accountStatus, decision === 'APPROVE' ? 'ACTIVE' : 'REJECTED');
+      const reviewed = (
+        await db.query(
+          'SELECT account_status,admin_id,reviewed_by,reviewed_at FROM users WHERE id=$1',
+          [target.id],
+        )
+      ).rows[0];
+      assert.equal(reviewed.account_status, result.body.accountStatus);
+      assert.equal(reviewed.admin_id, adminId);
+      assert.equal(reviewed.reviewed_by, reviewerId);
+      assert.ok(reviewed.reviewed_at);
+      await post(applicant, '/api/auth/login', { email, password: pass }).expect(
+        decision === 'APPROVE' ? 200 : 403,
+      );
+      await post(assignedAdmin, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(
+        409,
+      );
+      await post(reviewer, `/api/users/${target.id}/approval`, { decision: 'APPROVE' }).expect(409);
+      await root.agent.delete(`/api/users/${target.id}`).set('X-CSRF-Token', root.csrf).expect(200);
+    }
+  }
+  await db.query("DELETE FROM sessions WHERE sess->>'userId'=$1", [peerAccount.body.id]);
+  await db.query('DELETE FROM users WHERE id=$1', [peerAccount.body.id]);
+});
 check('rejected registrations cannot sign in or be silently re-approved', async () => {
   const applicant = await visitor();
   const registration = {
