@@ -365,7 +365,19 @@ export function InterviewForm({
   const startsAt = instants.includes(occurrence) ? occurrence : instants[0];
   const selectedStep = form.step || options?.interviewSteps[0] || '';
   const owner = options?.users.find((u) => u.id === form.ownerId);
-  const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
+  const available =
+    options?.candidates.filter((c) => c.active && owner && c.adminId === owner.adminId) || [];
+  const retainedInactiveCandidate = options?.candidates.find(
+    (c) =>
+      !c.active &&
+      c.id === interview?.candidateId &&
+      c.id === form.candidateId &&
+      c.adminId === owner?.adminId,
+  );
+  const selectedCandidateId =
+    retainedInactiveCandidate || available.some((c) => c.id === form.candidateId)
+      ? form.candidateId
+      : '';
   const changeOwner = (id: string) => {
     const next = options?.users.find((u) => u.id === id);
     setForm((f) => ({
@@ -408,7 +420,7 @@ export function InterviewForm({
                 company: form.company,
                 role: form.role,
                 handler: form.handler,
-                candidateId: form.handler === 'CANDIDATE' ? form.candidateId : null,
+                candidateId: form.handler === 'CANDIDATE' ? selectedCandidateId : null,
                 ownerId: form.ownerId,
                 step: selectedStep,
                 startsAt,
@@ -483,17 +495,26 @@ export function InterviewForm({
                     hint={
                       !form.ownerId
                         ? 'Choose a scheduler first.'
-                        : 'Candidates from the scheduler’s admin team only.'
+                        : retainedInactiveCandidate
+                          ? 'This candidate is inactive. Choose an active candidate to reschedule, or keep the current candidate to update this interview’s notes or status.'
+                          : available.length
+                            ? 'Active candidates from the scheduler’s admin team only.'
+                            : 'No active candidates are available for this scheduler.'
                     }
                   >
                     <select
                       required
                       aria-label="Candidate"
-                      value={form.candidateId}
+                      value={selectedCandidateId}
                       onChange={(e) => set('candidateId', e.target.value)}
                       disabled={!form.ownerId}
                     >
                       <option value="">Select a candidate</option>
+                      {retainedInactiveCandidate && (
+                        <option value={retainedInactiveCandidate.id} disabled>
+                          {retainedInactiveCandidate.name} · Inactive (existing interview)
+                        </option>
+                      )}
                       {available.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} · {c.ownerName} · {c.position}
@@ -518,11 +539,11 @@ export function InterviewForm({
                 </Field>
               </FormSection>
               <FormSection title="When & where">
-                {form.handler === 'CANDIDATE' && form.candidateId && (
+                {form.handler === 'CANDIDATE' && selectedCandidateId && (
                   <div className="candidate-availability-note span-2">
                     <strong>Candidate availability</strong>
                     <p>
-                      {available.find((candidate) => candidate.id === form.candidateId)
+                      {options?.candidates.find((candidate) => candidate.id === selectedCandidateId)
                         ?.workingHours ||
                         'No working hours recorded. You will be asked to confirm before scheduling.'}
                     </p>

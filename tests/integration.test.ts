@@ -426,6 +426,121 @@ check(
       .expect(200);
   },
 );
+check('candidate activation enforces ownership and survives ordinary profile edits', async () => {
+  const created = await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201);
+  const id = created.body.id;
+  const route = `/api/candidates/${id}/active`;
+  const activate = (login: Login, active: boolean) =>
+    login.agent.patch(route).set('X-CSRF-Token', login.csrf).send({ active });
+  try {
+    const initial = (await userA.agent.get('/api/candidates').expect(200)).body.find(
+      (c: { id: string }) => c.id === id,
+    );
+    assert.equal(initial.active, true);
+    await userA.agent.patch(route).send({ active: false }).expect(403);
+    for (const login of [userA2, userB]) await activate(login, false).expect(404);
+    await adminA.agent
+      .patch(`/api/candidates/${ids.candidates[3]}/active`)
+      .set('X-CSRF-Token', adminA.csrf)
+      .send({ active: false })
+      .expect(404);
+    for (const body of [{}, { active: 'false' }, { active: false, ownerId: ids.userB }]) {
+      await userA.agent.patch(route).set('X-CSRF-Token', userA.csrf).send(body).expect(400);
+    }
+    for (const login of [userA, adminA, root]) {
+      assert.equal((await activate(login, false).expect(200)).body.active, false);
+      // Editing an inactive profile must not implicitly reactivate it.
+      await put(userA, `/api/candidates/${id}`, {
+        ...candidateData(ids.userA),
+        name: 'Inactive profile updated',
+      }).expect(200);
+      for (const path of ['/api/candidates', '/api/options']) {
+        const response = await userA2.agent.get(path).expect(200);
+        const candidates = path === '/api/options' ? response.body.candidates : response.body;
+        const saved = candidates.find((c: { id: string }) => c.id === id);
+        assert.equal(saved.active, false);
+        assert.equal(saved.name, 'Inactive profile updated');
+      }
+      await activate(login, true).expect(200);
+    }
+  } finally {
+    await userA.agent.delete(`/api/candidates/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+  }
+});
+
+check(
+  'inactive candidates cannot be booked or rescheduled, while interview history stays editable',
+  async () => {
+    const candidate = (await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201))
+      .body.id;
+    const input = { ...interviewData(candidate, ids.userA), confirmAvailability: true };
+    const interviewIds: string[] = [];
+    const setActive = (active: boolean) =>
+      userA.agent
+        .patch(`/api/candidates/${candidate}/active`)
+        .set('X-CSRF-Token', userA.csrf)
+        .send({ active })
+        .expect(200);
+    try {
+      const existing = (await post(userA, '/api/interviews', input).expect(201)).body.id;
+      const other = (
+        await post(userA, '/api/interviews', { ...input, candidateId: ids.candidates[0] }).expect(
+          201,
+        )
+      ).body.id;
+      interviewIds.push(existing, other);
+      await setActive(false);
+      for (const login of [userA, userA2, adminA, root]) {
+        const ownerId = login === userA2 ? ids.userA2 : ids.userA;
+        const rejected = await post(login, '/api/interviews', { ...input, ownerId }).expect(400);
+        assert.match(rejected.body.error, /candidate is inactive/i);
+      }
+      // Reject attempts using a stale picker or changing an unrelated interview's candidate.
+      await put(userA, `/api/interviews/${other}`, input).expect(400);
+      await put(userA, `/api/interviews/${existing}`, {
+        ...input,
+        startsAt: '2026-12-13T15:00:00.000Z',
+      }).expect(400);
+      await put(userA, `/api/interviews/${existing}`, { ...input, durationMinutes: 90 }).expect(
+        400,
+      );
+      await put(root, `/api/interviews/${existing}`, { ...input, ownerId: ids.userA2 }).expect(400);
+      await put(userA, `/api/interviews/${existing}`, {
+        ...input,
+        note: 'History can still be updated.',
+      }).expect(200);
+      const history = await userA.agent.get(`/api/interviews?candidateId=${candidate}`).expect(200);
+      assert.equal(history.body.length, 1);
+      assert.equal(history.body[0].candidateName, 'Test candidate');
+      assert.equal(history.body[0].note, 'History can still be updated.');
+      await put(userA, `/api/interviews/${existing}`, { ...input, status: 'COMPLETED' }).expect(
+        200,
+      );
+      await put(userA, `/api/interviews/${existing}`, input).expect(400);
+      await put(userA, `/api/interviews/${existing}`, { ...input, status: 'CANCELLED' }).expect(
+        200,
+      );
+      // Scheduling oneself remains available even while candidates are inactive.
+      interviewIds.push(
+        (await post(userA, '/api/interviews', interviewData(null, ids.userA)).expect(201)).body.id,
+      );
+      await setActive(true);
+      await put(userA, `/api/interviews/${existing}`, input).expect(200);
+      interviewIds.push(
+        (await post(userA2, '/api/interviews', { ...input, ownerId: ids.userA2 }).expect(201)).body
+          .id,
+      );
+    } finally {
+      for (const id of interviewIds)
+        await root.agent.delete(`/api/interviews/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
+      await userA.agent
+        .delete(`/api/candidates/${candidate}`)
+        .set('X-CSRF-Token', userA.csrf)
+        .expect(200);
+    }
+  },
+);
+
 check('admin and user calendar links have the correct scope', async () => {
   const adminCalendar = await root.agent.get(`/api/interviews?adminId=${ids.adminA}`).expect(200);
   assert.equal(adminCalendar.body.length, 5);

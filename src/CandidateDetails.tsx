@@ -49,6 +49,12 @@ export function CandidateDetails({
             <dd>{candidate.stacks.join(', ') || 'Not added'}</dd>
           </div>
           <div>
+            <dt>Activity</dt>
+            <dd>
+              <Badge value={candidate.active ? 'ACTIVE' : 'INACTIVE'} />
+            </dd>
+          </div>
+          <div>
             <dt>WhatsApp number</dt>
             <dd>{candidate.whatsappNumber || 'Not added'}</dd>
           </div>

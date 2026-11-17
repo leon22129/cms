@@ -36,6 +36,7 @@ export interface Candidate {
   adminName: string;
   status: CandidateStatus;
   jobStatus: JobStatus;
+  active: boolean;
   workingHours: string;
   photo: string;
   createdAt: string;
@@ -137,6 +138,7 @@ export const labels: Record<string, string> = {
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
   ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
   ON_HOLD: 'On hold',
   ENDED: 'Ended',
   PENDING: 'Pending',

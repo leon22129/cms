@@ -5,7 +5,7 @@ import { pool } from './db';
 export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", o.admin_id AS "adminId", a.name AS "adminName",
-  c.status, c.job_status AS "jobStatus", c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
+  c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
   i.handler, i.company, i.role, o.avatar AS "ownerAvatar",
@@ -153,10 +153,10 @@ export async function assertOwner(actor: User, ownerId: string) {
     throw new HttpError(403, 'Choose a user you are allowed to manage.');
   return owner;
 }
-export async function assertCandidateTeam(candidateId: string, owner: User) {
+export async function assertCandidateTeam(candidateId: string, owner: User, requireActive = false) {
   const row = (
     await pool.query(
-      `SELECT o.admin_id, c.name, c.working_hours FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
+      `SELECT o.admin_id, c.name, c.working_hours, c.active FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
       [candidateId],
     )
   ).rows[0];
@@ -165,7 +165,12 @@ export async function assertCandidateTeam(candidateId: string, owner: User) {
       403,
       'The candidate and interview or job owner must belong to the same admin.',
     );
-  return row as { admin_id: string; name: string; working_hours: string };
+  if (requireActive && !row.active)
+    throw new HttpError(
+      400,
+      'This candidate is inactive. Reactivate them before scheduling an interview.',
+    );
+  return row as { admin_id: string; name: string; working_hours: string; active: boolean };
 }
 export async function assertRecord(
   actor: User,

@@ -1379,6 +1379,7 @@ svg {
   color: var(--theme-blue-text, #7e97af);
 }
 .badge-cancelled,
+.badge-inactive,
 .badge-ended,
 .badge-failed {
   background: var(--theme-danger-soft, #f9eaea);
@@ -1738,6 +1739,12 @@ svg {
 .candidate-table td {
   padding-top: 21px;
   padding-bottom: 21px;
+}
+.candidate-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .position-title {
   display: block;
@@ -4172,6 +4179,7 @@ svg {
   color: var(--theme-blue-text, #5d7894);
 }
 .badge-cancelled,
+.badge-inactive,
 .badge-ended,
 .badge-failed {
   color: var(--theme-danger-text, #9f5f59);

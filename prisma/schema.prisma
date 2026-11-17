@@ -45,6 +45,7 @@ model Candidate {
   ownerId        String   @map("owner_id") @db.Uuid
   status         String   @default("TESTING")
   jobStatus      String   @default("AVAILABLE") @map("job_status")
+  active         Boolean  @default(true)
   workingHours   String   @default("") @map("working_hours") @db.VarChar(4000)
   photo          String   @default("")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

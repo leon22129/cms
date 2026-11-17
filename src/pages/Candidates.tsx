@@ -8,13 +8,14 @@ import {
   MapPin,
   MoreHorizontal,
   Plus,
+  Power,
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
 import type { Candidate, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { useAuth, useData } from '../hooks';
-import { queryString } from '../api';
+import { useAuth, useData, useToast } from '../hooks';
+import { api, queryString, refreshData } from '../api';
 import {
   Avatar,
   Badge,
@@ -34,6 +35,9 @@ export function CandidatesPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('');
+  const [activity, setActivity] = useState('');
+  const [updating, setUpdating] = useState<string | null>(null);
+  const toast = useToast();
   const [tab, setTab] = useState('');
   const [editor, setEditor] = useState<Candidate | 'new' | null>(null);
   const canEdit = (candidate: Candidate) => user!.role !== 'USER' || candidate.ownerId === user!.id;
@@ -45,11 +49,31 @@ export function CandidatesPage() {
   const rows = (data || []).filter(
     (c) =>
       (!status || c.status === status) &&
+      (!activity || c.active === (activity === 'ACTIVE')) &&
       (!tab || c.jobStatus === tab) &&
       `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  const toggleActive = async (candidate: Candidate) => {
+    setUpdating(candidate.id);
+    try {
+      await api(`/candidates/${candidate.id}/active`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !candidate.active }),
+      });
+      refreshData();
+      toast(
+        candidate.active
+          ? 'Candidate deactivated. They are no longer available for new interviews.'
+          : 'Candidate reactivated. They are available for scheduling.',
+      );
+    } catch (error) {
+      toast((error as Error).message, 'error');
+    } finally {
+      setUpdating(null);
+    }
+  };
   const exportRows = () =>
     exportCsv(
       'candidates.csv',
@@ -64,6 +88,7 @@ export function CandidatesPage() {
         'Admin',
         'Verification',
         'Job status',
+        'Activity',
         'Working hours',
       ],
       rows.map((c) => [
@@ -77,6 +102,7 @@ export function CandidatesPage() {
         c.adminName,
         labels[c.status],
         labels[c.jobStatus],
+        c.active ? 'Active' : 'Inactive',
         c.workingHours,
       ]),
     );
@@ -109,7 +135,7 @@ export function CandidatesPage() {
         </div>
         <div>
           <ShieldCheck size={17} />
-          <strong>{data?.filter((c) => c.status !== 'TESTING').length || 0}</strong>
+          <strong>{data?.filter((c) => c.active && c.status !== 'TESTING').length || 0}</strong>
           <span>verified and ready</span>
         </div>
         <ScopeFilters options={options} />
@@ -146,6 +172,14 @@ export function CandidatesPage() {
             placeholder="Search name, role, or tech stack…"
           />
           <div className="toolbar-controls">
+            <select
+              aria-label="Filter by candidate activity"
+              value={activity}
+              onChange={(event) => setActivity(event.target.value)}
+            >
+              <option value="">Active and inactive</option>
+              <SelectOptions values={['ACTIVE', 'INACTIVE']} />
+            </select>
             <select
               aria-label="Filter by verification"
               value={status}
@@ -187,6 +221,7 @@ export function CandidatesPage() {
                     <th>Position & skills</th>
                     <th>Verification</th>
                     <th>Job status</th>
+                    <th>Activity</th>
                     <th>Owner</th>
                     <th>Calendar</th>
                     <th>
@@ -227,6 +262,9 @@ export function CandidatesPage() {
                         <Badge value={c.jobStatus} />
                       </td>
                       <td>
+                        <Badge value={c.active ? 'ACTIVE' : 'INACTIVE'} />
+                      </td>
+                      <td>
                         <div className="owner-cell">
                           <Avatar name={c.ownerName} photo={c.ownerAvatar} size="small" />
                           <div>
@@ -243,13 +281,30 @@ export function CandidatesPage() {
                         </Link>
                       </td>
                       <td>
-                        <button
-                          className="icon-button"
-                          aria-label={`${canEdit(c) ? 'Edit' : 'View'} ${c.name}`}
-                          onClick={() => setEditor(c)}
-                        >
-                          {canEdit(c) ? <MoreHorizontal size={20} /> : <Eye size={20} />}
-                        </button>
+                        <div className="candidate-actions">
+                          {canEdit(c) && (
+                            <button
+                              className="btn btn-secondary btn-small"
+                              aria-label={`${c.active ? 'Deactivate' : 'Reactivate'} ${c.name}`}
+                              disabled={updating !== null}
+                              onClick={() => void toggleActive(c)}
+                            >
+                              <Power size={14} aria-hidden="true" />
+                              {updating === c.id
+                                ? 'Saving…'
+                                : c.active
+                                  ? 'Deactivate'
+                                  : 'Reactivate'}
+                            </button>
+                          )}
+                          <button
+                            className="icon-button"
+                            aria-label={`${canEdit(c) ? 'Edit' : 'View'} ${c.name}`}
+                            onClick={() => setEditor(c)}
+                          >
+                            {canEdit(c) ? <MoreHorizontal size={20} /> : <Eye size={20} />}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

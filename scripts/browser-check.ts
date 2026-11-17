@@ -179,6 +179,56 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
+    // Deactivation persists, removes booking choices, and retains existing interview links.
+    await page.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await page.getByLabel('Filter by candidate activity').selectOption('INACTIVE');
+    await expect(page.locator('.candidate-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.candidate-table tbody tr')).toContainText('Inactive');
+    await page.screenshot({ path: '.tmp/browser/candidate-inactive-desktop.png', fullPage: true });
+    await page.goto(`${origin}/calendar?ownerId=${ids.userA}`);
+    await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    const activePicker = page.getByRole('dialog').getByLabel('Candidate', { exact: true });
+    await expect(activePicker.locator(`option[value="${ids.candidates[0]}"]`)).toHaveCount(0);
+    await expect(activePicker.locator(`option[value="${ids.candidates[1]}"]`)).toHaveCount(1);
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    await page.goto(`${origin}/calendar?candidateId=${ids.candidates[0]}&view=agenda`);
+    await page.locator('.agenda-row').filter({ hasText: 'Technical conversation' }).first().click();
+    await page
+      .getByRole('dialog', { name: 'Interview details', exact: true })
+      .getByRole('button', { name: 'Edit interview', exact: true })
+      .click();
+    const inactiveHistory = page.getByRole('dialog', { name: 'Edit interview', exact: true });
+    await expect(inactiveHistory.getByLabel('Candidate', { exact: true })).toHaveValue(
+      ids.candidates[0],
+    );
+    await expect(
+      inactiveHistory.getByLabel('Candidate', { exact: true }).locator('option:checked'),
+    ).toBeDisabled();
+    await expect(inactiveHistory.locator('.candidate-availability-note')).toContainText('9:00 AM');
+    await inactiveHistory
+      .getByLabel(/^Notes/)
+      .fill('Historical notes remain editable after deactivation.');
+    await inactiveHistory.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(inactiveHistory).not.toBeVisible();
+    await page.goto(`${origin}/candidates`);
+    await page.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }),
+    ).toBeVisible();
+    await page.goto(`${origin}/calendar?ownerId=${ids.userA}`);
+    await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByLabel('Candidate', { exact: true })
+        .locator(`option[value="${ids.candidates[0]}"]`),
+    ).toHaveCount(1);
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    await page.goto(`${origin}/candidates`);
     await page
       .getByRole('row')
       .filter({ hasText: 'Jordan Lee' })
@@ -653,6 +703,18 @@ export async function runBrowserCheck() {
     await expect(mobile.getByText('Jordan Lee', { exact: true })).toBeVisible();
     await expect(mobile.getByText('Amelia Brooks', { exact: true })).toBeVisible();
     await expect(mobile.getByText('Isabella Rossi', { exact: true })).toBeVisible();
+    await expect(
+      mobile.getByRole('button', { name: 'Deactivate Amelia Brooks', exact: true }),
+    ).toHaveCount(0);
+    await mobile.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }).click();
+    await expect(
+      mobile.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }),
+    ).toBeVisible();
+    await mobile.screenshot({ path: '.tmp/browser/candidate-inactive-mobile.png', fullPage: true });
+    await mobile.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }).click();
+    await expect(
+      mobile.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }),
+    ).toBeVisible();
     await expect(
       mobile.getByRole('button', { name: 'Edit Amelia Brooks', exact: true }),
     ).toHaveCount(0);

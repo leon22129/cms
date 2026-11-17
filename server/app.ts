@@ -482,6 +482,13 @@ export function createApp() {
   app.get('/api/interviews', async (req, res) => {
     res.json(await interviews(actor(req), interviewFiltersSchema.parse(req.query)));
   });
+  app.patch('/api/candidates/:id/active', async (req, res) => {
+    const id = recordId(req);
+    const { active } = z.object({ active: z.boolean() }).strict().parse(req.body);
+    await assertRecord(actor(req), 'candidates', id);
+    await pool.query('UPDATE candidates SET active=$1, updated_at=now() WHERE id=$2', [active, id]);
+    res.json({ id, active });
+  });
   app.get('/api/interview-steps', async (_req, res) => {
     res.json(await interviewSteps());
   });
@@ -547,7 +554,9 @@ export function createApp() {
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
     data.step = await assertInterviewStep(data.step);
-    const candidate = data.candidateId ? await assertCandidateTeam(data.candidateId, owner) : null;
+    const candidate = data.candidateId
+      ? await assertCandidateTeam(data.candidateId, owner, true)
+      : null;
     const availability = candidate
       ? checkAvailability(candidate.working_hours, data.startsAt, data.durationMinutes)
       : null;
@@ -580,12 +589,17 @@ export function createApp() {
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
     data.step = await assertInterviewStep(data.step, previous.step);
-    const candidate = data.candidateId ? await assertCandidateTeam(data.candidateId, owner) : null;
     const rescheduled =
       previous.candidate_id !== data.candidateId ||
       new Date(previous.starts_at).getTime() !== Date.parse(data.startsAt) ||
       previous.duration_minutes !== data.durationMinutes ||
       (previous.status !== 'SCHEDULED' && data.status === 'SCHEDULED');
+    const requireActive =
+      previous.candidate_id !== data.candidateId ||
+      (data.status === 'SCHEDULED' && (rescheduled || previous.owner_id !== data.ownerId));
+    const candidate = data.candidateId
+      ? await assertCandidateTeam(data.candidateId, owner, requireActive)
+      : null;
     if (candidate && data.status === 'SCHEDULED' && rescheduled && !confirmAvailability) {
       const availability = checkAvailability(
         candidate.working_hours,
