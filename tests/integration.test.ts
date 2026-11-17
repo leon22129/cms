@@ -6,6 +6,7 @@ import pg from 'pg';
 import supertest from 'supertest';
 import type { Express } from 'express';
 import type { seedDemo as seedType } from '../server/demo-data';
+import { gifData, largeSvgData } from './helpers/image-fixtures';
 
 const configured = Boolean(process.env.TEST_DATABASE_URL);
 const schemaName = `workspace_verify_${crypto.randomBytes(8).toString('hex')}`;
@@ -214,16 +215,23 @@ check(
     );
     assert.equal((await userA.agent.get('/api/jobs')).body[0].ownerAvatar, avatar);
     assert.equal((await userA.agent.get('/api/interviews')).body[0].ownerAvatar, avatar);
-    const oversized = Buffer.alloc(1_048_577);
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(oversized);
+    for (const image of [gifData, largeSvgData]) {
+      await put(userA, '/api/auth/avatar', { avatar: image }).expect(200);
+      assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, image);
+      await put(root, `/api/users/${ids.adminB}/avatar`, { avatar: image }).expect(200);
+      assert.equal(
+        (await db.query('SELECT avatar FROM users WHERE id=$1', [ids.adminB])).rows[0].avatar,
+        image,
+      );
+    }
     for (const invalid of [
-      'data:image/svg+xml;base64,PHN2Zz4=',
+      'data:text/html;base64,PHN2Zz4=',
       'https://example.com/avatar.png',
       'data:image/png;base64,bm90IGFuIGltYWdl',
-      `data:image/png;base64,${oversized.toString('base64')}`,
+      'data:image/gif;base64,not-valid-base64!',
     ])
       await put(userA, '/api/auth/avatar', { avatar: invalid }).expect(400);
-    assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, avatar);
+    assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, largeSvgData);
     await put(userA, '/api/auth/avatar', { avatar: '' }).expect(200);
     assert.equal((await userA.agent.get('/api/auth/session')).body.user.avatar, '');
     for (const id of [ids.root, ids.adminA, ids.adminB, ids.userA2])
@@ -234,8 +242,7 @@ check(
 check(
   'member creation and editing support avatars without clearing them on older clients',
   async () => {
-    const avatar =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const avatar = largeSvgData;
     const created: string[] = [];
     try {
       for (const role of ['USER', 'ADMIN', 'SUPER_ADMIN']) {
@@ -254,6 +261,16 @@ check(
           avatar,
         );
         if (role !== 'SUPER_ADMIN') {
+          await put(root, `/api/users/${id}`, {
+            name: input.name,
+            email: input.email,
+            avatar: gifData,
+          }).expect(200);
+          await put(root, `/api/users/${id}`, {
+            name: input.name,
+            email: input.email,
+            avatar,
+          }).expect(200);
           await put(root, `/api/users/${id}`, { name: input.name, email: input.email }).expect(200);
           assert.equal(
             (await db.query('SELECT avatar FROM users WHERE id=$1', [id])).rows[0].avatar,
@@ -349,7 +366,9 @@ check(
   },
 );
 check('only admins and super admins can access the member directory', async () => {
-  await root.agent.get('/api/users').expect(200);
+  const directory = await root.agent.get('/api/users').expect(200);
+  assert.equal(directory.body.length, 6);
+  assert.ok(directory.body.every((user: { id: string }) => user.id !== ids.root));
   await adminA.agent.get('/api/users').expect(200);
   await userA.agent.get('/api/users').expect(403);
   await userA.agent.get(`/api/users?adminId=${ids.adminA}`).expect(403);
@@ -369,14 +388,24 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
     .expect(404);
   await put(adminA, `/api/candidates/${ids.candidates[3]}`, candidateData(ids.userA)).expect(404);
   await put(root, `/api/candidates/${ids.candidates[0]}`, candidateData(ids.userB)).expect(400);
-  const created = await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201);
+  const created = await post(userA, '/api/candidates', {
+    ...candidateData(ids.userA),
+    photo: largeSvgData,
+  }).expect(201);
+  assert.equal(
+    (await db.query('SELECT photo FROM candidates WHERE id=$1', [created.body.id])).rows[0].photo,
+    largeSvgData,
+  );
   await put(userA, `/api/candidates/${created.body.id}`, {
     ...candidateData(ids.userA),
     status: 'VERIFIED',
-    photo: 'data:image/svg+xml;base64,PHN2Zz4=',
+    photo: 'data:text/html;base64,PHN2Zz4=',
   }).expect(400);
-  const photo =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await put(userA, `/api/candidates/${created.body.id}`, {
+    ...candidateData(ids.userA),
+    photo: gifData,
+  }).expect(200);
+  const photo = largeSvgData;
   await put(userA, `/api/candidates/${created.body.id}`, {
     ...candidateData(ids.userA),
     status: 'VERIFIED',
@@ -675,7 +704,7 @@ check(
 );
 
 check(
-  'only super admins add shared interview steps, and scheduling rejects unconfigured steps',
+  'only the default super admin adds shared interview steps, and scheduling rejects unconfigured steps',
   async () => {
     const initial = await userA.agent.get('/api/interview-steps').expect(200);
     for (const name of ['Phone call', 'Intro', 'Tech', 'Final'])
@@ -782,67 +811,72 @@ check(
   },
 );
 
-check('super admins rename and remove steps without losing interview history', async () => {
-  const original = 'Management test step';
-  const renamed = 'Renamed management step';
-  const step = await post(root, '/api/interview-steps', { name: original }).expect(201);
-  const route = `/api/interview-steps/${step.body.id}`;
-  const data = { ...interviewData(null, ids.userA), step: original };
-  const created = await post(userA, '/api/interviews', data).expect(201);
-  const interviewRoute = `/api/interviews/${created.body.id}`;
-  try {
-    await supertest(app).get('/api/interview-steps/manage').expect(401);
-    for (const member of [userA, adminA]) {
-      await member.agent.get('/api/interview-steps/manage').expect(403);
-      await put(member, route, { name: renamed }).expect(403);
-      await member.agent.delete(route).set('X-CSRF-Token', member.csrf).expect(403);
+check(
+  'the default super admin renames and removes steps without losing interview history',
+  async () => {
+    const original = 'Management test step';
+    const renamed = 'Renamed management step';
+    const step = await post(root, '/api/interview-steps', { name: original }).expect(201);
+    const route = `/api/interview-steps/${step.body.id}`;
+    const data = { ...interviewData(null, ids.userA), step: original };
+    const created = await post(userA, '/api/interviews', data).expect(201);
+    const interviewRoute = `/api/interviews/${created.body.id}`;
+    try {
+      await supertest(app).get('/api/interview-steps/manage').expect(401);
+      for (const member of [userA, adminA]) {
+        await member.agent.get('/api/interview-steps/manage').expect(403);
+        await put(member, route, { name: renamed }).expect(403);
+        await member.agent.delete(route).set('X-CSRF-Token', member.csrf).expect(403);
+      }
+      const directory = await root.agent.get('/api/interview-steps/manage').expect(200);
+      assert.equal(
+        directory.body.find((s: { id: string }) => s.id === step.body.id).interviewCount,
+        1,
+      );
+      await put(root, route, { name: '  ' }).expect(400);
+      await put(root, route, { name: 'Tech' }).expect(409);
+      await put(root, route, { name: renamed }).expect(200);
+      let saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+        (i: { id: string }) => i.id === created.body.id,
+      );
+      assert.equal(saved.step, renamed);
+      assert.ok(
+        !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(original),
+      );
+      await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
+      assert.ok(
+        !(await root.agent.get('/api/interview-steps/manage').expect(200)).body.some(
+          (s: { id: string }) => s.id === step.body.id,
+        ),
+      );
+      assert.ok(
+        !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
+      );
+      await post(userA, '/api/interviews', { ...data, step: renamed }).expect(400);
+      await put(userA, interviewRoute, {
+        ...data,
+        step: renamed,
+        note: 'History preserved.',
+      }).expect(200);
+      saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
+        (i: { id: string }) => i.id === created.body.id,
+      );
+      assert.equal(saved.step, renamed);
+      assert.equal(saved.note, 'History preserved.');
+      const restored = await post(root, '/api/interview-steps', {
+        name: renamed.toLowerCase(),
+      }).expect(201);
+      assert.equal(restored.body.id, step.body.id);
+      assert.equal(restored.body.name, renamed);
+      assert.ok(
+        (await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
+      );
+    } finally {
+      await userA.agent.delete(interviewRoute).set('X-CSRF-Token', userA.csrf).expect(200);
+      await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
     }
-    const directory = await root.agent.get('/api/interview-steps/manage').expect(200);
-    assert.equal(
-      directory.body.find((s: { id: string }) => s.id === step.body.id).interviewCount,
-      1,
-    );
-    await put(root, route, { name: '  ' }).expect(400);
-    await put(root, route, { name: 'Tech' }).expect(409);
-    await put(root, route, { name: renamed }).expect(200);
-    let saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
-      (i: { id: string }) => i.id === created.body.id,
-    );
-    assert.equal(saved.step, renamed);
-    assert.ok(
-      !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(original),
-    );
-    await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
-    assert.ok(
-      !(await root.agent.get('/api/interview-steps/manage').expect(200)).body.some(
-        (s: { id: string }) => s.id === step.body.id,
-      ),
-    );
-    assert.ok(
-      !(await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
-    );
-    await post(userA, '/api/interviews', { ...data, step: renamed }).expect(400);
-    await put(userA, interviewRoute, { ...data, step: renamed, note: 'History preserved.' }).expect(
-      200,
-    );
-    saved = (await userA.agent.get('/api/interviews').expect(200)).body.find(
-      (i: { id: string }) => i.id === created.body.id,
-    );
-    assert.equal(saved.step, renamed);
-    assert.equal(saved.note, 'History preserved.');
-    const restored = await post(root, '/api/interview-steps', {
-      name: renamed.toLowerCase(),
-    }).expect(201);
-    assert.equal(restored.body.id, step.body.id);
-    assert.equal(restored.body.name, renamed);
-    assert.ok(
-      (await userA.agent.get('/api/options').expect(200)).body.interviewSteps.includes(renamed),
-    );
-  } finally {
-    await userA.agent.delete(interviewRoute).set('X-CSRF-Token', userA.csrf).expect(200);
-    await root.agent.delete(route).set('X-CSRF-Token', root.csrf).expect(200);
-  }
-});
+  },
+);
 
 check(
   'availability warnings require confirmation without bypassing ownership or saving early',
@@ -1087,6 +1121,41 @@ check(
     }
   },
 );
+check('job images persist, can be replaced or removed, and respect job permissions', async () => {
+  const input = jobData(null, ids.userA);
+  const { id } = (await post(userA, '/api/jobs', { ...input, photo: largeSvgData }).expect(201))
+    .body;
+  try {
+    for (const login of [userA, adminA, root]) {
+      const records = (await login.agent.get('/api/jobs').expect(200)).body;
+      assert.equal(records.find((job: { id: string }) => job.id === id).photo, largeSvgData);
+    }
+    await put(userB, `/api/jobs/${id}`, { ...jobData(null, ids.userB), photo: '' }).expect(404);
+    await put(userA2, `/api/jobs/${id}`, { ...jobData(null, ids.userA2), photo: gifData }).expect(
+      404,
+    );
+    await put(userA, `/api/jobs/${id}`, {
+      ...input,
+      photo: 'https://example.com/image.png',
+    }).expect(400);
+    await put(adminA, `/api/jobs/${id}`, { ...input, photo: gifData }).expect(200);
+    // Edits by an older client must keep the existing image.
+    await put(userA, `/api/jobs/${id}`, input).expect(200);
+    assert.equal(
+      (await db.query('SELECT photo FROM jobs WHERE id=$1', [id])).rows[0].photo,
+      gifData,
+    );
+    await put(root, `/api/jobs/${id}`, { ...input, photo: largeSvgData }).expect(200);
+    assert.equal(
+      (await db.query('SELECT photo FROM jobs WHERE id=$1', [id])).rows[0].photo,
+      largeSvgData,
+    );
+    await put(userA, `/api/jobs/${id}`, { ...input, photo: '' }).expect(200);
+    assert.equal((await db.query('SELECT photo FROM jobs WHERE id=$1', [id])).rows[0].photo, '');
+  } finally {
+    await userA.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+  }
+});
 check(
   'jobs can belong to a user without a candidate while preserving owner and team permissions',
   async () => {
@@ -1345,7 +1414,7 @@ check('rejected registrations cannot sign in or be silently re-approved', async 
 });
 
 check(
-  'super admins can create peers with identical access and eight-character passwords',
+  'super admins can create peers with global record access and eight-character passwords',
   async () => {
     const peerInput = {
       name: 'Second Super Admin',
@@ -1369,6 +1438,25 @@ check(
     assert.notEqual(row.password_hash, peerInput.password);
     const peer = await signIn(peerInput.email, peerInput.password);
     assert.equal((await peer.agent.get('/api/auth/session')).body.user.role, 'SUPER_ADMIN');
+    assert.equal((await peer.agent.get('/api/auth/session')).body.user.isDefaultSuperAdmin, false);
+    assert.equal((await root.agent.get('/api/auth/session')).body.user.isDefaultSuperAdmin, true);
+    const steps = (await root.agent.get('/api/interview-steps/manage').expect(200)).body;
+    for (const member of [peer, adminA, userA]) {
+      await member.agent.get('/api/interview-steps/manage').expect(403);
+      await post(member, '/api/interview-steps', {
+        name: 'Unauthorized step',
+        isDefaultSuperAdmin: true,
+      }).expect(403);
+      await put(member, `/api/interview-steps/${steps[0].id}`, {
+        name: 'Unauthorized rename',
+      }).expect(403);
+      await member.agent
+        .delete(`/api/interview-steps/${steps[0].id}`)
+        .set('X-CSRF-Token', member.csrf)
+        .expect(403);
+      const options = (await member.agent.get('/api/options').expect(200)).body;
+      assert.ok(options.interviewSteps.includes(steps[0].name));
+    }
     for (const route of ['/api/candidates', '/api/interviews', '/api/jobs', '/api/users']) {
       const expected = await root.agent.get(route).expect(200);
       const actual = await peer.agent.get(route).expect(200);
@@ -1413,6 +1501,10 @@ check(
     );
     for (const superAdmin of [root, peer]) {
       const directory = await superAdmin.agent.get('/api/users').expect(200);
+      assert.ok(directory.body.every((user: UserRow) => user.id !== ids.root));
+      for (const id of [created.body.id, third.body.id]) {
+        assert.ok(directory.body.some((user: UserRow) => user.id === id));
+      }
       const options = await superAdmin.agent.get('/api/options').expect(200);
       for (const id of adminIds) {
         assert.ok(directory.body.some((admin: UserRow) => admin.id === id));

@@ -20,25 +20,24 @@ export const loginSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   password: z.string().min(1).max(200),
 });
-export const avatarSchema = z
-  .string()
-  .max(1_400_000)
-  .refine((value) => {
-    if (value === '') return true;
-    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
-    if (!match) return false;
-    const bytes = Buffer.from(match[2], 'base64');
-    if (bytes.length > 1_048_576 || bytes.toString('base64') !== match[2]) return false;
-    if (match[1] === 'png')
-      return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    if (match[1] === 'jpeg')
-      return bytes.length > 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+export const avatarSchema = z.string().refine((value) => {
+  if (value === '') return true;
+  const match = /^data:image\/([^;,\s]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return false;
+  const bytes = Buffer.from(match[2], 'base64');
+  if (bytes.toString('base64') !== match[2]) return false;
+  if (match[1] === 'png')
+    return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (match[1] === 'jpeg')
+    return bytes.length > 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (match[1] === 'webp')
     return (
       bytes.length > 12 &&
       bytes.toString('ascii', 0, 4) === 'RIFF' &&
       bytes.toString('ascii', 8, 12) === 'WEBP'
     );
-  }, 'Choose a valid PNG, JPG, or WebP avatar up to 1 MB.');
+  return true;
+}, 'Choose a valid image.');
 export const avatarUpdateSchema = z.object({ avatar: avatarSchema }).strict();
 export const userCreateSchema = z.object({
   name: required(120),
@@ -73,13 +72,6 @@ export const userUpdateSchema = z.object({
   expectedRole: z.enum(['ADMIN', 'USER']).optional(),
   avatar: avatarSchema.optional(),
 });
-const photo = z
-  .string()
-  .max(1_400_000)
-  .refine(
-    (s) => s === '' || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s),
-    'Upload a PNG, JPG, or WebP photo under 1 MB.',
-  );
 export const candidateSchema = z.object({
   name: required(120),
   location: short(200).default(''),
@@ -91,7 +83,7 @@ export const candidateSchema = z.object({
   status: z.enum(['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']),
   jobStatus: z.enum(['AVAILABLE', 'IN_INTERVIEW', 'HIRED']),
   workingHours: short(4000).default(''),
-  photo: photo.default(''),
+  photo: avatarSchema.default(''),
 });
 export const interviewStepSchema = z.object({ name: required(100) });
 export const interviewSchema = z
@@ -134,6 +126,7 @@ const date = z
 export const jobSchema = z
   .object({
     company: required(160),
+    photo: avatarSchema.optional(),
     role: required(160),
     profileName: short(160).optional(),
     employmentType: z.enum(['CONTRACT', 'EMPLOYEE']).nullable().optional(),

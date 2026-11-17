@@ -25,13 +25,13 @@ export function InterviewStepPicker({
           ))}
         </select>
       </Field>
-      {user?.role === 'SUPER_ADMIN' && (
+      {user?.isDefaultSuperAdmin && (
         <Link to="/interview-steps" className="text-link">
           Manage interview steps
         </Link>
       )}
-      {!steps.length && user?.role !== 'SUPER_ADMIN' && (
-        <small>Ask a super admin to add an interview step.</small>
+      {!steps.length && !user?.isDefaultSuperAdmin && (
+        <small>Ask the default super admin to add an interview step.</small>
       )}
     </div>
   );

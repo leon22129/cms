@@ -98,6 +98,7 @@ model InterviewStep {
 model Job {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   company         String    @db.VarChar(160)
+  photo           String    @default("")
   role            String    @db.VarChar(160)
   profileName     String    @default("") @map("profile_name") @db.VarChar(160)
   employmentType  String?   @map("employment_type")

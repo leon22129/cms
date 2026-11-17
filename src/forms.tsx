@@ -10,6 +10,7 @@ import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/a
 import { AvailabilityWarning } from './AvailabilityWarning';
 import { AvailabilityEditor } from './AvailabilityEditor';
 import { AvatarUpload } from './MemberAvatar';
+import { readImage } from './images';
 import { useAuth, useCurrentTime, useData, useToast, useTimeZone } from './hooks';
 import { dateInZone, formatDate, formatInZone, possibleInstants, zonedInput } from '../shared/time';
 import {
@@ -134,6 +135,7 @@ export function CandidateForm({
   const { user } = useAuth();
   const { data: options, loading, error: loadError } = useData<Options>('/options');
   const op = useSave('candidates', onClose, candidate?.id);
+  const [photoProcessing, setPhotoProcessing] = useState(false);
   const [form, setForm] = useState({
     name: candidate?.name || '',
     location: candidate?.location || '',
@@ -148,19 +150,17 @@ export function CandidateForm({
     photo: candidate?.photo || '',
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
-  const readPhoto = (file?: File) => {
+  const readPhoto = async (file?: File) => {
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 1_048_576) {
-      op.setError('Choose a PNG, JPG, or WebP image under 1 MB.');
-      return;
+    op.setError('');
+    setPhotoProcessing(true);
+    try {
+      set('photo', await readImage(file));
+    } catch {
+      op.setError('Could not read this image. Please try another file.');
+    } finally {
+      setPhotoProcessing(false);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      set('photo', String(reader.result));
-      op.setError('');
-    };
-    reader.onerror = () => op.setError('Could not read this image. Please try another file.');
-    reader.readAsDataURL(file);
   };
   return (
     <Modal
@@ -179,8 +179,9 @@ export function CandidateForm({
         <ErrorState message={loadError} />
       ) : (
         <form
-          onSubmit={submitHandler(() =>
-            op.save({
+          onSubmit={submitHandler(async () => {
+            if (photoProcessing || op.saving) return;
+            await op.save({
               ...form,
               stacks: [
                 ...new Set(
@@ -190,8 +191,8 @@ export function CandidateForm({
                     .filter(Boolean),
                 ),
               ],
-            }),
-          )}
+            });
+          })}
         >
           <div className="modal-body">
             <div className="photo-upload">
@@ -199,18 +200,28 @@ export function CandidateForm({
               <div>
                 <label className="btn btn-secondary btn-small">
                   <Upload size={14} />
-                  Upload photo
+                  {photoProcessing ? 'Preparing…' : 'Upload photo'}
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="Upload photo"
                     className="visually-hidden"
-                    onChange={(e) => readPhoto(e.target.files?.[0])}
+                    disabled={op.saving || photoProcessing}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      void readPhoto(file);
+                    }}
                   />
                 </label>
-                <small>JPG, PNG or WebP. Up to 1 MB.</small>
+                <small>Choose an image to preview.</small>
               </div>
               {form.photo && (
-                <button type="button" className="text-button" onClick={() => set('photo', '')}>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={op.saving || photoProcessing}
+                  onClick={() => set('photo', '')}
+                >
                   Remove
                 </button>
               )}
@@ -297,7 +308,7 @@ export function CandidateForm({
           </div>
           <FormFooter
             onClose={onClose}
-            saving={op.saving}
+            saving={op.saving || photoProcessing}
             label={candidate ? 'Save changes' : 'Add candidate'}
             onDelete={candidate ? () => void op.remove() : undefined}
           />
@@ -646,8 +657,10 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const today = dateInZone(now, timeZone);
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('jobs', onClose, job?.id);
+  const [photoProcessing, setPhotoProcessing] = useState(false);
   const [form, setForm] = useState({
     company: job?.company || '',
+    photo: job?.photo || '',
     role: job?.role || '',
     profileName: job?.profileName || '',
     employmentType: job?.employmentType || '',
@@ -690,8 +703,22 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
       ) : error ? (
         <ErrorState message={error} />
       ) : (
-        <form onSubmit={submitHandler(() => op.save(payload))}>
+        <form
+          onSubmit={submitHandler(async () => {
+            if (photoProcessing || op.saving) return;
+            await op.save(payload);
+          })}
+        >
           <div className="modal-body">
+            <AvatarUpload
+              name={form.company || 'Job'}
+              value={form.photo}
+              onChange={(value) => set('photo', value)}
+              disabled={op.saving}
+              onBusyChange={setPhotoProcessing}
+              uploadLabel="Upload job image"
+              removeLabel="Remove image"
+            />
             <FormSection title="Job information">
               <Field label="Company *">
                 <input
@@ -893,7 +920,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
           </div>
           <FormFooter
             onClose={onClose}
-            saving={op.saving}
+            saving={op.saving || photoProcessing}
             label={job ? 'Save changes' : 'Add job'}
             onDelete={job ? () => void op.remove() : undefined}
           />

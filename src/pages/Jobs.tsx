@@ -212,7 +212,9 @@ export function JobsPage() {
                     >
                       <td>
                         <button className="person-cell person-button" onClick={() => setEditor(j)}>
-                          <span className="company-monogram">{j.company[0]}</span>
+                          <span className="company-monogram">
+                            {j.photo ? <img src={j.photo} alt="" /> : j.company[0]}
+                          </span>
                           <span>
                             <strong>{j.company}</strong>
                             <small>{j.role}</small>

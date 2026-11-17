@@ -137,7 +137,7 @@ function Shell() {
                 <span>Members</span>
               </NavLink>
             )}
-            {user!.role === 'SUPER_ADMIN' && (
+            {user!.isDefaultSuperAdmin && (
               <NavLink to="/interview-steps" onClick={() => setMobile(false)}>
                 <ListChecks size={19} />
                 <span>Interview steps</span>
@@ -250,7 +250,7 @@ function Shell() {
             <Route
               path="/interview-steps"
               element={
-                user!.role === 'SUPER_ADMIN' ? <InterviewStepsPage /> : <Navigate to="/" replace />
+                user!.isDefaultSuperAdmin ? <InterviewStepsPage /> : <Navigate to="/" replace />
               }
             />
             <Route path="*" element={<Navigate to="/" replace />} />

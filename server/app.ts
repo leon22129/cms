@@ -117,7 +117,6 @@ export function createApp() {
       strictTransportSecurity: production ? undefined : false,
     }),
   );
-  app.use(express.json({ limit: '2mb' }));
   const PgStore = connectPgSimple(session);
   app.use(
     '/api',
@@ -150,6 +149,17 @@ export function createApp() {
         throw new HttpError(403, 'Your session expired. Refresh the page and try again.');
     }
     next();
+  });
+  const json = express.json({ limit: '2mb' });
+  const imageJson = express.json({ limit: Infinity });
+  app.use('/api', (req, res, next) => {
+    const imageUpload =
+      req.actor &&
+      ['POST', 'PUT'].includes(req.method) &&
+      /^\/(?:auth\/avatar|users(?:\/[^/]+(?:\/avatar)?)?|(?:candidates|jobs)(?:\/[^/]+)?)\/?$/.test(
+        req.path,
+      );
+    (imageUpload ? imageJson : json)(req, res, next);
   });
   const loginLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -374,7 +384,7 @@ export function createApp() {
   });
   app.get('/api/users', async (req, res) => {
     if (actor(req).role === 'USER') throw new HttpError(403, 'Only admins can view team members.');
-    res.json(await visibleUsers(actor(req)));
+    res.json(await visibleUsers(actor(req), { hideDefaultSuperAdmin: true }));
   });
   app.post('/api/users/:id/approval', async (req, res) => {
     const id = recordId(req);
@@ -493,8 +503,8 @@ export function createApp() {
     res.json(await interviewSteps());
   });
   app.get('/api/interview-steps/manage', async (req, res) => {
-    if (actor(req).role !== 'SUPER_ADMIN')
-      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    if (!actor(req).isDefaultSuperAdmin)
+      throw new HttpError(403, 'Only the default super admin can manage interview steps.');
     res.json(
       (
         await pool.query(`SELECT s.id, s.name, count(i.id)::integer AS "interviewCount"
@@ -504,8 +514,8 @@ export function createApp() {
     );
   });
   app.post('/api/interview-steps', async (req, res) => {
-    if (actor(req).role !== 'SUPER_ADMIN')
-      throw new HttpError(403, 'Only super admins can add interview steps.');
+    if (!actor(req).isDefaultSuperAdmin)
+      throw new HttpError(403, 'Only the default super admin can manage interview steps.');
     const { name } = interviewStepSchema.parse(req.body);
     const created = await pool.query(
       `INSERT INTO interview_steps(name) VALUES($1)
@@ -518,8 +528,8 @@ export function createApp() {
     res.status(201).json(created.rows[0]);
   });
   app.put('/api/interview-steps/:id', async (req, res) => {
-    if (actor(req).role !== 'SUPER_ADMIN')
-      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    if (!actor(req).isDefaultSuperAdmin)
+      throw new HttpError(403, 'Only the default super admin can manage interview steps.');
     const id = recordId(req);
     const { name } = interviewStepSchema.parse(req.body);
     const updated = await pool.query(
@@ -530,8 +540,8 @@ export function createApp() {
     res.json(updated.rows[0]);
   });
   app.delete('/api/interview-steps/:id', async (req, res) => {
-    if (actor(req).role !== 'SUPER_ADMIN')
-      throw new HttpError(403, 'Only super admins can manage interview steps.');
+    if (!actor(req).isDefaultSuperAdmin)
+      throw new HttpError(403, 'Only the default super admin can manage interview steps.');
     const id = recordId(req);
     const removed = await pool.query(
       'UPDATE interview_steps SET active=false WHERE id=$1 AND active RETURNING id',
@@ -712,7 +722,7 @@ export function createApp() {
       return;
     }
     if (pgError.type === 'entity.too.large') {
-      res.status(413).json({ error: 'This upload is too large. Use a photo smaller than 1 MB.' });
+      res.status(413).json({ error: 'This request is too large.' });
       return;
     }
     if (pgError.type === 'entity.parse.failed') {

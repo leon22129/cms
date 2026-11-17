@@ -77,6 +77,12 @@ test(
       assert.equal(weekly.profile_name, 'Alex Morgan');
       assert.equal(weekly.employment_type, 'EMPLOYEE');
       assert.equal(weekly.pay_frequency, 'WEEKLY');
+      await db.query(
+        await readFile(path.join(migrations, '20261117020000_job_images', 'migration.sql'), 'utf8'),
+      );
+      const withImage = (await db.query('SELECT * FROM jobs WHERE id=$1', [id])).rows[0];
+      for (const key of Object.keys(weekly)) assert.deepEqual(withImage[key], weekly[key]);
+      assert.equal(withImage.photo, '');
     } finally {
       await db.query('ROLLBACK');
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

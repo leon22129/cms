@@ -7,6 +7,7 @@ import pg from 'pg';
 import { chromium, expect, type Browser, type Locator } from '@playwright/test';
 import { dateInZone } from '../shared/time';
 import { checkAppearance } from './theme-browser-check';
+import { gifImage, gifData, largeSvgImage, largeSvgData } from '../tests/helpers/image-fixtures';
 
 async function uploadTestAvatar(dialog: Locator) {
   const base64 = await dialog.page().evaluate(() => {
@@ -113,30 +114,40 @@ export async function runBrowserCheck() {
     await page.getByRole('button', { name: 'Change avatar', exact: true }).click();
     const ownAvatar = page.getByRole('dialog', { name: 'Update avatar' });
     await ownAvatar.getByLabel('Upload avatar').setInputFiles({
-      name: 'bad.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from('<svg></svg>'),
-    });
-    await expect(ownAvatar.getByRole('alert')).toContainText('PNG, JPG, or WebP');
-    await ownAvatar.getByLabel('Upload avatar').setInputFiles({
       name: 'broken.png',
       mimeType: 'image/png',
       buffer: Buffer.from('not an image'),
     });
     await expect(ownAvatar.getByRole('alert')).toContainText('Could not read');
-    await ownAvatar
-      .getByLabel('Upload avatar')
-      .setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(1_048_577) });
-    await expect(ownAvatar.getByRole('alert')).toContainText('1 MB');
-    await uploadTestAvatar(ownAvatar);
+    await ownAvatar.getByLabel('Upload avatar').setInputFiles({
+      name: 'avatar.gif',
+      mimeType: 'image/gif',
+      buffer: gifImage,
+    });
+    await expect(ownAvatar.locator('.member-avatar-upload img')).toHaveAttribute('src', gifData);
+    await ownAvatar.getByLabel('Upload avatar').setInputFiles({
+      name: 'large.svg',
+      mimeType: 'image/svg+xml',
+      buffer: largeSvgImage,
+    });
+    await expect(ownAvatar.locator('.member-avatar-upload img')).toHaveAttribute(
+      'src',
+      largeSvgData,
+    );
     await ownAvatar.getByRole('button', { name: 'Save avatar' }).click();
     await expect(ownAvatar).not.toBeVisible();
     await expect(page.locator('.topbar-account img')).toBeVisible();
     await expect(page.locator('.sidebar-profile img')).toBeVisible();
     await page.reload();
     await expect(page.locator('.account-card .avatar img')).toBeVisible();
+    await expect(page.locator('.account-card .avatar img')).toHaveAttribute('src', largeSvgData);
     await page.screenshot({ path: '.tmp/browser/superadmin-avatar-settings.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Everyone 6', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Super admins 0', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'superadmin@workspace.local' }),
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Change avatar for Maya Chen', exact: true }).click();
     await uploadTestAvatar(page.getByRole('dialog'));
     await page.getByRole('button', { name: 'Save avatar', exact: true }).click();
@@ -166,6 +177,12 @@ export async function runBrowserCheck() {
     await dialog.getByLabel('Tech stacks', { exact: false }).fill('Playwright, TypeScript');
     await dialog.getByLabel('WhatsApp number').fill('+1 202 555 0199');
     await dialog.getByLabel('Telegram ID').fill('@browser.candidate');
+    await dialog.getByLabel('Upload photo', { exact: true }).setInputFiles({
+      name: 'large.svg',
+      mimeType: 'image/svg+xml',
+      buffer: largeSvgImage,
+    });
+    await expect(dialog.locator('.photo-upload img')).toHaveAttribute('src', largeSvgData);
     await dialog.getByRole('button', { name: 'Add availability', exact: true }).click();
     await dialog.getByLabel('Start time 1', { exact: true }).selectOption('540');
     await dialog.getByLabel('End time 1', { exact: true }).selectOption('1020');
@@ -175,6 +192,19 @@ export async function runBrowserCheck() {
     await expect(dialog).not.toBeVisible();
     await expect(page.getByText('Browser Candidate', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit Browser Candidate' }).click();
+    await expect(page.getByRole('dialog').locator('.photo-upload img')).toHaveAttribute(
+      'src',
+      largeSvgData,
+    );
+    await page.getByRole('dialog').getByLabel('Upload photo', { exact: true }).setInputFiles({
+      name: 'candidate.gif',
+      mimeType: 'image/gif',
+      buffer: gifImage,
+    });
+    await expect(page.getByRole('dialog').locator('.photo-upload img')).toHaveAttribute(
+      'src',
+      gifData,
+    );
     await page.getByRole('dialog').getByLabel('Job status').selectOption('IN_INTERVIEW');
     await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
@@ -182,13 +212,19 @@ export async function runBrowserCheck() {
     // Deactivation persists, removes booking choices, and retains existing interview links.
     await page.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }).click();
     await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await page.locator('.tabs').getByRole('button', { name: /^Deactivated/ }).click();
+    await page
+      .locator('.tabs')
+      .getByRole('button', { name: /^Deactivated/ })
+      .click();
     await expect(
       page.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await page.locator('.tabs').getByRole('button', { name: /^Deactivated/ }).click();
+    await page
+      .locator('.tabs')
+      .getByRole('button', { name: /^Deactivated/ })
+      .click();
     await expect(page.locator('.candidate-table tbody tr')).toHaveCount(1);
     await expect(page.locator('.candidate-table tbody tr')).toContainText('Inactive');
     await page.screenshot({ path: '.tmp/browser/candidate-inactive-desktop.png', fullPage: true });
@@ -218,10 +254,16 @@ export async function runBrowserCheck() {
     await inactiveHistory.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(inactiveHistory).not.toBeVisible();
     await page.goto(`${origin}/candidates`);
-    await page.locator('.tabs').getByRole('button', { name: /^Deactivated/ }).click();
+    await page
+      .locator('.tabs')
+      .getByRole('button', { name: /^Deactivated/ })
+      .click();
     await page.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }).click();
     await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await page.locator('.tabs').getByRole('button', { name: /^All candidates/ }).click();
+    await page
+      .locator('.tabs')
+      .getByRole('button', { name: /^All candidates/ })
+      .click();
     await expect(
       page.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }),
     ).toBeVisible();
@@ -531,6 +573,12 @@ export async function runBrowserCheck() {
     await page.getByRole('button', { name: 'Add job', exact: true }).first().click();
     const jobDialog = page.getByRole('dialog');
     await jobDialog.getByLabel('Company *').fill('Browser Company');
+    await jobDialog.getByLabel('Upload job image', { exact: true }).setInputFiles({
+      name: 'job.svg',
+      mimeType: 'image/svg+xml',
+      buffer: largeSvgImage,
+    });
+    await expect(jobDialog.locator('.photo-upload img')).toHaveAttribute('src', largeSvgData);
     await jobDialog.getByLabel('Role *', { exact: true }).fill('Frontend engineer');
     await jobDialog.getByLabel('Profile name', { exact: true }).fill('Alex Browser Profile');
     await jobDialog.getByLabel('Employment type', { exact: true }).selectOption('CONTRACT');
@@ -552,6 +600,7 @@ export async function runBrowserCheck() {
     await jobDialog.getByRole('button', { name: 'Add job', exact: true }).click();
     await expect(jobDialog).not.toBeVisible();
     const browserJob = page.getByRole('row').filter({ hasText: 'Browser Company' });
+    await expect(browserJob.locator('.company-monogram img')).toHaveAttribute('src', largeSvgData);
     await expect(browserJob).toContainText('Alex Browser Profile');
     await expect(browserJob).toContainText('Contract');
     await expect(browserJob).toContainText('Weekly');
@@ -579,6 +628,13 @@ export async function runBrowserCheck() {
     await jobSearch.fill('');
     await page.reload();
     await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    await expect(jobDialog.locator('.photo-upload img')).toHaveAttribute('src', largeSvgData);
+    await jobDialog.getByLabel('Upload job image', { exact: true }).setInputFiles({
+      name: 'job.gif',
+      mimeType: 'image/gif',
+      buffer: gifImage,
+    });
+    await expect(jobDialog.locator('.photo-upload img')).toHaveAttribute('src', gifData);
     await expect(jobDialog.getByLabel('Profile name')).toHaveValue('Alex Browser Profile');
     await expect(jobDialog.getByLabel('Employment type')).toHaveValue('CONTRACT');
     await expect(jobDialog.getByLabel('Pay frequency')).toHaveValue('WEEKLY');
@@ -597,12 +653,15 @@ export async function runBrowserCheck() {
         .getByText('Monthly', { exact: true }),
     ).toBeVisible();
     await expect(browserJob).toContainText('Employee');
+    await expect(browserJob.locator('.company-monogram img')).toHaveAttribute('src', gifData);
     await page.getByRole('button', { name: 'Edit Browser Company job' }).click();
+    await jobDialog.getByRole('button', { name: 'Remove image', exact: true }).click();
     await jobDialog.getByLabel('Pay frequency').selectOption('WEEKLY');
     await jobDialog.getByLabel('First / reference pay date *', { exact: false }).fill(payday);
     await jobDialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(jobDialog).not.toBeVisible();
     await expect(browserJob).toContainText('Weekly');
+    await expect(browserJob.locator('.company-monogram img')).toHaveCount(0);
     await page.screenshot({ path: '.tmp/browser/jobs-desktop.png', fullPage: true });
     const reminders = page.getByRole('region', { name: /^Payday reminders/ });
     const confirmedPayments = page.getByRole('region', { name: /^Confirmed payments/ });
@@ -714,14 +773,20 @@ export async function runBrowserCheck() {
     ).toHaveCount(0);
     await mobile.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }).click();
     await expect(mobile.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await mobile.locator('.tabs').getByRole('button', { name: /^Deactivated/ }).click();
+    await mobile
+      .locator('.tabs')
+      .getByRole('button', { name: /^Deactivated/ })
+      .click();
     await expect(
       mobile.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }),
     ).toBeVisible();
     await mobile.screenshot({ path: '.tmp/browser/candidate-inactive-mobile.png', fullPage: true });
     await mobile.getByRole('button', { name: 'Reactivate Jordan Lee', exact: true }).click();
     await expect(mobile.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await mobile.locator('.tabs').getByRole('button', { name: /^All candidates/ }).click();
+    await mobile
+      .locator('.tabs')
+      .getByRole('button', { name: /^All candidates/ })
+      .click();
     await expect(
       mobile.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }),
     ).toBeVisible();
@@ -960,7 +1025,7 @@ export async function runBrowserCheck() {
     await expect(
       page.getByRole('heading', { name: 'The people behind the people.' }),
     ).toBeVisible();
-    // A super admin can create another super admin, who receives the same management options.
+    // Peer super admins retain team access; only the default account manages interview steps.
     await page.getByRole('button', { name: 'Add team member' }).click();
     const peerDialog = page.getByRole('dialog');
     await peerDialog.getByLabel('Full name *').fill('Peer Owner');
@@ -992,9 +1057,25 @@ export async function runBrowserCheck() {
     await peerPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
     await expect(peerPage.locator('.topbar-account img')).toBeVisible();
+    await expect(peerPage.getByRole('link', { name: 'Interview steps', exact: true })).toHaveCount(
+      0,
+    );
+    await peerPage.goto(`${origin}/interview-steps`);
+    await expect(peerPage.getByRole('heading', { name: 'Welcome back, Peer.' })).toBeVisible();
+    await expect(peerPage).toHaveURL(`${origin}/`);
+    await peerPage.getByRole('link', { name: 'Calendar', exact: true }).click();
+    await peerPage.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    await expect(peerPage.getByRole('dialog').getByLabel('Interview step *')).toBeVisible();
+    await expect(
+      peerPage.getByRole('link', { name: 'Manage interview steps', exact: true }),
+    ).toHaveCount(0);
+    await peerPage.getByRole('button', { name: 'Close dialog' }).click();
     await peerPage.getByRole('link', { name: 'Members', exact: true }).click();
     await expect(
       peerPage.getByRole('row').filter({ hasText: 'superadmin@workspace.local' }),
+    ).toHaveCount(0);
+    await expect(
+      peerPage.getByRole('row').filter({ hasText: 'peer.owner@example.com' }),
     ).toBeVisible();
     await expect(
       peerPage.getByRole('row').filter({ hasText: 'maya@workspace.local' }),

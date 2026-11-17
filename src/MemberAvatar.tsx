@@ -4,6 +4,7 @@ import type { User } from '../shared/types';
 import { Avatar, FormFooter, Modal, submitHandler } from './components';
 import { api, refreshData } from './api';
 import { useAuth, useToast } from './hooks';
+import { readImage } from './images';
 
 export function AvatarUpload({
   name,
@@ -11,12 +12,16 @@ export function AvatarUpload({
   onChange,
   disabled = false,
   onBusyChange,
+  uploadLabel = 'Upload avatar',
+  removeLabel = 'Remove avatar',
 }: {
   name: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  uploadLabel?: string;
+  removeLabel?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,41 +36,12 @@ export function AvatarUpload({
   async function read(file?: File) {
     if (!file) return;
     setError('');
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_048_576) {
-      setError('Choose a PNG, JPG, or WebP image up to 1 MB.');
-      return;
-    }
     const version = ++request.current;
     setBusy(true);
     onBusyChange?.(true);
     try {
-      const source = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
-      const image = new Image();
-      image.src = source;
-      await image.decode();
-      if (!image.naturalWidth || !image.naturalHeight) throw new Error('Invalid image');
-      const side = Math.min(image.naturalWidth, image.naturalHeight);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = Math.min(256, side);
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Could not prepare the image');
-      context.drawImage(
-        image,
-        (image.naturalWidth - side) / 2,
-        (image.naturalHeight - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-      );
-      if (version === request.current) onChange(canvas.toDataURL('image/png'));
+      const source = await readImage(file);
+      if (version === request.current) onChange(source);
     } catch {
       if (version === request.current)
         setError('Could not read this image. Please choose another file.');
@@ -83,11 +59,10 @@ export function AvatarUpload({
         <Avatar name={name || 'Member'} photo={value} size="large" />
         <div>
           <label className="btn btn-secondary btn-small">
-            <Upload size={14} aria-hidden="true" /> {busy ? 'Preparing…' : 'Upload avatar'}
+            <Upload size={14} aria-hidden="true" /> {busy ? 'Preparing…' : uploadLabel}
             <input
               type="file"
-              aria-label="Upload avatar"
-              accept="image/png,image/jpeg,image/webp"
+              aria-label={uploadLabel}
               className="visually-hidden"
               disabled={disabled || busy}
               onChange={(event) => {
@@ -97,7 +72,7 @@ export function AvatarUpload({
               }}
             />
           </label>
-          <small>PNG, JPG or WebP. Up to 1 MB.</small>
+          <small>Choose an image to preview.</small>
         </div>
         {value && (
           <button
@@ -109,7 +84,7 @@ export function AvatarUpload({
               onChange('');
             }}
           >
-            Remove avatar
+            {removeLabel}
           </button>
         )}
       </div>

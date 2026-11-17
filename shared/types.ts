@@ -7,6 +7,7 @@ export interface User {
   email: string;
   avatar: string;
   role: Role;
+  isDefaultSuperAdmin: boolean;
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
   timeZone: string | null;
@@ -76,6 +77,7 @@ export interface JobPayment {
 export interface Job {
   id: string;
   company: string;
+  photo: string;
   role: string;
   profileName: string;
   employmentType: EmploymentType | null;
