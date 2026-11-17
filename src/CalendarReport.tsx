@@ -5,6 +5,7 @@ import {
   calendarReport,
   calendarReportRange,
   type CalendarReportCounts,
+  type CalendarReportStageCounts,
 } from '../shared/calendar-report';
 import { addDays, formatDate, validDateKey, weekStart } from '../shared/time';
 import { queryString } from './api';
@@ -18,6 +19,37 @@ const stages = [
   { key: 'tech', label: 'Tech' },
   { key: 'final', label: 'Final' },
 ] as const;
+
+const handlers = [
+  { key: 'byCaller', label: 'By caller', description: 'Candidate attends', icon: Phone },
+  { key: 'byUser', label: 'By user', description: 'Member attends themselves', icon: UserRound },
+] as const;
+
+type StageColumn = { key: Exclude<keyof CalendarReportStageCounts, 'total'>; label: string };
+
+function ReportCountCells({
+  counts,
+  stageColumns,
+}: {
+  counts: CalendarReportCounts;
+  stageColumns: StageColumn[];
+}) {
+  return (
+    <>
+      <td className="calendar-report-total-cell">{counts.total}</td>
+      {handlers.flatMap(({ key: handler }) =>
+        stageColumns.map(({ key }, index) => (
+          <td
+            key={`${handler}-${key}`}
+            className={index === 0 ? 'calendar-report-group-start' : ''}
+          >
+            {counts[handler][key]}
+          </td>
+        )),
+      )}
+    </>
+  );
+}
 
 export function CalendarReport({
   today,
@@ -131,15 +163,10 @@ function CalendarReportResults({
   if (!interviews) return null;
   const report = calendarReport(interviews);
   const groups = groupBy === 'admin' ? report.byAdmin : report.byUser;
-  const stageColumns: { key: keyof CalendarReportCounts; label: string }[] = [
+  const hasOther = report.totals.byCaller.other + report.totals.byUser.other > 0;
+  const stageColumns: StageColumn[] = [
     ...stages,
-    ...(report.totals.other ? [{ key: 'other' as const, label: 'Other' }] : []),
-  ];
-  const columns: { key: keyof CalendarReportCounts; label: string }[] = [
-    { key: 'total', label: 'Total' },
-    { key: 'byCaller', label: 'By caller' },
-    { key: 'byUser', label: 'By user' },
-    ...stageColumns,
+    ...(hasOther ? [{ key: 'other' as const, label: 'Other' }] : []),
   ];
   return (
     <>
@@ -149,32 +176,35 @@ function CalendarReportResults({
           : 'Interviews matching the current calendar filters.'}{' '}
         All statuses included. Each interview is counted once in this period.
       </p>
-      <dl className="calendar-report-summary" aria-label="Interview totals">
-        {[
-          { label: 'Total interviews', value: report.totals.total, icon: CalendarDays },
-          { label: 'Interview by caller', value: report.totals.byCaller, icon: Phone },
-          { label: 'Interview by user', value: report.totals.byUser, icon: UserRound },
-        ].map(({ label, value, icon: Icon }) => (
-          <div key={label}>
-            <dt>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-            </dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
+      <dl className="calendar-report-total" aria-label="Interview total">
+        <dt>
+          <CalendarDays size={18} aria-hidden="true" />
+          Total interviews
+        </dt>
+        <dd>{report.totals.total}</dd>
       </dl>
-      <p className="calendar-report-note">
-        Caller = candidate attends. User = member attends themselves.
-      </p>
-      <dl className="calendar-report-stages" aria-label="Interview step counts">
-        {stageColumns.map(({ key, label }) => (
-          <div key={key}>
-            <dt>{label} count</dt>
-            <dd>{report.totals[key]}</dd>
-          </div>
+      <div className="calendar-report-handlers">
+        {handlers.map(({ key: handler, label, description, icon: Icon }) => (
+          <section className="calendar-report-handler" aria-label={label} key={handler}>
+            <div className="calendar-report-handler-heading">
+              <h3>
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </h3>
+              <span>{report.totals[handler].total} interviews</span>
+            </div>
+            <p className="calendar-report-note">{description}</p>
+            <dl className="calendar-report-stages" aria-label={`${label} step counts`}>
+              {stageColumns.map(({ key, label: stage }) => (
+                <div key={key}>
+                  <dt>{stage}</dt>
+                  <dd>{report.totals[handler][key]}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
-      </dl>
+      </div>
       <div className="calendar-report-toolbar">
         <h3>Interview breakdown</h3>
         <div className="segmented" role="group" aria-label="Report grouping">
@@ -198,14 +228,41 @@ function CalendarReportResults({
           tabIndex={0}
         >
           <table className="calendar-report-table" aria-label={`Interviews by ${groupBy}`}>
+            <colgroup span={2} />
+            {handlers.map(({ key }) => (
+              <colgroup key={key} span={stageColumns.length} />
+            ))}
             <thead>
               <tr>
-                <th scope="col">{groupBy === 'admin' ? 'Admin' : 'User (scheduler)'}</th>
-                {columns.map(({ key, label }) => (
-                  <th scope="col" key={key}>
+                <th scope="col" rowSpan={2} className="calendar-report-person">
+                  {groupBy === 'admin' ? 'Admin' : 'User (scheduler)'}
+                </th>
+                <th scope="col" rowSpan={2}>
+                  Total
+                </th>
+                {handlers.map(({ key, label }) => (
+                  <th
+                    scope="colgroup"
+                    colSpan={stageColumns.length}
+                    key={key}
+                    className="calendar-report-handler-header"
+                  >
                     {label}
                   </th>
                 ))}
+              </tr>
+              <tr>
+                {handlers.flatMap(({ key: handler }) =>
+                  stageColumns.map(({ key, label }, index) => (
+                    <th
+                      scope="col"
+                      key={`${handler}-${key}`}
+                      className={index === 0 ? 'calendar-report-group-start' : ''}
+                    >
+                      {label}
+                    </th>
+                  )),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -215,18 +272,14 @@ function CalendarReportResults({
                     <strong>{group.name}</strong>
                     {group.adminName && <small>Admin: {group.adminName}</small>}
                   </th>
-                  {columns.map(({ key }) => (
-                    <td key={key}>{group.counts[key]}</td>
-                  ))}
+                  <ReportCountCells counts={group.counts} stageColumns={stageColumns} />
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <th scope="row">Total</th>
-                {columns.map(({ key }) => (
-                  <td key={key}>{report.totals[key]}</td>
-                ))}
+                <ReportCountCells counts={report.totals} stageColumns={stageColumns} />
               </tr>
             </tfoot>
           </table>
@@ -237,7 +290,7 @@ function CalendarReportResults({
           description="Choose another date range or adjust the calendar filters to see a report."
         />
       )}
-      {report.totals.other > 0 && (
+      {hasOther && (
         <p className="calendar-report-note">
           Other includes custom steps with names other than Phone call, Intro, Tech, or Final.
         </p>

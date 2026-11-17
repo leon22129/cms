@@ -1,8 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarReport, calendarReportRange } from '../shared/calendar-report';
+import {
+  calendarReport,
+  calendarReportRange,
+  type CalendarReportStageCounts,
+} from '../shared/calendar-report';
 import { overlaps } from '../shared/calendar';
 import type { Interview } from '../shared/types';
+
+const expectedStages = (
+  values: Partial<CalendarReportStageCounts> = {},
+): CalendarReportStageCounts => ({
+  total: 0,
+  phoneCall: 0,
+  intro: 0,
+  tech: 0,
+  final: 0,
+  other: 0,
+  ...values,
+});
 
 const interview = (id: string, changes: Partial<Interview> = {}): Interview => ({
   id,
@@ -102,13 +118,8 @@ test('reports each interview under its scheduler and admin, with independent han
   const report = calendarReport(records);
   assert.deepEqual(report.totals, {
     total: 5,
-    byCaller: 3,
-    byUser: 2,
-    phoneCall: 1,
-    intro: 1,
-    tech: 1,
-    final: 1,
-    other: 1,
+    byCaller: expectedStages({ total: 3, phoneCall: 1, tech: 1, final: 1 }),
+    byUser: expectedStages({ total: 2, intro: 1, other: 1 }),
   });
   assert.deepEqual(
     report.byAdmin.map(({ id, counts }) => [id, counts.total]),
@@ -119,23 +130,70 @@ test('reports each interview under its scheduler and admin, with independent han
   );
   assert.deepEqual(report.byUser.find(({ id }) => id === 'user-2')?.counts, {
     total: 2,
-    byCaller: 2,
-    byUser: 0,
-    phoneCall: 0,
-    intro: 0,
-    tech: 1,
-    final: 1,
-    other: 0,
+    byCaller: expectedStages({ total: 2, tech: 1, final: 1 }),
+    byUser: expectedStages(),
   });
   assert.equal(report.byUser.find(({ id }) => id === 'user-3')?.adminName, 'Admin Two');
   // Each column reconciles at both grouping levels, including failed and cancelled interviews.
   for (const groups of [report.byAdmin, report.byUser]) {
-    for (const key of Object.keys(report.totals) as (keyof typeof report.totals)[]) {
-      assert.equal(
-        groups.reduce((sum, group) => sum + group.counts[key], 0),
-        report.totals[key],
-      );
+    assert.equal(
+      groups.reduce((sum, group) => sum + group.counts.total, 0),
+      report.totals.total,
+    );
+    for (const handler of ['byCaller', 'byUser'] as const) {
+      for (const key of Object.keys(
+        report.totals[handler],
+      ) as (keyof CalendarReportStageCounts)[]) {
+        assert.equal(
+          groups.reduce((sum, group) => sum + group.counts[handler][key], 0),
+          report.totals[handler][key],
+        );
+      }
     }
+    for (const { counts } of groups) {
+      assert.equal(counts.total, counts.byCaller.total + counts.byUser.total);
+      for (const handler of ['byCaller', 'byUser'] as const) {
+        const { total, ...stages } = counts[handler];
+        assert.equal(
+          total,
+          Object.values(stages).reduce((sum, count) => sum + count, 0),
+        );
+      }
+    }
+  }
+});
+
+test('phone call counts require the exact step and stay separate for callers and users', () => {
+  const member = { handler: 'MEMBER' as const, candidateId: null };
+  const records = [
+    interview('1'),
+    interview('2', { ...member, step: ' PHONE  CALL ' }),
+    interview('3', { ...member, ownerId: 'user-2' }),
+    interview('4', { step: 'Intro', name: 'Phone call' }),
+    interview('5', { step: 'Tech', note: 'Phone call' }),
+    interview('6', { step: 'Phone call follow-up' }),
+    interview('7', { step: 'Phonecall' }),
+    interview('8', { ...member, step: 'Intro phone call' }),
+    interview('9', { ...member, step: 'Final' }),
+    interview('10', { ...member, step: 'Intro' }),
+    interview('11', { ...member, step: 'Tech' }),
+    interview('12', { step: 'Final' }),
+  ];
+  const report = calendarReport(records);
+  assert.deepEqual(report.totals, {
+    total: 12,
+    byCaller: expectedStages({ total: 6, phoneCall: 1, intro: 1, tech: 1, final: 1, other: 2 }),
+    byUser: expectedStages({ total: 6, phoneCall: 2, intro: 1, tech: 1, final: 1, other: 1 }),
+  });
+  assert.equal(report.byUser.find(({ id }) => id === 'user-1')?.counts.byUser.phoneCall, 1);
+  assert.equal(report.byUser.find(({ id }) => id === 'user-2')?.counts.byUser.phoneCall, 1);
+  for (const handler of ['CANDIDATE', 'MEMBER'] as const) {
+    const filtered = calendarReport(records.filter((record) => record.handler === handler));
+    const included = handler === 'CANDIDATE' ? 'byCaller' : 'byUser';
+    const excluded = handler === 'CANDIDATE' ? 'byUser' : 'byCaller';
+    assert.equal(filtered.totals.total, 6);
+    assert.deepEqual(filtered.totals[included], report.totals[included]);
+    assert.deepEqual(filtered.totals[excluded], expectedStages());
   }
 });
 
@@ -167,13 +225,8 @@ test('standard step names tolerate casing and spacing, while custom steps remain
   );
   assert.deepEqual(report.totals, {
     total: 7,
-    byCaller: 7,
-    byUser: 0,
-    phoneCall: 1,
-    intro: 1,
-    tech: 1,
-    final: 1,
-    other: 3,
+    byCaller: expectedStages({ total: 7, phoneCall: 1, intro: 1, tech: 1, final: 1, other: 3 }),
+    byUser: expectedStages(),
   });
 });
 
@@ -195,13 +248,8 @@ test('an empty calendar produces zero counts and no groups', () => {
   assert.deepEqual(calendarReport([]), {
     totals: {
       total: 0,
-      byCaller: 0,
-      byUser: 0,
-      phoneCall: 0,
-      intro: 0,
-      tech: 0,
-      final: 0,
-      other: 0,
+      byCaller: expectedStages(),
+      byUser: expectedStages(),
     },
     byAdmin: [],
     byUser: [],

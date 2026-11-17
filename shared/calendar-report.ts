@@ -16,15 +16,19 @@ export function calendarReportRange(startDate: string, endDate: string, timeZone
   };
 }
 
-export type CalendarReportCounts = {
+export type CalendarReportStageCounts = {
   total: number;
-  byCaller: number;
-  byUser: number;
   phoneCall: number;
   intro: number;
   tech: number;
   final: number;
   other: number;
+};
+
+export type CalendarReportCounts = {
+  total: number;
+  byCaller: CalendarReportStageCounts;
+  byUser: CalendarReportStageCounts;
 };
 
 export type CalendarReportGroup = {
@@ -34,10 +38,8 @@ export type CalendarReportGroup = {
   counts: CalendarReportCounts;
 };
 
-const emptyCounts = (): CalendarReportCounts => ({
+const emptyStageCounts = (): CalendarReportStageCounts => ({
   total: 0,
-  byCaller: 0,
-  byUser: 0,
   phoneCall: 0,
   intro: 0,
   tech: 0,
@@ -45,25 +47,32 @@ const emptyCounts = (): CalendarReportCounts => ({
   other: 0,
 });
 
+const emptyCounts = (): CalendarReportCounts => ({
+  total: 0,
+  byCaller: emptyStageCounts(),
+  byUser: emptyStageCounts(),
+});
+
 function countInterview(counts: CalendarReportCounts, interview: Interview) {
   counts.total += 1;
-  counts[interview.handler === 'CANDIDATE' ? 'byCaller' : 'byUser'] += 1;
+  const handlerCounts = counts[interview.handler === 'CANDIDATE' ? 'byCaller' : 'byUser'];
+  handlerCounts.total += 1;
   // Steps can be renamed or added. Keep custom steps separate instead of guessing their stage.
   switch (interview.step.trim().toLowerCase().replace(/\s+/g, ' ')) {
     case 'phone call':
-      counts.phoneCall += 1;
+      handlerCounts.phoneCall += 1;
       break;
     case 'intro':
-      counts.intro += 1;
+      handlerCounts.intro += 1;
       break;
     case 'tech':
-      counts.tech += 1;
+      handlerCounts.tech += 1;
       break;
     case 'final':
-      counts.final += 1;
+      handlerCounts.final += 1;
       break;
     default:
-      counts.other += 1;
+      handlerCounts.other += 1;
   }
 }
 
