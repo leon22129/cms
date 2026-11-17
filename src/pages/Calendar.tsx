@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe2, Plus } from 'lucide-react';
+import {
+  BarChart3,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Globe2,
+  Plus,
+} from 'lucide-react';
 import type { Interview, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
 import { interviewHandlerName } from '../../shared/interviews';
@@ -26,6 +34,7 @@ import { queryString } from '../api';
 import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
 import { Avatar, Badge, Empty, ErrorState, Loading, MeetingLink, PageHeader } from '../components';
 import { CalendarFilters } from '../CalendarFilters';
+import { CalendarReport } from '../CalendarReport';
 import { InterviewForm } from '../forms';
 import { TimeZonePicker } from '../TimeZonePicker';
 import { WeekCalendar } from '../WeekCalendar';
@@ -57,6 +66,7 @@ export function CalendarPage() {
   const viewParam = params.get('view');
   const mode = viewParam === 'month' || viewParam === 'agenda' ? viewParam : 'week';
   const [editor, setEditor] = useState<Interview | 'new' | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<CalendarSlot | undefined>();
   const newInterview = (slot?: CalendarSlot) => {
     setSelectedSlot(slot);
@@ -159,9 +169,22 @@ export function CalendarPage() {
         title="Make time for possibility."
         description="Thoughtfully planned interviews. Meaningful next steps."
         actions={
-          <button className="btn btn-primary" onClick={() => newInterview()}>
-            <Plus size={17} /> Schedule interview
-          </button>
+          <>
+            <button
+              className="btn btn-secondary"
+              aria-haspopup="dialog"
+              aria-expanded={reportOpen}
+              onClick={() => {
+                closeEvent();
+                setReportOpen(true);
+              }}
+            >
+              <BarChart3 size={17} /> Detail report
+            </button>
+            <button className="btn btn-primary" onClick={() => newInterview()}>
+              <Plus size={17} /> Schedule interview
+            </button>
+          </>
         }
       />
       <div className="calendar-scope">
@@ -524,6 +547,19 @@ export function CalendarPage() {
           </div>
         </aside>
       </div>
+      {reportOpen && (
+        <CalendarReport
+          interviews={visible}
+          period={`${countPeriod}: ${title}`}
+          timeZone={timeZone}
+          scopeDescription={scopeDescription}
+          role={role}
+          loading={loading}
+          error={error}
+          retry={retry}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
       {eventPanel && (
         <InterviewEventPopover
           panel={eventPanel}

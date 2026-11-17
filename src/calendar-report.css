@@ -1,0 +1,139 @@
+.modal.calendar-report-dialog {
+  width: 1060px;
+}
+.calendar-report-scope,
+.calendar-report-note {
+  color: var(--theme-muted, #64735d);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.calendar-report-summary,
+.calendar-report-stages {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 10px;
+}
+.calendar-report-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.calendar-report-summary > div,
+.calendar-report-stages > div {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--theme-surface-subtle, #fcfdf9);
+}
+.calendar-report-summary dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.calendar-report dt {
+  color: var(--theme-muted, #64735d);
+  font-size: 12px;
+}
+.calendar-report dt svg {
+  flex-shrink: 0;
+}
+.calendar-report dd {
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-report-stages {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  margin-bottom: 24px;
+}
+.calendar-report-stages dd {
+  font-size: 22px;
+}
+.calendar-report-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.calendar-report-toolbar h3 {
+  font-size: 14px;
+}
+.calendar-report-toolbar .segmented button {
+  font-size: 12px;
+  min-height: 32px;
+}
+.calendar-report-scroll {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.calendar-report-scroll:focus-visible {
+  outline: 3px solid var(--theme-accent, #91ad64);
+  outline-offset: 3px;
+}
+.calendar-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-report-table th,
+.calendar-report-table td {
+  padding: 14px 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.calendar-report-table thead th {
+  white-space: nowrap;
+  color: var(--theme-muted, #64735d);
+  font-weight: 500;
+}
+.calendar-report-table th:first-child {
+  min-width: 170px;
+  max-width: 280px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.calendar-report-table small {
+  display: block;
+  margin-top: 5px;
+  color: var(--theme-muted, #64735d);
+  font-size: 11px;
+  font-weight: 400;
+}
+.calendar-report-table thead,
+.calendar-report-table tfoot {
+  background: var(--theme-surface-subtle, #fcfdf9);
+}
+.calendar-report-table tfoot td {
+  font-weight: 600;
+}
+.calendar-report-table tfoot th,
+.calendar-report-table tfoot td {
+  border-bottom: 0;
+}
+@media (max-width: 600px) {
+  .calendar-report {
+    padding: 18px;
+  }
+  .calendar-report-summary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .calendar-report-summary > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+  }
+  .calendar-report-summary dd {
+    margin: 0;
+    font-size: 24px;
+  }
+  .calendar-report-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
