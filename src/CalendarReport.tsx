@@ -77,7 +77,7 @@ export function CalendarReport({
   const [{ startDate, endDate }, setDates] = useState(currentWeek);
   const rangeErrorId = useId();
   const [groupBy, setGroupBy] = useState<ReportGrouping>('user');
-  const [showStages, setShowStages] = useState(false);
+  const [showStages, setShowStages] = useState(true);
   const range = calendarReportRange(startDate, endDate, timeZone);
   const path = `/interviews${queryString({ ...filters, from: range.from, to: range.to })}`;
   const dateLabel = (date: string) =>
@@ -203,6 +203,14 @@ function CalendarReportResults({
         <CandidateReport candidates={report.byCandidate} />
       ) : (
         <>
+          <label className="calendar-report-details-toggle">
+            <input
+              type="checkbox"
+              checked={showStages}
+              onChange={(event) => onShowStagesChange(event.target.checked)}
+            />
+            Show stage breakdown
+          </label>
           <dl className="calendar-report-summary" aria-label="Scheduled interview totals">
             <div>
               <dt>Scheduled interviews</dt>
@@ -219,14 +227,6 @@ function CalendarReportResults({
             Each user's scheduled total equals caller interviews (a candidate attends) plus own
             interviews (the scheduling user attends themselves).
           </p>
-          <label className="calendar-report-details-toggle">
-            <input
-              type="checkbox"
-              checked={showStages}
-              onChange={(event) => onShowStagesChange(event.target.checked)}
-            />
-            Show stage breakdown
-          </label>
           {report.byAdmin.length ? (
             <div
               className="table-scroll calendar-report-scroll"
@@ -340,6 +340,12 @@ function CalendarReportResults({
 }
 
 function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[] }) {
+  const hasOther = candidates.some((candidate) => candidate.counts.other > 0);
+  const columns = [
+    ...stages,
+    ...(hasOther ? [{ key: 'other' as const, label: 'Other' }] : []),
+    { key: 'total' as const, label: 'Total' },
+  ];
   return (
     <>
       <p className="calendar-report-note">
@@ -359,13 +365,24 @@ function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[]
                 <th scope="col" className="calendar-report-person">
                   Candidate
                 </th>
-                <th scope="col">Interview count</th>
+                {columns.map(({ key, label }) => (
+                  <th key={key} scope="col">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               <tr className="calendar-report-grand-total">
                 <th scope="row">Total</th>
-                <td>{candidates.reduce((total, candidate) => total + candidate.count, 0)}</td>
+                {columns.map(({ key }) => (
+                  <td
+                    key={key}
+                    className={key === 'total' ? 'calendar-report-total-cell' : undefined}
+                  >
+                    {candidates.reduce((total, candidate) => total + candidate.counts[key], 0)}
+                  </td>
+                ))}
               </tr>
               {candidates.map((candidate) => (
                 <tr key={candidate.id}>
@@ -373,7 +390,14 @@ function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[]
                     <strong>{candidate.name}</strong>
                     {candidate.position && <small>{candidate.position}</small>}
                   </th>
-                  <td>{candidate.count}</td>
+                  {columns.map(({ key }) => (
+                    <td
+                      key={key}
+                      className={key === 'total' ? 'calendar-report-total-cell' : undefined}
+                    >
+                      {candidate.counts[key]}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -384,6 +408,11 @@ function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[]
           title="No candidate interviews in this period"
           description="Choose another date range or adjust the calendar filters to see interviews scheduled for candidates."
         />
+      )}
+      {hasOther && (
+        <p className="calendar-report-note">
+          Other includes custom steps with names other than Phone call, Intro, Tech, or Final.
+        </p>
       )}
     </>
   );

@@ -41,7 +41,7 @@ export type CalendarReportCandidate = {
   id: string;
   name: string;
   position: string | null;
-  count: number;
+  counts: CalendarReportStageCounts;
 };
 
 const emptyStageCounts = (): CalendarReportStageCounts => ({
@@ -61,24 +61,27 @@ const emptyCounts = (): CalendarReportCounts => ({
 
 function countInterview(counts: CalendarReportCounts, interview: Interview) {
   counts.total += 1;
-  const handlerCounts = counts[interview.handler === 'CANDIDATE' ? 'byCaller' : 'byUser'];
-  handlerCounts.total += 1;
+  countStage(counts[interview.handler === 'CANDIDATE' ? 'byCaller' : 'byUser'], interview.step);
+}
+
+function countStage(counts: CalendarReportStageCounts, step: string) {
+  counts.total += 1;
   // Steps can be renamed or added. Keep custom steps separate instead of guessing their stage.
-  switch (interview.step.trim().toLowerCase().replace(/\s+/g, ' ')) {
+  switch (step.trim().toLowerCase().replace(/\s+/g, ' ')) {
     case 'phone call':
-      handlerCounts.phoneCall += 1;
+      counts.phoneCall += 1;
       break;
     case 'intro':
-      handlerCounts.intro += 1;
+      counts.intro += 1;
       break;
     case 'tech':
-      handlerCounts.tech += 1;
+      counts.tech += 1;
       break;
     case 'final':
-      handlerCounts.final += 1;
+      counts.final += 1;
       break;
     default:
-      handlerCounts.other += 1;
+      counts.other += 1;
   }
 }
 
@@ -120,11 +123,11 @@ export function calendarReport(interviews: Interview[]) {
           id: interview.candidateId,
           name: interview.candidateName || 'Unnamed candidate',
           position: interview.candidatePosition,
-          count: 0,
+          counts: emptyStageCounts(),
         };
         candidates.set(candidate.id, candidate);
       }
-      candidate.count += 1;
+      countStage(candidate.counts, interview.step);
     }
   }
   const sorted = <T extends { id: string; name: string }>(groups: Map<string, T>) =>

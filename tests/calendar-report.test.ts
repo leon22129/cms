@@ -256,7 +256,7 @@ test('filtered input does not add other users or admins to the report', () => {
     ['admin-1'],
   );
   assert.deepEqual(
-    report.byCandidate.map(({ id, count }) => [id, count]),
+    report.byCandidate.map(({ id, counts }) => [id, counts.total]),
     [['shared-candidate', 1]],
   );
 });
@@ -275,7 +275,12 @@ test('candidate totals combine schedulers and statuses without counting member i
   const report = calendarReport(records);
   assert.equal(report.totals.total, 7);
   assert.deepEqual(report.byCandidate, [
-    { id: 'shared-candidate', name: 'Candidate', position: 'Engineer', count: 4 },
+    {
+      id: 'shared-candidate',
+      name: 'Candidate',
+      position: 'Engineer',
+      counts: expectedStages({ total: 4, phoneCall: 4 }),
+    },
   ]);
   assert.deepEqual(
     calendarReport(records.filter(({ handler }) => handler === 'MEMBER')).byCandidate,
@@ -291,14 +296,50 @@ test('candidates with identical names stay separate and sort consistently by ID'
   ];
   const report = calendarReport(records);
   assert.deepEqual(report.byCandidate, [
-    { id: 'candidate-a', name: 'Candidate', position: 'Designer', count: 1 },
-    { id: 'candidate-b', name: 'Candidate', position: 'Engineer', count: 2 },
+    {
+      id: 'candidate-a',
+      name: 'Candidate',
+      position: 'Designer',
+      counts: expectedStages({ total: 1, phoneCall: 1 }),
+    },
+    {
+      id: 'candidate-b',
+      name: 'Candidate',
+      position: 'Engineer',
+      counts: expectedStages({ total: 2, phoneCall: 2 }),
+    },
   ]);
   assert.equal(
-    report.byCandidate.reduce((sum, candidate) => sum + candidate.count, 0),
+    report.byCandidate.reduce((sum, candidate) => sum + candidate.counts.total, 0),
     report.totals.byCaller.total,
   );
   assert.deepEqual(calendarReport([...records].reverse()), report);
+});
+
+test('candidate stage counts combine shared schedulers and match exact steps', () => {
+  const report = calendarReport([
+    interview('1', { step: ' PHONE   CALL ' }),
+    interview('2', { ownerId: 'user-2', ownerName: 'User Two', step: 'intro', name: 'Phone call' }),
+    interview('3', { step: 'TECH', note: 'Phone call' }),
+    interview('4', { step: 'Final', status: 'COMPLETED' }),
+    interview('5', { step: 'Phone call follow-up' }),
+    interview('6', { candidateId: 'candidate-2', step: 'Intro' }),
+    interview('7', { handler: 'MEMBER', step: 'Tech' }),
+  ]);
+  assert.deepEqual(
+    report.byCandidate.find(({ id }) => id === 'shared-candidate')?.counts,
+    expectedStages({ total: 5, phoneCall: 1, intro: 1, tech: 1, final: 1, other: 1 }),
+  );
+  assert.deepEqual(
+    report.byCandidate.find(({ id }) => id === 'candidate-2')?.counts,
+    expectedStages({ total: 1, intro: 1 }),
+  );
+  for (const key of Object.keys(report.totals.byCaller) as (keyof CalendarReportStageCounts)[]) {
+    assert.equal(
+      report.byCandidate.reduce((sum, candidate) => sum + candidate.counts[key], 0),
+      report.totals.byCaller[key],
+    );
+  }
 });
 
 test('an empty calendar produces zero counts and no groups', () => {
