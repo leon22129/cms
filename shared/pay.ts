@@ -1,5 +1,5 @@
 import type { Job, JobPayment, PayFrequency } from './types';
-import { validDateKey } from './time';
+import { dateInZone, validDateKey } from './time';
 
 export const PAYDAY_ALERT_DAYS = 7;
 export type PaydayAlert = { daysUntil: number; label: string; tone: 'today' | 'tomorrow' | 'soon' };
@@ -86,6 +86,14 @@ export type PaymentReminder = {
   label: string;
   tone: PaydayAlert['tone'] | 'rejected';
 };
+
+/** Confirmations are visible for their review day; the saved decision still applies afterward. */
+export function confirmedPaymentsForDay(payments: JobPayment[], today: string, timeZone: string) {
+  return payments.filter(
+    (payment) =>
+      payment.status === 'CONFIRMED' && dateInZone(payment.updatedAt, timeZone) === today,
+  );
+}
 
 export function paymentReminders(
   job: Schedule & Pick<Job, 'payments' | 'status'>,

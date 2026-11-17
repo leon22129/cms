@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { BellRing, CheckCircle2, XCircle } from 'lucide-react';
 import type { Job, PaymentStatus } from '../shared/types';
 import { labels } from '../shared/types';
-import { paymentReminders } from '../shared/pay';
+import { confirmedPaymentsForDay, paymentReminders } from '../shared/pay';
 import { formatDate, formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
 import { useToast } from './hooks';
@@ -57,9 +57,10 @@ export function PaymentReminders({
     );
   const confirmed = jobs
     .flatMap((job) =>
-      job.payments
-        .filter((payment) => payment.status === 'CONFIRMED')
-        .map((payment) => ({ job, ...payment })),
+      confirmedPaymentsForDay(job.payments, today, timeZone).map((payment) => ({
+        job,
+        ...payment,
+      })),
     )
     .sort(
       (a, b) => b.payDate.localeCompare(a.payDate) || a.job.company.localeCompare(b.job.company),
@@ -166,7 +167,7 @@ export function PaymentReminders({
               <h2 id="confirmed-payment-title">
                 Confirmed payments <span>{confirmed.length}</span>
               </h2>
-              <p>Payments marked as processed by your team.</p>
+              <p>Payments confirmed today · {timeZone}</p>
             </div>
           </div>
           <ul className="payday-alert-list">

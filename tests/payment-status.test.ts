@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextUnconfirmedPayDate, paymentReminders } from '../shared/pay';
+import { confirmedPaymentsForDay, nextUnconfirmedPayDate, paymentReminders } from '../shared/pay';
 import type { JobPayment } from '../shared/types';
 
 const weekly = {
@@ -16,6 +16,52 @@ const decision = (payDate: string, status: JobPayment['status']): JobPayment => 
   status,
   updatedAt: '2026-11-13T15:00:00Z',
   updatedByName: 'Team member',
+});
+
+test('confirmed payments are shown only on their confirmation day, even when paid early or late', () => {
+  const early = decision('2026-11-20', 'CONFIRMED');
+  const late = decision('2026-11-06', 'CONFIRMED');
+  const yesterday = { ...decision('2026-11-12', 'CONFIRMED'), updatedAt: '2026-11-12T15:00:00Z' };
+  const rejected = decision('2026-11-13', 'REJECTED');
+  const payments = [early, late, yesterday, rejected];
+  assert.deepEqual(confirmedPaymentsForDay(payments, '2026-11-13', 'UTC'), [early, late]);
+  assert.deepEqual(confirmedPaymentsForDay(payments, '2026-11-14', 'UTC'), []);
+  assert.deepEqual(confirmedPaymentsForDay(payments, '2026-11-20', 'UTC'), []);
+  assert.deepEqual(payments, [early, late, yesterday, rejected]);
+});
+
+test('confirmation visibility follows local midnight and daylight-saving dates, not UTC or a 24-hour timer', () => {
+  const nearMidnight = {
+    ...decision('2026-11-13', 'CONFIRMED'),
+    updatedAt: '2026-11-14T04:59:00Z',
+  };
+  assert.deepEqual(confirmedPaymentsForDay([nearMidnight], '2026-11-13', 'America/New_York'), [
+    nearMidnight,
+  ]);
+  assert.deepEqual(confirmedPaymentsForDay([nearMidnight], '2026-11-14', 'America/New_York'), []);
+  assert.deepEqual(confirmedPaymentsForDay([nearMidnight], '2026-11-14', 'UTC'), [nearMidnight]);
+  const spring = { ...decision('2026-03-08', 'CONFIRMED'), updatedAt: '2026-03-08T05:01:00Z' };
+  const fall = { ...decision('2026-11-01', 'CONFIRMED'), updatedAt: '2026-11-01T04:01:00Z' };
+  for (const [payment, today, tomorrow] of [
+    [spring, '2026-03-08', '2026-03-09'],
+    [fall, '2026-11-01', '2026-11-02'],
+  ] as const) {
+    assert.deepEqual(confirmedPaymentsForDay([payment], today, 'America/New_York'), [payment]);
+    assert.deepEqual(confirmedPaymentsForDay([payment], tomorrow, 'America/New_York'), []);
+  }
+});
+
+test('hiding an old confirmation does not restore the payment or clear unresolved rejections', () => {
+  const job = {
+    ...weekly,
+    payments: [decision('2026-11-20', 'CONFIRMED'), decision('2026-11-06', 'REJECTED')],
+  };
+  assert.deepEqual(confirmedPaymentsForDay(job.payments, '2026-11-14', 'UTC'), []);
+  assert.equal(nextUnconfirmedPayDate(job, '2026-11-14'), '2026-11-27');
+  assert.deepEqual(paymentReminders(job, '2026-11-14'), [
+    { payDate: '2026-11-06', status: 'REJECTED', label: 'Payment rejected', tone: 'rejected' },
+  ]);
+  assert.equal(job.payments[0].status, 'CONFIRMED');
 });
 
 test('confirming one payday advances to the next unpaid occurrence without confirming future weeks', () => {
