@@ -31,11 +31,16 @@ import {
 import { CandidateForm } from '../forms';
 import { CandidateDetails } from '../CandidateDetails';
 
+function matchesCandidateTab(candidate: Candidate, tab: string) {
+  return tab === 'DEACTIVATED'
+    ? !candidate.active
+    : candidate.active && (!tab || candidate.jobStatus === tab);
+}
+
 export function CandidatesPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('');
-  const [activity, setActivity] = useState('');
   const [updating, setUpdating] = useState<string | null>(null);
   const toast = useToast();
   const [tab, setTab] = useState('');
@@ -46,11 +51,10 @@ export function CandidatesPage() {
   );
   const { data: options } = useData<Options>('/options');
   const search = params.get('q') || '';
-  const rows = (data || []).filter(
+  const tabRows = (data || []).filter((c) => matchesCandidateTab(c, tab));
+  const rows = tabRows.filter(
     (c) =>
       (!status || c.status === status) &&
-      (!activity || c.active === (activity === 'ACTIVE')) &&
-      (!tab || c.jobStatus === tab) &&
       `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName}`
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -145,10 +149,11 @@ export function CandidatesPage() {
           <div className="tabs">
             {[
               { value: '', label: 'All candidates' },
-              ...['AVAILABLE', 'IN_INTERVIEW', 'HIRED'].map((value) => ({
+              ...['IN_INTERVIEW', 'HIRED'].map((value) => ({
                 value,
                 label: labels[value],
               })),
+              { value: 'DEACTIVATED', label: 'Deactivated' },
             ].map(({ value, label }) => (
               <button
                 key={value}
@@ -156,7 +161,7 @@ export function CandidatesPage() {
                 onClick={() => setTab(value)}
               >
                 {label}
-                <span>{(data || []).filter((c) => !value || c.jobStatus === value).length}</span>
+                <span>{(data || []).filter((c) => matchesCandidateTab(c, value)).length}</span>
               </button>
             ))}
           </div>
@@ -172,14 +177,6 @@ export function CandidatesPage() {
             placeholder="Search name, role, or tech stack…"
           />
           <div className="toolbar-controls">
-            <select
-              aria-label="Filter by candidate activity"
-              value={activity}
-              onChange={(event) => setActivity(event.target.value)}
-            >
-              <option value="">Active and inactive</option>
-              <SelectOptions values={['ACTIVE', 'INACTIVE']} />
-            </select>
             <select
               aria-label="Filter by verification"
               value={status}
@@ -323,7 +320,7 @@ export function CandidatesPage() {
             </div>
             <div className="table-footer">
               <span>
-                Showing {rows.length} of {data!.length} candidates
+                Showing {rows.length} of {tabRows.length} candidates
               </span>
               <span>Good people. All in one place.</span>
             </div>
