@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BriefcaseBusiness,
   CalendarClock,
+  CircleAlert,
   Download,
   Landmark,
   MapPin,
@@ -13,7 +14,7 @@ import type { Job, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
 import { nextUnconfirmedPayDate, paymentReminders } from '../../shared/pay';
 import { dateInZone, formatDate } from '../../shared/time';
-import { useCurrentTime, useData, useTimeZone } from '../hooks';
+import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
 import { queryString } from '../api';
 import {
   Avatar,
@@ -30,6 +31,7 @@ import { JobForm } from '../forms';
 import { PaymentReminders } from '../PaymentReminders';
 
 export function JobsPage() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const timeZone = useTimeZone();
   const now = useCurrentTime();
@@ -230,15 +232,35 @@ export function JobsPage() {
                         )}
                       </td>
                       <td>
-                        <div className="person-cell">
+                        <Link
+                          to={
+                            j.ownerId === user!.id
+                              ? '/settings'
+                              : `/users?memberId=${encodeURIComponent(j.ownerId)}`
+                          }
+                          className="person-cell person-button"
+                          title={`View ${j.ownerName}'s member details`}
+                        >
                           <Avatar name={j.ownerName} photo={j.ownerAvatar} size="small" />
                           <div>
                             <strong>{j.ownerName}</strong>
                             <small>{j.adminName}</small>
                           </div>
-                        </div>
+                        </Link>
                       </td>
-                      <td>{j.candidateName || <span className="muted">No candidate</span>}</td>
+                      <td>
+                        {j.candidateId && j.candidateName ? (
+                          <Link
+                            to={`/candidates?candidateId=${encodeURIComponent(j.candidateId)}`}
+                            className="text-link"
+                            title={`View ${j.candidateName}'s candidate details`}
+                          >
+                            {j.candidateName}
+                          </Link>
+                        ) : (
+                          <span className="muted">No candidate</span>
+                        )}
+                      </td>
                       <td>
                         <Badge value={j.backgroundCheck} />
                       </td>
@@ -251,9 +273,16 @@ export function JobsPage() {
                       </td>
                       <td>
                         <span className="pay-frequency">{labels[j.payFrequency]}</span>
-                        <span className="job-bank" title={j.bankName || 'Bank not added'}>
-                          <Landmark size={13} aria-hidden="true" />
-                          <span>{j.bankName || 'Bank not added'}</span>
+                        <span
+                          className={`job-bank${j.bankName?.trim() ? '' : ' bank-missing'}`}
+                          title={j.bankName?.trim() || 'Bank Not Added'}
+                        >
+                          {j.bankName?.trim() ? (
+                            <Landmark size={13} aria-hidden="true" />
+                          ) : (
+                            <CircleAlert size={13} aria-hidden="true" />
+                          )}
+                          <span>{j.bankName?.trim() || 'Bank Not Added'}</span>
                         </span>
                         <small className="next-pay">
                           {j.nextPayDate ? `Next: ${payDate(j.nextPayDate)}` : 'Set pay dates'}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   Camera,
@@ -32,6 +32,7 @@ import { MemberPasswordForm } from '../MemberPassword';
 
 export function UsersPage() {
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const { data, loading, error, retry } = useData<User[]>('/users');
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
@@ -53,6 +54,18 @@ export function UsersPage() {
     user!.role !== 'USER' &&
     u.role !== 'SUPER_ADMIN' &&
     (user!.role === 'SUPER_ADMIN' || u.adminId === user!.id);
+  const memberId = params.get('memberId');
+  const linkedMember = data?.find((member) => member.id === memberId);
+  const accessibleMember = linkedMember && canEdit(linkedMember) ? linkedMember : undefined;
+  const activeEditor = editor ?? (!error ? accessibleMember : undefined);
+  const closeEditor = () => {
+    setEditor(null);
+    if (memberId) {
+      const next = new URLSearchParams(params);
+      next.delete('memberId');
+      setParams(next, { replace: true });
+    }
+  };
   const canChangeAvatar = (u: User) =>
     u.id === user!.id ||
     user!.role === 'SUPER_ADMIN' ||
@@ -116,6 +129,9 @@ export function UsersPage() {
           )
         }
       />
+      {memberId && !loading && !error && !accessibleMember && (
+        <ErrorState message="This member is no longer available or you do not have access to edit it." />
+      )}
       {requests.length > 0 && (
         <section className="panel approval-panel" aria-label="Pending registrations">
           <div className="panel-heading">
@@ -332,8 +348,12 @@ export function UsersPage() {
           </>
         )}
       </section>
-      {editor && (
-        <UserForm member={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} />
+      {activeEditor && (
+        <UserForm
+          key={activeEditor === 'new' ? 'new' : activeEditor.id}
+          member={activeEditor === 'new' ? undefined : activeEditor}
+          onClose={closeEditor}
+        />
       )}
       {avatarEditor && (
         <MemberAvatarForm member={avatarEditor} onClose={() => setAvatarEditor(null)} />

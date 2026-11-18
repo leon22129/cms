@@ -51,6 +51,17 @@ export function CandidatesPage() {
     `/candidates${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
   );
   const { data: options } = useData<Options>('/options');
+  const candidateId = params.get('candidateId');
+  const linkedCandidate = data?.find((candidate) => candidate.id === candidateId);
+  const activeEditor = editor ?? (!error ? linkedCandidate : undefined);
+  const closeEditor = () => {
+    setEditor(null);
+    if (candidateId) {
+      const next = new URLSearchParams(params);
+      next.delete('candidateId');
+      setParams(next, { replace: true });
+    }
+  };
   const search = params.get('q') || '';
   const tabRows = (data || []).filter((c) => matchesCandidateTab(c, tab));
   const rows = tabRows.filter(
@@ -151,6 +162,9 @@ export function CandidatesPage() {
         </div>
         <ScopeFilters options={options} />
       </div>
+      {candidateId && !loading && !error && !linkedCandidate && (
+        <ErrorState message="This candidate is no longer available or you do not have access to it." />
+      )}
       <section className="panel candidates-panel">
         <div className="tabs-row">
           <div className="tabs">
@@ -339,13 +353,14 @@ export function CandidatesPage() {
           </>
         )}
       </section>
-      {editor &&
-        (editor !== 'new' && !canEdit(editor) ? (
-          <CandidateDetails candidate={editor} onClose={() => setEditor(null)} />
+      {activeEditor &&
+        (activeEditor !== 'new' && !canEdit(activeEditor) ? (
+          <CandidateDetails key={activeEditor.id} candidate={activeEditor} onClose={closeEditor} />
         ) : (
           <CandidateForm
-            candidate={editor === 'new' ? undefined : editor}
-            onClose={() => setEditor(null)}
+            key={activeEditor === 'new' ? 'new' : activeEditor.id}
+            candidate={activeEditor === 'new' ? undefined : activeEditor}
+            onClose={closeEditor}
           />
         ))}
     </>

@@ -1,6 +1,15 @@
 .modal.calendar-report-dialog {
   width: 1180px;
 }
+.calendar-report-number {
+  font-weight: 700;
+}
+.calendar-report-number.is-positive {
+  color: var(--theme-blue-text, #1d4ed8);
+}
+.calendar-report-number.is-zero {
+  color: var(--theme-danger-text, #b42318);
+}
 .calendar-report-dates {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;

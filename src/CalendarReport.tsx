@@ -28,6 +28,14 @@ const handlers = [
 type StageColumn = { key: Exclude<keyof CalendarReportStageCounts, 'total'>; label: string };
 type ReportGrouping = 'user' | 'candidate';
 
+function ReportNumber({ value }: { value: number }) {
+  return (
+    <span className={`calendar-report-number ${value > 0 ? 'is-positive' : 'is-zero'}`}>
+      {value}
+    </span>
+  );
+}
+
 function ReportCountCells({
   counts,
   stageColumns,
@@ -39,9 +47,15 @@ function ReportCountCells({
 }) {
   return (
     <>
-      <td className="calendar-report-total-cell">{counts.total}</td>
-      <td>{counts.byCaller.total}</td>
-      <td>{counts.byUser.total}</td>
+      <td className="calendar-report-total-cell">
+        <ReportNumber value={counts.total} />
+      </td>
+      <td>
+        <ReportNumber value={counts.byCaller.total} />
+      </td>
+      <td>
+        <ReportNumber value={counts.byUser.total} />
+      </td>
       {showStages &&
         handlers.flatMap(({ key: handler }) =>
           stageColumns.map(({ key }, index) => (
@@ -49,7 +63,7 @@ function ReportCountCells({
               key={`${handler}-${key}`}
               className={index === 0 ? 'calendar-report-group-start' : ''}
             >
-              {counts[handler][key]}
+              <ReportNumber value={counts[handler][key]} />
             </td>
           )),
         )}
@@ -214,12 +228,16 @@ function CalendarReportResults({
           <dl className="calendar-report-summary" aria-label="Scheduled interview totals">
             <div>
               <dt>Scheduled interviews</dt>
-              <dd>{report.totals.total}</dd>
+              <dd>
+                <ReportNumber value={report.totals.total} />
+              </dd>
             </div>
             {handlers.map(({ key, label }) => (
               <div key={key}>
                 <dt>{label}</dt>
-                <dd>{report.totals[key].total}</dd>
+                <dd>
+                  <ReportNumber value={report.totals[key].total} />
+                </dd>
               </div>
             ))}
           </dl>
@@ -380,7 +398,12 @@ function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[]
                     key={key}
                     className={key === 'total' ? 'calendar-report-total-cell' : undefined}
                   >
-                    {candidates.reduce((total, candidate) => total + candidate.counts[key], 0)}
+                    <ReportNumber
+                      value={candidates.reduce(
+                        (total, candidate) => total + candidate.counts[key],
+                        0,
+                      )}
+                    />
                   </td>
                 ))}
               </tr>
@@ -395,7 +418,7 @@ function CandidateReport({ candidates }: { candidates: CalendarReportCandidate[]
                       key={key}
                       className={key === 'total' ? 'calendar-report-total-cell' : undefined}
                     >
-                      {candidate.counts[key]}
+                      <ReportNumber value={candidate.counts[key]} />
                     </td>
                   ))}
                 </tr>
