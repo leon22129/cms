@@ -150,7 +150,7 @@ export const labels: Record<string, string> = {
   CANCELLED: 'Cancelled',
   ACTIVE: 'Active',
   INACTIVE: 'Inactive',
-  ON_HOLD: 'On hold',
+  ON_HOLD: 'In Background check',
   ENDED: 'Ended',
   PENDING: 'Pending',
   IN_PROGRESS: 'In progress',
