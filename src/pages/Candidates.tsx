@@ -325,7 +325,22 @@ export function CandidatesPage() {
                           title={`This year: ${c.interviewCounts.year}; this month: ${c.interviewCounts.month}; today: ${c.interviewCounts.day} (${timeZone}). All statuses, by interview start date.`}
                           aria-label={`${c.interviewCounts.year} interviews this year, ${c.interviewCounts.month} this month, ${c.interviewCounts.day} today`}
                         >
-                          {`Y-${c.interviewCounts.year}/M-${c.interviewCounts.month}/D-${c.interviewCounts.day}`}
+                          Y-
+                          <strong
+                            className={c.interviewCounts.year > 0 ? 'is-positive' : 'is-zero'}
+                          >
+                            {c.interviewCounts.year}
+                          </strong>
+                          <span className="candidate-interview-separator">/</span>M-
+                          <strong
+                            className={c.interviewCounts.month > 0 ? 'is-positive' : 'is-zero'}
+                          >
+                            {c.interviewCounts.month}
+                          </strong>
+                          <span className="candidate-interview-separator">/</span>D-
+                          <strong className={c.interviewCounts.day > 0 ? 'is-positive' : 'is-zero'}>
+                            {c.interviewCounts.day}
+                          </strong>
                         </span>
                       </td>
                       <td>

@@ -19,7 +19,7 @@ export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_numb
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", a.id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
-export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
+export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition", c.photo AS "candidatePhoto",
   i.handler, i.company, i.role, o.avatar AS "ownerAvatar",
   i.owner_id AS "ownerId", o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status

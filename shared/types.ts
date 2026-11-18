@@ -57,6 +57,7 @@ export interface Interview {
   candidateId: string | null;
   candidateName: string | null;
   candidatePosition: string | null;
+  candidatePhoto?: string | null;
   handler: 'CANDIDATE' | 'MEMBER';
   company: string;
   role: string;

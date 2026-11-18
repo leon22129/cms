@@ -194,7 +194,11 @@ export function InterviewEventPopover({
                 <div className="interview-detail-person">
                   <Avatar
                     name={interviewHandlerName(interview)}
-                    photo={interview.handler === 'MEMBER' ? interview.ownerAvatar : undefined}
+                    photo={
+                      interview.handler === 'MEMBER'
+                        ? interview.ownerAvatar
+                        : interview.candidatePhoto || undefined
+                    }
                     size="small"
                   />
                   <div>

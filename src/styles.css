@@ -1750,7 +1750,20 @@ svg {
 .candidate-interview-count {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--theme-muted, #64735d);
+}
+.candidate-interview-count strong {
+  font-weight: 700;
+}
+.candidate-interview-count .is-positive {
+  color: var(--theme-blue-text, #1d4ed8);
+}
+.candidate-interview-count .is-zero {
+  color: var(--theme-danger-text, #b42318);
+}
+.candidate-interview-separator {
+  padding: 0 3px;
 }
 .candidate-actions {
   display: flex;
