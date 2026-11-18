@@ -187,12 +187,16 @@ export async function runBrowserCheck() {
       'All verification statuses',
       'Testing',
       'Verified',
+      'Senior verified',
+      'Expert verified',
     ]);
     await page.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Verification status').locator('option')).toHaveText([
       'Testing',
       'Verified',
+      'Senior verified',
+      'Expert verified',
     ]);
     await expect(dialog.getByLabel('Job status')).toHaveValue('IN_INTERVIEW');
     await expect(dialog.getByLabel('Job status').locator('option')).toHaveText([

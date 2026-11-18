@@ -13,7 +13,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import type { Candidate, CandidateWithInterviewCounts, Options } from '../../shared/types';
-import { labels } from '../../shared/types';
+import { candidateStatuses, labels } from '../../shared/types';
 import { candidateContacts } from '../../shared/candidate-communication';
 import { dateInZone } from '../../shared/time';
 import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
@@ -214,7 +214,7 @@ export function CandidatesPage() {
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">All verification statuses</option>
-              <SelectOptions values={['TESTING', 'VERIFIED']} />
+              <SelectOptions values={candidateStatuses} />
             </select>
           </div>
         </div>

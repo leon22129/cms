@@ -20,7 +20,13 @@ export interface User {
   teamMemberCount?: number;
   createdAt?: string;
 }
-export type CandidateStatus = 'TESTING' | 'VERIFIED';
+export const candidateStatuses = [
+  'TESTING',
+  'VERIFIED',
+  'SENIOR_VERIFIED',
+  'EXPERT_VERIFIED',
+] as const;
+export type CandidateStatus = (typeof candidateStatuses)[number];
 export type JobStatus = 'IN_INTERVIEW' | 'HIRED';
 export interface Candidate {
   id: string;
@@ -150,6 +156,8 @@ export const labels: Record<string, string> = {
   USER: 'User',
   TESTING: 'Testing',
   VERIFIED: 'Verified',
+  SENIOR_VERIFIED: 'Senior verified',
+  EXPERT_VERIFIED: 'Expert verified',
   IN_INTERVIEW: 'In interview',
   HIRED: 'Hired',
   SCHEDULED: 'Scheduled',

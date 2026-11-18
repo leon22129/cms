@@ -7,7 +7,7 @@ import path from 'node:path';
 import pg from 'pg';
 
 test(
-  'candidate status upgrades retire old choices and preserve profiles',
+  'candidate status upgrades preserve profiles and support current verification levels',
   {
     skip: !process.env.TEST_DATABASE_URL,
   },
@@ -158,6 +158,43 @@ test(
       await assert.rejects(
         db.query("UPDATE candidates SET job_status='' WHERE id=$1", [before[0].id]),
         { code: '23514' },
+      );
+      const beforeLevels = (await db.query('SELECT * FROM candidates ORDER BY id')).rows;
+      await db.query(
+        await readFile(
+          path.join(migrations, '20261118070000_candidate_verification_levels', 'migration.sql'),
+          'utf8',
+        ),
+      );
+      assert.deepEqual((await db.query('SELECT * FROM candidates ORDER BY id')).rows, beforeLevels);
+      for (const status of ['TESTING', 'VERIFIED', 'SENIOR_VERIFIED', 'EXPERT_VERIFIED']) {
+        assert.equal(
+          (
+            await db.query('UPDATE candidates SET status=$1 WHERE id=$2 RETURNING status', [
+              status,
+              before[0].id,
+            ])
+          ).rows[0].status,
+          status,
+        );
+        assert.equal(
+          (
+            await db.query(
+              "INSERT INTO candidates(name,position,owner_id,status) VALUES('Verification level','Engineer',$1,$2) RETURNING status",
+              [owner, status],
+            )
+          ).rows[0].status,
+          status,
+        );
+      }
+      for (const status of ['', 'UNKNOWN'])
+        await assert.rejects(
+          db.query('UPDATE candidates SET status=$1 WHERE id=$2', [status, before[0].id]),
+          { code: '23514' },
+        );
+      assert.equal(
+        (await db.query('SELECT candidate_id FROM interviews')).rows[0].candidate_id,
+        before[0].id,
       );
     } finally {
       await db.query('ROLLBACK');

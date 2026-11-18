@@ -176,7 +176,7 @@ export function Field({
     </label>
   );
 }
-export function SelectOptions({ values }: { values: string[] }) {
+export function SelectOptions({ values }: { values: readonly string[] }) {
   return (
     <>
       {values.map((v) => (

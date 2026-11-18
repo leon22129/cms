@@ -1353,6 +1353,16 @@ svg {
   background: var(--theme-surface-tint, #edf4e5);
   color: var(--theme-green-text, #809861);
 }
+.badge-senior_verified {
+  background: var(--theme-blue-soft, #e7efff);
+  color: var(--theme-blue-text, #1d4ed8);
+  font-weight: 600;
+}
+.badge-expert_verified {
+  background: var(--theme-purple-soft, #f0e7ff);
+  color: var(--theme-purple-text, #6d28d9);
+  font-weight: 600;
+}
 .badge-admin,
 .badge-in_interview,
 .badge-in_progress,

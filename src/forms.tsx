@@ -3,6 +3,7 @@ import { InterviewStepPicker } from './InterviewStepPicker';
 import { Link } from 'react-router-dom';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
+import { candidateStatuses } from '../shared/types';
 import type { CalendarSlot } from '../shared/calendar-selection';
 import { nextPayDate } from '../shared/pay';
 import { adminTeamId } from '../shared/ownership';
@@ -286,7 +287,7 @@ export function CandidateForm({
             <FormSection title="Progress">
               <Field label="Verification status">
                 <select value={form.status} onChange={(e) => set('status', e.target.value)}>
-                  <SelectOptions values={['TESTING', 'VERIFIED']} />
+                  <SelectOptions values={candidateStatuses} />
                 </select>
               </Field>
               <Field label="Job status">

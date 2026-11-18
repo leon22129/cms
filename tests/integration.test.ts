@@ -783,24 +783,31 @@ check('candidate job status defaults to In interview and cannot be empty', async
   }
 });
 
-check('candidate verification accepts only Testing and Verified', async () => {
-  const input = candidateData(ids.userA);
-  const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
-  const route = `/api/candidates/${id}`;
-  try {
-    for (const status of ['VERIFIED', 'TESTING']) {
-      await put(userA, route, { ...input, status }).expect(200);
-      const saved = (await userA.agent.get('/api/candidates').expect(200)).body.find(
-        (c: { id: string }) => c.id === id,
-      );
-      assert.equal(saved.status, status);
+check(
+  'candidate verification supports Testing, Verified, Senior verified, and Expert verified',
+  async () => {
+    const input = candidateData(ids.userA);
+    const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
+    const route = `/api/candidates/${id}`;
+    const createdIds = [id];
+    try {
+      for (const status of ['VERIFIED', 'SENIOR_VERIFIED', 'EXPERT_VERIFIED', 'TESTING']) {
+        await put(userA, route, { ...input, status }).expect(200);
+        const created = await post(userA, '/api/candidates', { ...input, status }).expect(201);
+        createdIds.push(created.body.id);
+        const saved = (await userA.agent.get('/api/candidates').expect(200)).body;
+        for (const candidateId of [id, created.body.id])
+          assert.equal(saved.find((c: { id: string }) => c.id === candidateId).status, status);
+      }
+      for (const status of ['', null, 'UNKNOWN']) {
+        await put(userA, route, { ...input, status }).expect(400);
+        await post(userA, '/api/candidates', { ...input, status }).expect(400);
+      }
+    } finally {
+      await db.query('DELETE FROM candidates WHERE id=ANY($1::uuid[])', [createdIds]);
     }
-    await put(userA, route, { ...input, status: 'SENIOR_VERIFIED' }).expect(400);
-    await post(userA, '/api/candidates', { ...input, status: 'SENIOR_VERIFIED' }).expect(400);
-  } finally {
-    await userA.agent.delete(route).set('X-CSRF-Token', userA.csrf).expect(200);
-  }
-});
+  },
+);
 
 check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
   await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);

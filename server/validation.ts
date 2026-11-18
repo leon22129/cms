@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isTimeZone } from '../shared/time';
+import { candidateStatuses } from '../shared/types';
 
 const short = (max: number) => z.string().trim().max(max);
 const required = (max: number) => short(max).min(1, 'This field is required.');
@@ -82,7 +83,7 @@ export const candidateSchema = z.object({
   position: required(160),
   stacks: z.array(required(50)).max(20),
   ownerId: uuid,
-  status: z.enum(['TESTING', 'VERIFIED']),
+  status: z.enum(candidateStatuses),
   jobStatus: z.enum(['IN_INTERVIEW', 'HIRED']).optional(),
   workingHours: short(4000).default(''),
   photo: avatarSchema.default(''),
