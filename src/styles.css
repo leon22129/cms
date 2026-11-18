@@ -1901,8 +1901,10 @@ svg {
 .payday-alert-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 15px;
   color: var(--theme-amber-text, #886015);
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 .payday-alert-heading > svg {
   flex-shrink: 0;
@@ -1921,7 +1923,7 @@ svg {
   align-items: center;
   flex-shrink: 0;
   gap: 8px;
-  font-size: 14px;
+  font-size: 18px;
 }
 .payday-alert-heading h2 > span {
   padding: 1px 6px;
