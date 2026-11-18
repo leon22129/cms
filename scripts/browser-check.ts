@@ -789,8 +789,11 @@ export async function runBrowserCheck() {
     await expect(followingPayment).toContainText('Payment in 7 days');
     await adminCalendar.goto(`${origin}/jobs`);
     const adminReminders = adminCalendar.getByRole('region', { name: /^Payday reminders/ });
-    await expect(adminReminders.getByText('Browser Company', { exact: true })).toBeVisible();
-    await expect(adminCalendar.getByRole('region', { name: /^Confirmed payments/ })).toBeVisible();
+    await expect(
+      adminCalendar.locator('.jobs-table').getByText('Browser Company', { exact: true }),
+    ).toBeVisible();
+    await expect(adminReminders).toHaveCount(0);
+    await expect(adminCalendar.getByRole('region', { name: /^Confirmed payments/ })).toHaveCount(0);
     await expect(adminCalendar.locator('.payment-actions button, .payment-correction')).toHaveCount(
       0,
     );
@@ -798,15 +801,193 @@ export async function runBrowserCheck() {
     await expect(followingPayment).toHaveClass(/payday-rejected/);
     await adminCalendar.reload();
     await expect(
-      adminReminders.locator('.payday-rejected').filter({ hasText: 'Browser Company' }),
+      adminCalendar.locator('.jobs-table').getByText('Browser Company', { exact: true }),
     ).toBeVisible();
+    await expect(adminReminders).toHaveCount(0);
+    await expect(adminCalendar.getByRole('region', { name: /^Confirmed payments/ })).toHaveCount(0);
     await expect(adminCalendar.locator('.payment-actions button, .payment-correction')).toHaveCount(
       0,
     );
     await adminCalendar.screenshot({
-      path: '.tmp/browser/payment-readonly-admin.png',
+      path: '.tmp/browser/payment-hidden-admin.png',
       fullPage: true,
     });
+    // An admin can create and edit their own candidate and link it to their own job.
+    await adminCalendar.goto(`${origin}/candidates`);
+    await adminCalendar.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
+    let adminDialog = adminCalendar.getByRole('dialog');
+    await expect(adminDialog.getByLabel('Owner', { exact: true })).toHaveValue(ids.adminA);
+    await adminDialog
+      .getByLabel('Full name *', { exact: true })
+      .fill('Admin-owned Browser Candidate');
+    await adminDialog.getByLabel('Position *', { exact: true }).fill('Engineer');
+    await adminDialog.getByRole('button', { name: 'Add candidate', exact: true }).click();
+    await expect(adminDialog).toHaveCount(0);
+    await adminCalendar.getByLabel('Filter by owner', { exact: true }).selectOption(ids.adminA);
+    await expect(adminCalendar.locator('.candidate-table tbody tr')).toHaveCount(1);
+    await adminCalendar.reload();
+    await adminCalendar
+      .getByRole('button', { name: 'Edit Admin-owned Browser Candidate', exact: true })
+      .click();
+    await expect(adminDialog.getByLabel('Owner', { exact: true })).toHaveValue(ids.adminA);
+    await expect(
+      adminDialog.getByLabel('Owner', { exact: true }).locator(`option[value="${ids.userA}"]`),
+    ).toHaveCount(1);
+    await adminDialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    const ownCandidates = await (
+      await adminCalendar.request.get(`${origin}/api/candidates?ownerId=${ids.adminA}`)
+    ).json();
+    const ownCandidateId = ownCandidates.find(
+      (candidate: { name: string }) => candidate.name === 'Admin-owned Browser Candidate',
+    ).id;
+    await adminCalendar.goto(`${origin}/jobs`);
+    await adminCalendar.getByRole('button', { name: 'Add job', exact: true }).first().click();
+    adminDialog = adminCalendar.getByRole('dialog');
+    await expect(adminDialog.getByLabel('Owner', { exact: true })).toHaveValue(ids.adminA);
+    await adminDialog.getByLabel('Company *', { exact: true }).fill('Admin-owned Browser Job');
+    await adminDialog.getByLabel('Role *', { exact: true }).fill('Engineer');
+    await adminDialog.getByLabel('Candidate', { exact: true }).selectOption(ownCandidateId);
+    const adminPayday = await adminDialog.getByLabel('Start date *').inputValue();
+    await adminDialog.getByLabel('Pay frequency').selectOption('WEEKLY');
+    await adminDialog
+      .getByLabel('First / reference pay date *', { exact: false })
+      .fill(adminPayday);
+    await adminDialog.getByRole('button', { name: 'Add job', exact: true }).click();
+    await expect(adminDialog).toHaveCount(0);
+    await adminCalendar.getByLabel('Filter by owner', { exact: true }).selectOption(ids.adminA);
+    await expect(adminCalendar.locator('.jobs-table tbody tr')).toHaveCount(1);
+    await expect(adminCalendar.locator('.jobs-table a.person-cell')).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    await expect(
+      adminReminders.getByText('Admin-owned Browser Job', { exact: true }),
+    ).toBeVisible();
+    await expect(adminCalendar.locator('.payment-actions button, .payment-correction')).toHaveCount(
+      0,
+    );
+    await adminCalendar.reload();
+    await adminCalendar
+      .getByRole('button', { name: 'Edit Admin-owned Browser Job job', exact: true })
+      .click();
+    await expect(adminDialog.getByLabel('Owner', { exact: true })).toHaveValue(ids.adminA);
+    await expect(adminDialog.getByLabel('Candidate', { exact: true })).toHaveValue(ownCandidateId);
+    await adminDialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await adminCalendar.screenshot({ path: '.tmp/browser/admin-owned-job.png', fullPage: true });
+    const ownJobs = await (
+      await adminCalendar.request.get(`${origin}/api/jobs?ownerId=${ids.adminA}`)
+    ).json();
+    const ownJobId = ownJobs.find(
+      (job: { company: string }) => job.company === 'Admin-owned Browser Job',
+    ).id;
+    const adminSession = await (
+      await adminCalendar.request.get(`${origin}/api/auth/session`)
+    ).json();
+    // Team jobs remain manageable, but only the admin's own jobs produce reminders.
+    await adminCalendar.getByLabel('Filter by owner', { exact: true }).selectOption('');
+    await expect(
+      adminCalendar.locator('.jobs-table').getByText('Browser Company', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      adminReminders.getByText('Admin-owned Browser Job', { exact: true }),
+    ).toBeVisible();
+    await expect(adminReminders.getByText('Browser Company', { exact: true })).toHaveCount(0);
+    const superSession = await (await page.request.get(`${origin}/api/auth/session`)).json();
+    for (const [status, expectedStatus] of [
+      ['REJECTED', 'PENDING'],
+      ['CONFIRMED', 'REJECTED'],
+    ]) {
+      const response = await page.request.put(
+        `${origin}/api/jobs/${ownJobId}/payments/${adminPayday}`,
+        {
+          headers: { 'X-CSRF-Token': superSession.csrfToken },
+          data: { status, expectedStatus },
+        },
+      );
+      expect(response.status()).toBe(200);
+      await adminCalendar.reload();
+      const section =
+        status === 'CONFIRMED'
+          ? adminCalendar.getByRole('region', { name: /^Confirmed payments/ })
+          : adminReminders;
+      await expect(section.getByText('Admin-owned Browser Job', { exact: true })).toBeVisible();
+      await expect(
+        adminCalendar.locator('.payment-sections').getByText('Browser Company', { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        adminCalendar.locator('.payment-actions button, .payment-correction'),
+      ).toHaveCount(0);
+    }
+    await adminCalendar.screenshot({
+      path: '.tmp/browser/admin-own-payment-reminders.png',
+      fullPage: true,
+    });
+    await adminCalendar.goto(origin);
+    await expect(adminCalendar.locator('.pay-card')).toHaveCount(1);
+    await expect(adminCalendar.locator('.pay-card')).toContainText('Admin-owned Browser Job');
+
+    // Both candidate and self-attended interviews default to the admin as scheduler.
+    await adminCalendar.goto(`${origin}/calendar?view=agenda`);
+    for (const handler of ['CANDIDATE', 'MEMBER']) {
+      await adminCalendar
+        .getByRole('button', { name: 'Schedule interview', exact: true })
+        .first()
+        .click();
+      await expect(adminDialog.getByLabel('Scheduler', { exact: true })).toHaveValue(ids.adminA);
+      await adminDialog.getByLabel('Interview name *').fill(`Admin ${handler} interview`);
+      await adminDialog.getByLabel('Company name *').fill('Admin interview company');
+      await adminDialog.getByLabel('Role *', { exact: true }).fill('Engineer');
+      await adminDialog.getByLabel('Interview handler', { exact: true }).selectOption(handler);
+      if (handler === 'CANDIDATE') {
+        await adminDialog.getByLabel('Candidate', { exact: true }).selectOption(ownCandidateId);
+        // Switching between an admin and their team member keeps the same-team candidate selected.
+        await adminDialog.getByLabel('Scheduler', { exact: true }).selectOption(ids.userA);
+        await expect(adminDialog.getByLabel('Candidate', { exact: true })).toHaveValue(
+          ownCandidateId,
+        );
+        await adminDialog.getByLabel('Scheduler', { exact: true }).selectOption(ids.adminA);
+        await expect(adminDialog.getByLabel('Candidate', { exact: true })).toHaveValue(
+          ownCandidateId,
+        );
+      } else {
+        await expect(adminDialog.getByLabel('Candidate', { exact: true })).toHaveCount(0);
+        await expect(adminDialog.getByRole('option', { name: 'Myself', exact: true })).toHaveCount(
+          1,
+        );
+      }
+      await adminDialog.getByRole('button', { name: 'Schedule interview', exact: true }).click();
+      if (handler === 'CANDIDATE')
+        await adminCalendar
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Continue anyway' })
+          .click();
+      await expect(adminDialog).toHaveCount(0);
+    }
+    await adminCalendar.getByLabel('Filter by member', { exact: true }).selectOption(ids.adminA);
+    await expect(adminCalendar.locator('.agenda-row')).toHaveCount(2);
+    await adminCalendar.reload();
+    await expect(adminCalendar.locator('.agenda-row')).toHaveCount(2);
+    await adminCalendar.getByRole('button', { name: 'Detail report', exact: true }).click();
+    await expect(adminCalendar.locator('.calendar-report-summary dd')).toHaveText(['2', '1', '1']);
+    await adminCalendar.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await adminCalendar.screenshot({
+      path: '.tmp/browser/admin-own-interviews.png',
+      fullPage: true,
+    });
+    const adminInterviews = await (
+      await adminCalendar.request.get(`${origin}/api/interviews?ownerId=${ids.adminA}`)
+    ).json();
+    expect(adminInterviews).toHaveLength(2);
+    for (const route of [
+      ...adminInterviews.map((interview: { id: string }) => `interviews/${interview.id}`),
+      `jobs/${ownJobId}`,
+      `candidates/${ownCandidateId}`,
+    ]) {
+      const response = await adminCalendar.request.delete(`${origin}/api/${route}`, {
+        headers: { 'X-CSRF-Token': adminSession.csrfToken },
+      });
+      expect(response.status()).toBe(200);
+    }
     await adminCalendar.close();
     await page.screenshot({ path: '.tmp/browser/payment-decisions-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();

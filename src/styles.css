@@ -1945,7 +1945,7 @@ svg {
   border-top: 1px solid var(--theme-amber-border, #eadfc8);
 }
 .payday-alert-list li + li {
-  margin-top: 4px;
+  margin-top: 8px;
   border-top: 1px solid var(--theme-amber-border, #efe5d2);
 }
 .payday-alert-item {

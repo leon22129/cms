@@ -286,7 +286,10 @@ export function DashboardPage() {
                 <div className="panel-heading">
                   <div>
                     <h2>Upcoming pay dates</h2>
-                    <p>Upcoming paydays for your users' jobs.</p>
+                    <p>
+                      Upcoming paydays for {user!.role === 'SUPER_ADMIN' ? 'all jobs' : 'your jobs'}
+                      .
+                    </p>
                   </div>
                   <Link to={`/jobs${filters}`} className="text-link">
                     All jobs <ArrowRight size={14} />

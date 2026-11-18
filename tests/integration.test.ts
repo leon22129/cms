@@ -390,6 +390,288 @@ check('only admins and super admins can access the member directory', async () =
     assert.equal(typeof candidate.ownerName, 'string');
   }
 });
+check(
+  'admins own candidates and jobs within their team while user permissions stay scoped',
+  async () => {
+    const candidateIds: string[] = [];
+    const jobIds: string[] = [];
+    const interviewIds: string[] = [];
+    const input = {
+      ...candidateData(ids.adminA),
+      name: 'Admin-owned candidate',
+      workingHours: '00:00-24:00, UTC',
+    };
+    try {
+      const c = (await post(adminA, '/api/candidates', input).expect(201)).body.id;
+      candidateIds.push(c);
+      const jobInput = { ...jobData(c, ids.adminA), company: 'Admin-owned job' };
+      const j = (await post(adminA, '/api/jobs', jobInput).expect(201)).body.id;
+      jobIds.push(j);
+      const adminOverview = (await adminA.agent.get('/api/dashboard').expect(200)).body;
+      assert.deepEqual(
+        adminOverview.upcomingPay.map((job: { id: string }) => job.id),
+        [j],
+      );
+      assert.ok((await adminA.agent.get('/api/jobs').expect(200)).body.length > 1);
+      assert.deepEqual(
+        (await adminA.agent.get(`/api/dashboard?ownerId=${ids.userA}`).expect(200)).body
+          .upcomingPay,
+        [],
+      );
+      for (const login of [adminA, root]) {
+        const candidates = (
+          await login.agent
+            .get(`/api/candidates?adminId=${ids.adminA}&ownerId=${ids.adminA}`)
+            .expect(200)
+        ).body;
+        assert.equal(candidates.length, 1);
+        assert.equal(candidates[0].id, c);
+        assert.equal(candidates[0].adminId, ids.adminA);
+        assert.equal(candidates[0].adminName, 'Maya Chen');
+        const jobs = (
+          await login.agent.get(`/api/jobs?adminId=${ids.adminA}&ownerId=${ids.adminA}`).expect(200)
+        ).body;
+        assert.equal(jobs.length, 1);
+        assert.equal(jobs[0].id, j);
+        assert.equal(jobs[0].ownerId, ids.adminA);
+        assert.equal(jobs[0].adminId, ids.adminA);
+        const dashboard = (
+          await login.agent.get(`/api/dashboard?ownerId=${ids.adminA}`).expect(200)
+        ).body;
+        assert.equal(dashboard.stats.candidates, 1);
+        assert.equal(dashboard.stats.activeJobs, 1);
+        assert.equal(dashboard.upcomingPay[0].id, j);
+      }
+      const options = (await adminA.agent.get('/api/options').expect(200)).body;
+      assert.ok(options.admins.some((member: { id: string }) => member.id === ids.adminA));
+      assert.ok(!options.admins.some((member: { id: string }) => member.id === ids.adminB));
+      assert.equal(
+        options.candidates.find((candidate: { id: string }) => candidate.id === c).adminId,
+        ids.adminA,
+      );
+      for (const login of [userA, userA2]) {
+        assert.equal(
+          (await login.agent.get(`/api/candidates?ownerId=${ids.adminA}`).expect(200)).body[0].id,
+          c,
+        );
+        assert.ok(
+          (await login.agent.get('/api/options').expect(200)).body.candidates.some(
+            (candidate: { id: string }) => candidate.id === c,
+          ),
+        );
+        assert.deepEqual(
+          (await login.agent.get(`/api/jobs?ownerId=${ids.adminA}`).expect(200)).body,
+          [],
+        );
+        await put(login, `/api/candidates/${c}`, input).expect(404);
+        await put(login, `/api/jobs/${j}`, jobInput).expect(404);
+        await login.agent
+          .delete(`/api/candidates/${c}`)
+          .set('X-CSRF-Token', login.csrf)
+          .expect(404);
+        await login.agent.delete(`/api/jobs/${j}`).set('X-CSRF-Token', login.csrf).expect(404);
+        await post(login, '/api/candidates', input).expect(403);
+        await post(login, '/api/jobs', jobInput).expect(403);
+      }
+      assert.deepEqual(
+        (await userB.agent.get(`/api/candidates?ownerId=${ids.adminA}`).expect(200)).body,
+        [],
+      );
+      assert.deepEqual(
+        (await userB.agent.get(`/api/jobs?ownerId=${ids.adminA}`).expect(200)).body,
+        [],
+      );
+      await post(adminA, '/api/candidates', candidateData(ids.adminB)).expect(403);
+      await post(adminA, '/api/jobs', jobData(null, ids.adminB)).expect(403);
+      await post(root, '/api/candidates', candidateData(ids.root)).expect(403);
+      await post(root, '/api/jobs', jobData(null, ids.root)).expect(403);
+
+      // The team's users can schedule and link the admin's shared candidate on their own records.
+      interviewIds.push(
+        (await post(userA, '/api/interviews', interviewData(c, ids.userA)).expect(201)).body.id,
+      );
+      jobIds.push((await post(userA, '/api/jobs', jobData(c, ids.userA)).expect(201)).body.id);
+      await post(userB, '/api/interviews', interviewData(c, ids.userB)).expect(403);
+      await post(userB, '/api/jobs', jobData(c, ids.userB)).expect(403);
+      await post(root, '/api/jobs', jobData(c, ids.adminB)).expect(403);
+      await post(adminA, '/api/jobs', jobData(ids.candidates[3], ids.adminA)).expect(403);
+
+      // Ownership can move between the admin and their users without changing the candidate's team.
+      await put(adminA, `/api/candidates/${c}`, { ...input, ownerId: ids.userA }).expect(200);
+      await put(adminA, `/api/candidates/${c}`, input).expect(200);
+      await put(root, `/api/candidates/${c}`, { ...input, ownerId: ids.adminB }).expect(400);
+      await put(adminA, `/api/jobs/${j}`, {
+        ...jobInput,
+        ownerId: ids.userA,
+        bankName: 'Updated Bank',
+      }).expect(200);
+      await put(adminA, `/api/jobs/${j}`, { ...jobInput, bankName: 'Updated Bank' }).expect(200);
+      assert.equal(
+        (await adminA.agent.get(`/api/jobs?ownerId=${ids.adminA}`).expect(200)).body[0].bankName,
+        'Updated Bank',
+      );
+
+      // Payment decisions remain restricted even for an admin's own job.
+      const payment = { status: 'CONFIRMED', expectedStatus: 'PENDING' };
+      await put(adminA, `/api/jobs/${j}/payments/2026-12-01`, payment).expect(403);
+      await put(root, `/api/jobs/${j}/payments/2026-12-01`, payment).expect(200);
+      assert.equal(
+        (await root.agent.get(`/api/jobs?ownerId=${ids.adminA}`).expect(200)).body[0].payments[0]
+          .status,
+        'CONFIRMED',
+      );
+
+      const other = (await post(root, '/api/candidates', candidateData(ids.adminB)).expect(201))
+        .body.id;
+      candidateIds.push(other);
+      const otherJob = (await post(root, '/api/jobs', jobData(other, ids.adminB)).expect(201)).body
+        .id;
+      jobIds.push(otherJob);
+      await put(adminA, `/api/candidates/${other}`, candidateData(ids.adminA)).expect(404);
+      await put(adminA, `/api/jobs/${otherJob}`, jobData(null, ids.adminA)).expect(404);
+      assert.deepEqual(
+        (await adminA.agent.get(`/api/candidates?adminId=${ids.adminB}`).expect(200)).body,
+        [],
+      );
+      assert.deepEqual(
+        (await adminA.agent.get(`/api/jobs?ownerId=${ids.adminB}`).expect(200)).body,
+        [],
+      );
+
+      // Database guards still reject unsupported owners independently of API validation.
+      await assert.rejects(
+        db.query('UPDATE candidates SET owner_id=$1 WHERE id=$2', [ids.root, c]),
+        { code: '23514', constraint: 'records_owner_role' },
+      );
+      await assert.rejects(db.query('UPDATE jobs SET owner_id=$1 WHERE id=$2', [ids.root, j]), {
+        code: '23514',
+        constraint: 'records_owner_role',
+      });
+      await assert.rejects(
+        db.query('UPDATE interviews SET owner_id=$1 WHERE id=$2', [ids.root, interviewIds[0]]),
+        { code: '23514', constraint: 'records_owner_role' },
+      );
+      await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query('DELETE FROM jobs WHERE id=ANY($1::uuid[])', [
+        jobIds.filter((id) => id !== j),
+      ]);
+      await adminA.agent.delete(`/api/jobs/${j}`).set('X-CSRF-Token', adminA.csrf).expect(200);
+      await adminA.agent
+        .delete(`/api/candidates/${c}`)
+        .set('X-CSRF-Token', adminA.csrf)
+        .expect(200);
+    } finally {
+      await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query('DELETE FROM jobs WHERE id=ANY($1::uuid[])', [jobIds]);
+      await db.query('DELETE FROM candidates WHERE id=ANY($1::uuid[])', [candidateIds]);
+    }
+  },
+);
+
+check(
+  'admins schedule their own interviews with team candidates or themselves and retain team boundaries',
+  async () => {
+    const records: string[] = [];
+    const input = { ...interviewData(ids.candidates[0], ids.adminA), confirmAvailability: true };
+    try {
+      const own = (await post(adminA, '/api/interviews', input).expect(201)).body.id;
+      records.push(own);
+      const self = (
+        await post(adminA, '/api/interviews', interviewData(null, ids.adminA)).expect(201)
+      ).body.id;
+      records.push(self);
+      const other = (
+        await post(root, '/api/interviews', interviewData(null, ids.adminB)).expect(201)
+      ).body.id;
+      records.push(other);
+      for (const login of [adminA, root]) {
+        const ownInterviews = (
+          await login.agent
+            .get(`/api/interviews?adminId=${ids.adminA}&ownerId=${ids.adminA}`)
+            .expect(200)
+        ).body;
+        assert.deepEqual(
+          ownInterviews.map((interview: { id: string }) => interview.id).sort(),
+          [own, self].sort(),
+        );
+        assert.ok(
+          ownInterviews.every(
+            (interview: { ownerId: string; adminId: string; adminName: string }) =>
+              interview.ownerId === ids.adminA &&
+              interview.adminId === ids.adminA &&
+              interview.adminName === 'Maya Chen',
+          ),
+        );
+        const candidateCalendar = (
+          await login.agent
+            .get(`/api/interviews?candidateId=${ids.candidates[0]}&ownerId=${ids.adminA}`)
+            .expect(200)
+        ).body;
+        assert.deepEqual(
+          candidateCalendar.map((interview: { id: string }) => interview.id),
+          [own],
+        );
+        const personal = (
+          await login.agent.get(`/api/interviews?ownerId=${ids.adminA}&handler=MEMBER`).expect(200)
+        ).body;
+        assert.equal(personal[0].id, self);
+        assert.equal(personal[0].candidateId, null);
+      }
+      for (const login of [userA, userA2, userB]) {
+        assert.deepEqual(
+          (await login.agent.get(`/api/interviews?ownerId=${ids.adminA}`).expect(200)).body,
+          [],
+        );
+        await put(login, `/api/interviews/${own}`, input).expect(404);
+        await login.agent
+          .delete(`/api/interviews/${own}`)
+          .set('X-CSRF-Token', login.csrf)
+          .expect(404);
+        await post(login, '/api/interviews', interviewData(null, ids.adminA)).expect(403);
+      }
+      await post(adminA, '/api/interviews', interviewData(null, ids.adminB)).expect(403);
+      await post(adminA, '/api/interviews', { ...input, candidateId: ids.candidates[3] }).expect(
+        403,
+      );
+      await post(root, '/api/interviews', interviewData(null, ids.root)).expect(403);
+      await put(adminA, `/api/interviews/${other}`, interviewData(null, ids.adminA)).expect(404);
+      assert.deepEqual(
+        (await adminA.agent.get(`/api/interviews?adminId=${ids.adminB}`).expect(200)).body,
+        [],
+      );
+      await put(adminA, `/api/interviews/${own}`, {
+        ...input,
+        startsAt: '2026-12-13T15:00:00.000Z',
+        note: 'Admin rescheduled',
+      }).expect(200);
+      const updated = (
+        await adminA.agent
+          .get(`/api/interviews?ownerId=${ids.adminA}&candidateId=${ids.candidates[0]}`)
+          .expect(200)
+      ).body[0];
+      assert.equal(updated.note, 'Admin rescheduled');
+      assert.equal(updated.startsAt, '2026-12-13T15:00:00.000Z');
+      await put(adminA, `/api/interviews/${own}`, { ...input, ownerId: ids.userA }).expect(200);
+      assert.ok(
+        (await userA.agent.get('/api/interviews').expect(200)).body.some(
+          (interview: { id: string }) => interview.id === own,
+        ),
+      );
+      await put(adminA, `/api/interviews/${own}`, input).expect(200);
+      await adminA.agent
+        .delete(`/api/interviews/${own}`)
+        .set('X-CSRF-Token', adminA.csrf)
+        .expect(200);
+      await adminA.agent
+        .delete(`/api/interviews/${self}`)
+        .set('X-CSRF-Token', adminA.csrf)
+        .expect(200);
+    } finally {
+      await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [records]);
+    }
+  },
+);
+
 check('candidate job status defaults to In interview and cannot be empty', async () => {
   const { jobStatus: _status, ...input } = candidateData(ids.userA);
   const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
@@ -1913,6 +2195,18 @@ check(
     const adminLogin = await signIn('demote@roles.example.com', pass, roleApp);
     const memberLogin = await signIn('moved@roles.example.com', pass, roleApp);
     const c = (await post(root, '/api/candidates', candidateData(member)).expect(201)).body.id;
+    const adminCandidate = (
+      await post(adminLogin, '/api/candidates', candidateData(admin)).expect(201)
+    ).body.id;
+    const adminJob = (
+      await post(adminLogin, '/api/jobs', jobData(adminCandidate, admin)).expect(201)
+    ).body.id;
+    const adminInterview = (
+      await post(adminLogin, '/api/interviews', {
+        ...interviewData(adminCandidate, admin),
+        confirmAvailability: true,
+      }).expect(201)
+    ).body.id;
     const change = {
       name: 'Demoted',
       email: 'demote@roles.example.com',
@@ -1944,5 +2238,22 @@ check(
     await newLogin.agent.get('/api/users').expect(403);
     const options = await newLogin.agent.get('/api/options').expect(200);
     assert.ok(options.body.candidates.some((candidate: { id: string }) => candidate.id === c));
+    const retainedCandidate = options.body.candidates.find(
+      (candidate: { id: string }) => candidate.id === adminCandidate,
+    );
+    assert.equal(retainedCandidate.ownerId, admin);
+    assert.equal(retainedCandidate.adminId, ids.adminB);
+    const retainedJob = (await newLogin.agent.get('/api/jobs').expect(200)).body.find(
+      (job: { id: string }) => job.id === adminJob,
+    );
+    assert.equal(retainedJob.ownerId, admin);
+    assert.equal(retainedJob.adminId, ids.adminB);
+    assert.equal(retainedJob.candidateId, adminCandidate);
+    const retainedInterview = (await newLogin.agent.get('/api/interviews').expect(200)).body.find(
+      (interview: { id: string }) => interview.id === adminInterview,
+    );
+    assert.equal(retainedInterview.ownerId, admin);
+    assert.equal(retainedInterview.adminId, ids.adminB);
+    assert.equal(retainedInterview.candidateId, adminCandidate);
   },
 );

@@ -5,6 +5,7 @@ import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
 import type { CalendarSlot } from '../shared/calendar-selection';
 import { nextPayDate } from '../shared/pay';
+import { adminTeamId } from '../shared/ownership';
 import { api, ApiError, refreshData } from './api';
 import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/availability';
 import { AvailabilityWarning } from './AvailabilityWarning';
@@ -92,8 +93,8 @@ function OwnerField({
   label?: string;
 }) {
   const { user } = useAuth();
-  const users = options.users.filter(
-    (u) => (user!.role !== 'USER' || u.id === user!.id) && (!adminId || u.adminId === adminId),
+  const users = [...options.admins, ...options.users].filter(
+    (u) => (user!.role !== 'USER' || u.id === user!.id) && (!adminId || adminTeamId(u) === adminId),
   );
   return (
     <Field label={`${label} *`}>
@@ -104,11 +105,15 @@ function OwnerField({
         disabled={user!.role === 'USER'}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Select a user</option>
+        <option value="">Select {label === 'Scheduler' ? 'a scheduler' : 'an owner'}</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}
-            {user!.role === 'SUPER_ADMIN' ? ` · ${u.adminName}` : ''}
+            {u.role === 'ADMIN'
+              ? ' · Admin'
+              : user!.role === 'SUPER_ADMIN'
+                ? ` · ${u.adminName}`
+                : ''}
           </option>
         ))}
       </select>
@@ -118,7 +123,7 @@ function OwnerField({
             'Contact your admin if your owner account is unavailable.'
           ) : (
             <>
-              Add a user in the <Link to="/users">Members page</Link> first.
+              Add an admin or user in the <Link to="/users">Members page</Link> first.
             </>
           )}
         </small>
@@ -145,7 +150,7 @@ export function CandidateForm({
     discordId: candidate?.discordId || '',
     position: candidate?.position || '',
     stacks: candidate?.stacks.join(', ') || '',
-    ownerId: candidate?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    ownerId: candidate?.ownerId || (user!.role !== 'SUPER_ADMIN' ? user!.id : ''),
     status: candidate?.status || 'TESTING',
     jobStatus: candidate?.jobStatus || 'IN_INTERVIEW',
     workingHours: candidate?.workingHours || '',
@@ -346,7 +351,11 @@ export function InterviewForm({
     role: interview?.role || '',
     handler: interview?.handler || 'CANDIDATE',
     candidateId: interview?.candidateId || '',
-    ownerId: interview?.ownerId || (user!.role === 'USER' ? user!.id : defaultOwnerId || ''),
+    ownerId:
+      interview?.ownerId ||
+      (user!.role === 'USER'
+        ? user!.id
+        : defaultOwnerId || (user!.role === 'ADMIN' ? user!.id : '')),
     step: interview?.step || '',
     datetime: interview
       ? zonedInput(interview.startsAt, timeZone)
@@ -361,27 +370,28 @@ export function InterviewForm({
   const instants = possibleInstants(form.datetime, timeZone);
   const startsAt = instants.includes(occurrence) ? occurrence : instants[0];
   const selectedStep = form.step || options?.interviewSteps[0] || '';
-  const owner = options?.users.find((u) => u.id === form.ownerId);
+  const owners = [...(options?.admins || []), ...(options?.users || [])];
+  const owner = owners.find((u) => u.id === form.ownerId);
   const available =
-    options?.candidates.filter((c) => c.active && owner && c.adminId === owner.adminId) || [];
+    options?.candidates.filter((c) => c.active && owner && c.adminId === adminTeamId(owner)) || [];
   const retainedInactiveCandidate = options?.candidates.find(
     (c) =>
       !c.active &&
       c.id === interview?.candidateId &&
       c.id === form.candidateId &&
-      c.adminId === owner?.adminId,
+      c.adminId === adminTeamId(owner),
   );
   const selectedCandidateId =
     retainedInactiveCandidate || available.some((c) => c.id === form.candidateId)
       ? form.candidateId
       : '';
   const changeOwner = (id: string) => {
-    const next = options?.users.find((u) => u.id === id);
+    const next = owners.find((u) => u.id === id);
     setForm((f) => ({
       ...f,
       ownerId: id,
       candidateId:
-        available.find((c) => c.id === f.candidateId)?.adminId === next?.adminId
+        available.find((c) => c.id === f.candidateId)?.adminId === adminTeamId(next)
           ? f.candidateId
           : '',
     }));
@@ -478,7 +488,7 @@ export function InterviewForm({
                   >
                     <option value="CANDIDATE">Candidate</option>
                     <option value="MEMBER">
-                      {user!.role === 'USER'
+                      {owner?.id === user!.id
                         ? 'Myself'
                         : owner
                           ? `Scheduler (${owner.name})`
@@ -651,7 +661,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     profileName: job?.profileName || '',
     employmentType: job?.employmentType || '',
     candidateId: job?.candidateId || '',
-    ownerId: job?.ownerId || (user!.role === 'USER' ? user!.id : ''),
+    ownerId: job?.ownerId || (user!.role !== 'SUPER_ADMIN' ? user!.id : ''),
     status: job?.status || 'ACTIVE',
     backgroundCheck: job?.backgroundCheck || 'PENDING',
     laptopStatus: job?.laptopStatus || 'NOT_REQUESTED',
@@ -665,8 +675,11 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     note: job?.note || '',
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
-  const owner = options?.users.find((u) => u.id === form.ownerId);
-  const available = options?.candidates.filter((c) => owner && c.adminId === owner.adminId) || [];
+  const owner = [...(options?.admins || []), ...(options?.users || [])].find(
+    (u) => u.id === form.ownerId,
+  );
+  const available =
+    options?.candidates.filter((c) => owner && c.adminId === adminTeamId(owner)) || [];
   const usesReferenceDate = form.payFrequency === 'WEEKLY' || form.payFrequency === 'BI_WEEKLY';
   const payload = {
     ...form,
@@ -1116,7 +1129,7 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
                 {form.role === 'SUPER_ADMIN'
                   ? 'Super admins have full access to every admin, user, candidate, interview, and job. They can create other super admins and approve admin and user registrations.'
                   : form.role === 'ADMIN'
-                    ? 'Admins manage their own users and their team’s candidates, interviews, and jobs. Every super admin can manage this admin account.'
+                    ? 'Admins can own candidates and jobs, schedule interviews, and manage their users and team records. Every super admin can manage this admin account.'
                     : 'Users can view all candidates in their admin team, manage their own records, and schedule interviews with any candidate in the team.'}
               </p>
             </div>

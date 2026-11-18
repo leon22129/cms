@@ -166,8 +166,8 @@ export function UsersPage() {
         <div>
           <strong>Super admins have access to the whole system.</strong>
           <p>
-            Every super admin can see and manage all admins. Users belong to an admin; candidates
-            belong to a user.
+            Every super admin can see and manage all admins. Users belong to an admin. Both admins
+            and users can own candidates and jobs.
           </p>
         </div>
       </div>

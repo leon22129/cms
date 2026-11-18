@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import type { Options } from '../shared/types';
+import { adminTeamId } from '../shared/ownership';
 import { useAuth } from './hooks';
 import './calendar-filters.css';
 
@@ -14,12 +15,13 @@ export function CalendarFilters({ options }: { options: Options | null }) {
   const ownerId = params.get('ownerId') || (canChooseUser ? '' : user!.id);
   const candidateId = params.get('candidateId') || '';
   const handler = params.get('handler') || (candidateId ? 'CANDIDATE' : '');
-  const selectedUser = options?.users.find((member) => member.id === ownerId);
-  const candidateAdminId = adminId || selectedUser?.adminId;
+  const members = [...(options?.admins || []), ...(options?.users || [])];
+  const selectedUser = members.find((member) => member.id === ownerId);
+  const candidateAdminId = adminId || adminTeamId(selectedUser);
   const admins = (options?.admins || []).filter((admin) => canChooseAdmin || admin.id === adminId);
-  const users = (options?.users || []).filter(
+  const users = members.filter(
     (member) =>
-      (!adminId || member.adminId === adminId) && (canChooseUser || member.id === user!.id),
+      (!adminId || adminTeamId(member) === adminId) && (canChooseUser || member.id === user!.id),
   );
   // Candidates are shared within a team, regardless of which member owns their profile.
   const candidates = (options?.candidates || []).filter(
@@ -33,7 +35,7 @@ export function CalendarFilters({ options }: { options: Options | null }) {
       const nextAdminId =
         key === 'adminId'
           ? value
-          : adminId || options?.users.find((member) => member.id === value)?.adminId;
+          : adminId || adminTeamId(members.find((member) => member.id === value));
       const candidate = options?.candidates.find((item) => item.id === candidateId);
       if (nextAdminId && candidate?.adminId !== nextAdminId) next.delete('candidateId');
     }
@@ -83,6 +85,7 @@ export function CalendarFilters({ options }: { options: Options | null }) {
           {users.map((member) => (
             <option key={member.id} value={member.id}>
               {member.name}
+              {member.role === 'ADMIN' && ' · Admin'}
             </option>
           ))}
         </select>

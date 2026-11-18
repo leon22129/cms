@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { User } from '../shared/types';
 import { canReviewRegistration } from '../shared/registration';
+import { adminTeamId, paymentReminderJobs } from '../shared/ownership';
 import { isTimeZone } from '../shared/time';
 import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
@@ -378,7 +379,7 @@ export function createApp() {
       },
       recentCandidates: c.slice(0, 5),
       upcomingInterviews: upcoming.slice(0, 4),
-      upcomingPay: j
+      upcomingPay: paymentReminderJobs(j, actor(req))
         .filter((x) => x.status === 'ACTIVE')
         .sort((a, b) => (a.nextPayDate || '').localeCompare(b.nextPayDate || ''))
         .slice(0, 4),
@@ -482,7 +483,7 @@ export function createApp() {
     const previous = await assertRecord(actor(req), 'candidates', id);
     const data = candidateSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
-    if (previous.admin_id !== owner.adminId)
+    if (previous.admin_id !== adminTeamId(owner))
       throw new HttpError(
         400,
         'Candidates can only be reassigned within their current admin’s team.',

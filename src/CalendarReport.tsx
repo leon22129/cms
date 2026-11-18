@@ -242,7 +242,7 @@ function CalendarReportResults({
             ))}
           </dl>
           <p className="calendar-report-note">
-            Each user's scheduled total equals caller interviews (a candidate attends) plus own
+            Each scheduler's total equals caller interviews (a candidate attends) plus own
             interviews (the scheduling user attends themselves).
           </p>
           {report.byAdmin.length ? (
@@ -327,7 +327,7 @@ function CalendarReportResults({
                       <tr key={user.id} className="calendar-report-user-row">
                         <th scope="row">
                           <strong>{user.name}</strong>
-                          <small>User</small>
+                          <small>{user.id === admin.id ? 'Admin' : 'User'}</small>
                         </th>
                         <ReportCountCells
                           counts={user.counts}

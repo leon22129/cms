@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { Options } from '../shared/types';
 import { labels } from '../shared/types';
+import { adminTeamId } from '../shared/ownership';
 import { useAuth } from './hooks';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
@@ -290,7 +291,9 @@ export function ScopeFilters({ options }: { options: Options | null }) {
   if (user?.role === 'USER' || !options) return null;
   const adminId = params.get('adminId') || '';
   const ownerId = params.get('ownerId') || '';
-  const users = options.users.filter((u) => !adminId || u.adminId === adminId);
+  const users = [...options.admins, ...options.users].filter(
+    (u) => !adminId || adminTeamId(u) === adminId,
+  );
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.delete('page');
@@ -316,14 +319,15 @@ export function ScopeFilters({ options }: { options: Options | null }) {
         </select>
       )}
       <select
-        aria-label="Filter by user"
+        aria-label="Filter by owner"
         value={ownerId}
         onChange={(e) => change('ownerId', e.target.value)}
       >
-        <option value="">All users</option>
+        <option value="">All owners</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}
+            {u.role === 'ADMIN' && ' · Admin'}
           </option>
         ))}
       </select>

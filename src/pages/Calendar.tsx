@@ -49,7 +49,7 @@ import {
 export function CalendarPage() {
   const { user } = useAuth();
   const role = user!.role;
-  const groupLabel = role === 'SUPER_ADMIN' ? 'admin' : 'user';
+  const groupLabel = role === 'SUPER_ADMIN' ? 'admin' : 'member';
   const groupColors = role !== 'USER';
   const appearance = (interview: Interview) => interviewAppearance(interview, role);
   const [params, setParams] = useSearchParams();
@@ -141,7 +141,9 @@ export function CalendarPage() {
   const colorLegend = calendarColorLegend(visible, role);
   const countPeriod = mode === 'week' ? 'Selected week' : 'Selected month';
   const interviewCountLabel = `${visible.length} interview${visible.length === 1 ? '' : 's'}`;
-  const targetUser = options?.users.find((user) => user.id === params.get('ownerId'));
+  const targetUser = [...(options?.admins || []), ...(options?.users || [])].find(
+    (member) => member.id === ownerId,
+  );
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
   const targetCandidate = options?.candidates.find((candidate) => candidate.id === candidateId);
   const allCandidateSchedulers = !!candidateId && role !== 'USER' && !ownerId;

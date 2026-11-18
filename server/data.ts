@@ -1,21 +1,22 @@
 import type { User, Candidate, Interview, Job, UserOption, CandidateOption } from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
+import { adminTeamId } from '../shared/ownership';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
 export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId", c.discord_id AS "discordId",
-  c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", o.admin_id AS "adminId", a.name AS "adminName",
+  c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", a.id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
-  FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
+  FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition",
   i.handler, i.company, i.role, o.avatar AS "ownerAvatar",
-  i.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
+  i.owner_id AS "ownerId", o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
-  FROM interviews i LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=o.admin_id`;
+  FROM interviews i LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
   j.profile_name AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
-  o.name AS "ownerName", o.admin_id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
+  o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
   to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note,
@@ -24,10 +25,10 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
     'updatedAt', p.updated_at, 'updatedByName', reviewer.name
   ) ORDER BY p.pay_date DESC) FROM job_payments p LEFT JOIN users reviewer ON reviewer.id=p.updated_by
     WHERE p.job_id=j.id), '[]'::jsonb) AS payments
-  FROM jobs j LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=o.admin_id`;
+  FROM jobs j LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 
 export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
-/** Super admins have global access. Only users belong to admin teams; creation/approval history never limits access. */
+/** Super admins have global access. Each admin's scope includes their own records and their team's. */
 export function scope(user: User, filters: Filters = {}, team = false) {
   const values: string[] = [];
   const conditions: string[] = [];
@@ -35,9 +36,16 @@ export function scope(user: User, filters: Filters = {}, team = false) {
     values.push(value);
     conditions.push(`${sql} $${values.length}`);
   };
-  if (user.role === 'ADMIN') add('o.admin_id =', user.id);
-  if (user.role === 'USER') add(team ? 'o.admin_id =' : 'o.id =', team ? user.adminId! : user.id);
-  if (filters.adminId) add('o.admin_id =', filters.adminId);
+  const addTeam = (id: string) => {
+    values.push(id);
+    conditions.push(`(o.admin_id = $${values.length} OR o.id = $${values.length})`);
+  };
+  if (user.role === 'ADMIN') addTeam(user.id);
+  if (user.role === 'USER') {
+    if (team) addTeam(user.adminId!);
+    else add('o.id =', user.id);
+  }
+  if (filters.adminId) addTeam(filters.adminId);
   if (filters.ownerId) add('o.id =', filters.ownerId);
   return { values, conditions, where: conditions.length ? conditions.join(' AND ') : 'TRUE' };
 }
@@ -55,7 +63,7 @@ export async function candidateOptions(user: User) {
   const s = scope(user, {}, true);
   return (
     await pool.query<CandidateOption>(
-      `SELECT c.id, c.name, c.position, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId",
+      `SELECT c.id, c.name, c.position, c.owner_id AS "ownerId", o.name AS "ownerName", COALESCE(o.admin_id,o.id) AS "adminId",
         c.active, c.working_hours AS "workingHours"
        FROM candidates c JOIN users o ON o.id=c.owner_id
        WHERE ${s.where} ORDER BY c.created_at DESC`,
@@ -174,26 +182,28 @@ export class HttpError extends Error {
 export async function assertOwner(actor: User, ownerId: string) {
   const owner = (
     await pool.query<User>(
-      `SELECT ${userColumns} FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE u.id=$1 AND u.role='USER' AND u.account_status='ACTIVE' AND a.account_status='ACTIVE'`,
+      `SELECT ${userColumns} FROM users u LEFT JOIN users a ON a.id=u.admin_id
+       WHERE u.id=$1 AND u.account_status='ACTIVE'
+         AND ((u.role='USER' AND a.account_status='ACTIVE') OR u.role='ADMIN')`,
       [ownerId],
     )
   ).rows[0];
   if (
     !owner ||
-    (actor.role === 'ADMIN' && owner.adminId !== actor.id) ||
+    (actor.role === 'ADMIN' && adminTeamId(owner) !== actor.id) ||
     (actor.role === 'USER' && owner.id !== actor.id)
   )
-    throw new HttpError(403, 'Choose a user you are allowed to manage.');
+    throw new HttpError(403, 'Choose an owner you are allowed to manage.');
   return owner;
 }
 export async function assertCandidateTeam(candidateId: string, owner: User, requireActive = false) {
   const row = (
     await pool.query(
-      `SELECT o.admin_id, c.name, c.working_hours, c.active FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
+      `SELECT COALESCE(o.admin_id,o.id) AS admin_id, c.name, c.working_hours, c.active FROM candidates c JOIN users o ON o.id=c.owner_id WHERE c.id=$1`,
       [candidateId],
     )
   ).rows[0];
-  if (!row || row.admin_id !== owner.adminId)
+  if (!row || row.admin_id !== adminTeamId(owner))
     throw new HttpError(
       403,
       'The candidate and interview or job owner must belong to the same admin.',
@@ -214,7 +224,7 @@ export async function assertRecord(
   s.values.push(id);
   const row = (
     await pool.query(
-      `SELECT r.*, o.admin_id FROM ${table} r JOIN users o ON o.id=r.owner_id WHERE ${s.where} AND r.id=$${s.values.length}`,
+      `SELECT r.*, COALESCE(o.admin_id,o.id) AS admin_id FROM ${table} r JOIN users o ON o.id=r.owner_id WHERE ${s.where} AND r.id=$${s.values.length}`,
       s.values,
     )
   ).rows[0];

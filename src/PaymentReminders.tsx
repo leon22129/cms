@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { BellRing, CheckCircle2, XCircle } from 'lucide-react';
 import type { Job, PaymentStatus } from '../shared/types';
 import { labels } from '../shared/types';
+import { paymentReminderJobs } from '../shared/ownership';
 import { confirmedPaymentsForDay, paymentReminders } from '../shared/pay';
 import { formatDate, formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
@@ -53,7 +54,10 @@ export function PaymentReminders({
   const [error, setError] = useState('');
   const busy = useRef(false);
   const toast = useToast();
-  const alerts = jobs
+  if (!user) return null;
+
+  const ownJobs = paymentReminderJobs(jobs, user);
+  const alerts = ownJobs
     .flatMap((job) => paymentReminders(job, today).map((reminder) => ({ job, ...reminder })))
     .sort(
       (a, b) =>
@@ -61,7 +65,7 @@ export function PaymentReminders({
         a.payDate.localeCompare(b.payDate) ||
         a.job.company.localeCompare(b.job.company),
     );
-  const confirmed = jobs
+  const confirmed = ownJobs
     .flatMap((job) =>
       confirmedPaymentsForDay(job.payments, today, timeZone).map((payment) => ({
         job,
