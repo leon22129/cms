@@ -112,7 +112,7 @@ export function CandidatesPage() {
         c.ownerName,
         c.adminName,
         labels[c.status],
-        c.jobStatus ? labels[c.jobStatus] : '',
+        labels[c.jobStatus],
         c.active ? 'Active' : 'Inactive',
         c.workingHours,
       ]),

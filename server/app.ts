@@ -373,7 +373,6 @@ export function createApp() {
         users: u.filter((x) => x.role === 'USER' && x.accountStatus === 'ACTIVE').length,
       },
       pipeline: {
-        noStatus: c.filter((x) => x.jobStatus === null).length,
         inInterview: c.filter((x) => x.jobStatus === 'IN_INTERVIEW').length,
         hired: c.filter((x) => x.jobStatus === 'HIRED').length,
       },

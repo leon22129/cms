@@ -196,7 +196,6 @@ export async function runBrowserCheck() {
     ]);
     await expect(dialog.getByLabel('Job status')).toHaveValue('IN_INTERVIEW');
     await expect(dialog.getByLabel('Job status').locator('option')).toHaveText([
-      'No job status',
       'In interview',
       'Hired',
     ]);

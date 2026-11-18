@@ -42,7 +42,7 @@ export async function seedDemo(db: Pool, password: string) {
         'Product designer',
         ['Figma', 'Design systems', 'Research'],
         'VERIFIED',
-        null,
+        'IN_INTERVIEW',
         userA2,
       ],
       [
@@ -60,7 +60,7 @@ export async function seedDemo(db: Pool, password: string) {
         'Backend engineer',
         ['Python', 'Django', 'AWS'],
         'TESTING',
-        null,
+        'IN_INTERVIEW',
         userB,
       ],
       [
@@ -87,7 +87,7 @@ export async function seedDemo(db: Pool, password: string) {
         'Data engineer',
         ['Python', 'SQL', 'Snowflake'],
         'TESTING',
-        null,
+        'IN_INTERVIEW',
         userA,
       ],
       [

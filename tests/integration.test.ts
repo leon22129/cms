@@ -43,7 +43,7 @@ const candidateData = (ownerId: string) => ({
   stacks: ['TypeScript'],
   ownerId,
   status: 'TESTING',
-  jobStatus: null,
+  jobStatus: 'IN_INTERVIEW',
   workingHours: '9–5 Eastern',
   photo: '',
 });
@@ -345,7 +345,7 @@ check(
       const dashboard = await member.agent.get('/api/dashboard').expect(200);
       assert.equal(dashboard.body.stats.candidates, 5);
       assert.equal(dashboard.body.stats.verified, 4);
-      assert.deepEqual(dashboard.body.pipeline, { noStatus: 2, inInterview: 2, hired: 1 });
+      assert.deepEqual(dashboard.body.pipeline, { inInterview: 4, hired: 1 });
       assert.deepEqual(dashboard.body.recentCandidates, shared.body);
     }
     const otherTeam = await userB.agent.get('/api/candidates').expect(200);
@@ -390,7 +390,7 @@ check('only admins and super admins can access the member directory', async () =
     assert.equal(typeof candidate.ownerName, 'string');
   }
 });
-check('candidate job status defaults to In interview and can be changed or cleared', async () => {
+check('candidate job status defaults to In interview and cannot be empty', async () => {
   const { jobStatus: _status, ...input } = candidateData(ids.userA);
   const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
   const savedStatus = async () =>
@@ -405,10 +405,11 @@ check('candidate job status defaults to In interview and can be changed or clear
       await put(userA, `/api/candidates/${id}`, input).expect(200);
       assert.equal(await savedStatus(), jobStatus);
     }
-    await put(userA, `/api/candidates/${id}`, { ...input, jobStatus: null }).expect(200);
-    assert.equal(await savedStatus(), null);
-    await put(userA, `/api/candidates/${id}`, { ...input, jobStatus: 'AVAILABLE' }).expect(400);
-    await post(userA, '/api/candidates', { ...input, jobStatus: 'AVAILABLE' }).expect(400);
+    for (const jobStatus of [null, '', 'AVAILABLE']) {
+      await put(userA, `/api/candidates/${id}`, { ...input, jobStatus }).expect(400);
+      await post(userA, '/api/candidates', { ...input, jobStatus }).expect(400);
+    }
+    assert.equal(await savedStatus(), 'HIRED');
   } finally {
     await userA.agent.delete(`/api/candidates/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
   }

@@ -124,6 +124,41 @@ test(
         db.query("UPDATE candidates SET status='SENIOR_VERIFIED' WHERE id=$1", [before[0].id]),
         { code: '23514' },
       );
+      const beforeRequired = (await db.query('SELECT * FROM candidates ORDER BY id')).rows;
+      await db.query(
+        await readFile(
+          path.join(migrations, '20261118040000_require_candidate_job_status', 'migration.sql'),
+          'utf8',
+        ),
+      );
+      assert.deepEqual(
+        (await db.query('SELECT * FROM candidates ORDER BY id')).rows,
+        beforeRequired.map((candidate) => ({
+          ...candidate,
+          job_status: candidate.job_status ?? 'IN_INTERVIEW',
+        })),
+      );
+      assert.equal(
+        (await db.query('SELECT candidate_id FROM interviews')).rows[0].candidate_id,
+        before[0].id,
+      );
+      assert.equal(
+        (
+          await db.query(
+            "INSERT INTO candidates(name,position,owner_id) VALUES('Required default','Engineer',$1) RETURNING job_status",
+            [owner],
+          )
+        ).rows[0].job_status,
+        'IN_INTERVIEW',
+      );
+      await assert.rejects(
+        db.query('UPDATE candidates SET job_status=NULL WHERE id=$1', [before[0].id]),
+        { code: '23502' },
+      );
+      await assert.rejects(
+        db.query("UPDATE candidates SET job_status='' WHERE id=$1", [before[0].id]),
+        { code: '23514' },
+      );
     } finally {
       await db.query('ROLLBACK');
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

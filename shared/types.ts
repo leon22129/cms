@@ -37,7 +37,7 @@ export interface Candidate {
   adminId: string;
   adminName: string;
   status: CandidateStatus;
-  jobStatus: JobStatus | null;
+  jobStatus: JobStatus;
   active: boolean;
   workingHours: string;
   photo: string;
@@ -130,7 +130,7 @@ export interface Dashboard {
     activeJobs: number;
     users: number;
   };
-  pipeline: { noStatus: number; inInterview: number; hired: number };
+  pipeline: { inInterview: number; hired: number };
   recentCandidates: Candidate[];
   upcomingInterviews: Interview[];
   upcomingPay: Job[];

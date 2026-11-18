@@ -1172,9 +1172,6 @@ svg {
 .pipeline-bar span {
   min-width: 0;
 }
-.pipeline-unset {
-  background: #b9c0b5;
-}
 .interview {
   background: #bcafd3;
 }
