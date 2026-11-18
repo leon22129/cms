@@ -32,6 +32,7 @@ const views = [
   { value: 'failed', label: 'Failed' },
   { value: 'cancelled', label: 'Cancelled' },
 ] as const;
+const pageSize = 50;
 const matchesView = (row: InterviewProgress, view: string) =>
   view === 'all' || (view === 'active' ? row.inProgress : row.status.toLowerCase() === view);
 const meetingDate = (interview: Interview, timeZone: string) =>
@@ -88,8 +89,12 @@ export function InterviewsPage() {
         .includes(search.trim().toLowerCase()),
   );
   const history = opportunities.find((row) => row.id === historyId);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = Math.max(1, Math.min(pageCount, Math.floor(Number(params.get('page')) || 1)));
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
+    if (key !== 'page') next.delete('page');
     value ? next.set(key, value) : next.delete(key);
     setParams(next, { replace: true });
   };
@@ -186,7 +191,7 @@ export function InterviewsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
+                  {pageRows.map((row) => (
                     <tr key={row.id}>
                       <td>
                         <button
@@ -276,7 +281,29 @@ export function InterviewsPage() {
               <span>
                 {rows.length} opportunit{rows.length === 1 ? 'y' : 'ies'}
               </span>
-              <span>Next meetings first, then recent activity</span>
+              {pageCount > 1 ? (
+                <nav className="interview-pagination" aria-label="Interview pages">
+                  <button
+                    className="btn btn-secondary btn-small"
+                    disabled={page === 1}
+                    onClick={() => change('page', String(page - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span aria-live="polite">
+                    Page {page} of {pageCount}
+                  </span>
+                  <button
+                    className="btn btn-secondary btn-small"
+                    disabled={page === pageCount}
+                    onClick={() => change('page', String(page + 1))}
+                  >
+                    Next
+                  </button>
+                </nav>
+              ) : (
+                <span>Next meetings first, then recent activity</span>
+              )}
             </div>
           </>
         )}

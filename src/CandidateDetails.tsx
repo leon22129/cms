@@ -1,4 +1,5 @@
 import type { Candidate } from '../shared/types';
+import { candidateContacts } from '../shared/candidate-communication';
 import { Avatar, Badge, Modal } from './components';
 
 export function CandidateDetails({
@@ -54,14 +55,19 @@ export function CandidateDetails({
               <Badge value={candidate.active ? 'ACTIVE' : 'INACTIVE'} />
             </dd>
           </div>
-          <div>
-            <dt>WhatsApp number</dt>
-            <dd>{candidate.whatsappNumber || 'Not added'}</dd>
-          </div>
-          <div>
-            <dt>Telegram ID</dt>
-            <dd>{candidate.telegramId || 'Not added'}</dd>
-          </div>
+          {candidateContacts(candidate).length ? (
+            candidateContacts(candidate).map((contact) => (
+              <div key={contact.key}>
+                <dt>{contact.inputLabel}</dt>
+                <dd>{contact.value}</dd>
+              </div>
+            ))
+          ) : (
+            <div>
+              <dt>Communication</dt>
+              <dd>Not added</dd>
+            </div>
+          )}
           <div className="span-2">
             <dt>Working hours</dt>
             <dd>{candidate.workingHours.split(';').join('\n').trim() || 'Not added'}</dd>

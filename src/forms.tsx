@@ -10,6 +10,7 @@ import type { AvailabilityWarning as AvailabilityWarningData } from '../shared/a
 import { AvailabilityWarning } from './AvailabilityWarning';
 import { AvailabilityEditor } from './AvailabilityEditor';
 import { AvatarUpload } from './MemberAvatar';
+import { CandidateCommunicationFields } from './CandidateCommunication';
 import { readImage } from './images';
 import { useAuth, useCurrentTime, useData, useToast, useTimeZone } from './hooks';
 import { dateInZone, formatDate, formatInZone, possibleInstants, zonedInput } from '../shared/time';
@@ -141,6 +142,7 @@ export function CandidateForm({
     location: candidate?.location || '',
     whatsappNumber: candidate?.whatsappNumber || '',
     telegramId: candidate?.telegramId || '',
+    discordId: candidate?.discordId || '',
     position: candidate?.position || '',
     stacks: candidate?.stacks.join(', ') || '',
     ownerId: candidate?.ownerId || (user!.role === 'USER' ? user!.id : ''),
@@ -270,23 +272,7 @@ export function CandidateForm({
               </Field>
             </FormSection>
             <FormSection title="Contact & availability">
-              <Field label="WhatsApp number">
-                <input
-                  type="tel"
-                  maxLength={40}
-                  value={form.whatsappNumber}
-                  onChange={(e) => set('whatsappNumber', e.target.value)}
-                  placeholder="+1 555 000 0000"
-                />
-              </Field>
-              <Field label="Telegram ID">
-                <input
-                  maxLength={100}
-                  value={form.telegramId}
-                  onChange={(e) => set('telegramId', e.target.value)}
-                  placeholder="@username"
-                />
-              </Field>
+              <CandidateCommunicationFields value={form} onChange={set} disabled={op.saving} />
               <AvailabilityEditor
                 value={form.workingHours}
                 onChange={(value) => set('workingHours', value)}

@@ -77,6 +77,7 @@ export const candidateSchema = z.object({
   location: short(200).default(''),
   whatsappNumber: short(40).default(''),
   telegramId: short(100).default(''),
+  discordId: short(100).optional(),
   position: required(160),
   stacks: z.array(required(50)).max(20),
   ownerId: uuid,

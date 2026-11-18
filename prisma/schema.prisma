@@ -40,6 +40,7 @@ model Candidate {
   location       String   @default("") @db.VarChar(200)
   whatsappNumber String   @default("") @map("whatsapp_number") @db.VarChar(40)
   telegramId     String   @default("") @map("telegram_id") @db.VarChar(100)
+  discordId      String   @default("") @map("discord_id") @db.VarChar(100)
   position       String   @db.VarChar(160)
   stacks         String[] @default([])
   ownerId        String   @map("owner_id") @db.Uuid

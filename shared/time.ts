@@ -25,15 +25,26 @@ export function weekStart(date: string) {
   return addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 }
 
+function remember<T>(cache: Map<string, T>, key: string, limit: number, create: () => T): T {
+  if (cache.has(key)) return cache.get(key)!;
+  const value = create();
+  if (cache.size >= limit) cache.delete(cache.keys().next().value!);
+  cache.set(key, value);
+  return value;
+}
+
+const validZones = new Map<string, boolean>();
 export function isTimeZone(value: string) {
   // Accept named IANA zones (including UTC), not raw fixed-offset strings.
   if (!value || /^[+-]/.test(value)) return false;
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
+  return remember(validZones, value, 128, () => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 export function resolveTimeZone(preferred?: string | null) {
@@ -44,19 +55,21 @@ export function resolveTimeZone(preferred?: string | null) {
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 export function zonedInput(instant: string | number | Date, timeZone: string) {
-  let formatter = formatters.get(timeZone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    });
-    formatters.set(timeZone, formatter);
-  }
+  const formatter = remember(
+    formatters,
+    timeZone,
+    128,
+    () =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }),
+  );
   const parts = Object.fromEntries(
     formatter.formatToParts(new Date(instant)).map((p) => [p.type, p.value]),
   );
@@ -65,11 +78,21 @@ export function zonedInput(instant: string | number | Date, timeZone: string) {
 
 export const dateInZone = (instant: string | number | Date, zone: string) =>
   zonedInput(instant, zone).slice(0, 10);
+const displayFormatters = new Map<string, Intl.DateTimeFormat>();
 export const formatInZone = (
   instant: string | number | Date,
   timeZone: string,
   options: Intl.DateTimeFormatOptions,
-) => new Intl.DateTimeFormat('en-US', { ...options, timeZone }).format(new Date(instant));
+) => {
+  const settings = { ...options, timeZone };
+  const key = JSON.stringify(Object.entries(settings).sort(([a], [b]) => a.localeCompare(b)));
+  return remember(
+    displayFormatters,
+    key,
+    256,
+    () => new Intl.DateTimeFormat('en-US', settings),
+  ).format(new Date(instant));
+};
 export const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
   formatInZone(`${date}T12:00:00Z`, 'UTC', options);
 export const formatTime = (instant: string | number | Date, zone: string) =>
@@ -103,7 +126,14 @@ export function possibleInstants(input: string, timeZone: string): string[] {
     .map((instant) => new Date(instant).toISOString());
 }
 
+const dayBoundaries = new Map<string, string>();
 export function dayBoundary(date: string, timeZone: string): string {
+  return remember(dayBoundaries, `${timeZone}:${date}`, 2048, () =>
+    calculateDayBoundary(date, timeZone),
+  );
+}
+
+function calculateDayBoundary(date: string, timeZone: string): string {
   const input = `${date}T00:00`;
   const exact = possibleInstants(input, timeZone);
   if (exact.length) return exact[0];

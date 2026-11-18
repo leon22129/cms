@@ -7,6 +7,7 @@ import pg from 'pg';
 import { chromium, expect, type Browser, type Locator } from '@playwright/test';
 import { dateInZone } from '../shared/time';
 import { checkAppearance } from './theme-browser-check';
+import { checkInterviewPerformance } from './interview-performance-check';
 import { gifImage, gifData, largeSvgImage, largeSvgData } from '../tests/helpers/image-fixtures';
 
 async function uploadTestAvatar(dialog: Locator) {
@@ -103,6 +104,10 @@ export async function runBrowserCheck() {
     await pool.query('DELETE FROM users');
     const { seedDemo } = await import('../server/demo-data');
     const ids = await seedDemo(pool, password);
+    await pool.query('UPDATE candidates SET discord_id=$1 WHERE id=$2', [
+      'amelia.discord',
+      ids.candidates[1],
+    ]);
     await page.reload();
     await page.getByLabel('Email address').fill('superadmin@workspace.local');
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -143,6 +148,16 @@ export async function runBrowserCheck() {
     await expect(page.locator('.account-card .avatar img')).toHaveAttribute('src', largeSvgData);
     await page.screenshot({ path: '.tmp/browser/superadmin-avatar-settings.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: 'Candidates', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole('columnheader', { name: 'Interviews', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole('columnheader', { name: 'Password', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Reset password for Maya Chen', exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Everyone 6', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Super admins 0', exact: true })).toBeVisible();
     await expect(
@@ -175,8 +190,32 @@ export async function runBrowserCheck() {
     await dialog.getByLabel('Location', { exact: true }).fill('New York, United States');
     await dialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
     await dialog.getByLabel('Tech stacks', { exact: false }).fill('Playwright, TypeScript');
-    await dialog.getByLabel('WhatsApp number').fill('+1 202 555 0199');
+    await expect(dialog.getByLabel('Contact details', { exact: true })).toBeDisabled();
+    await dialog
+      .getByLabel('Communication app 1', { exact: true })
+      .selectOption({ label: 'Discord' });
+    await dialog.getByLabel('Discord username', { exact: true }).fill('browser.discord');
+    await dialog.getByRole('button', { name: 'Add another contact', exact: true }).click();
+    await dialog
+      .getByLabel('Communication app 2', { exact: true })
+      .selectOption({ label: 'Telegram' });
     await dialog.getByLabel('Telegram ID').fill('@browser.candidate');
+    await dialog.getByRole('button', { name: 'Add another contact', exact: true }).click();
+    await dialog
+      .getByLabel('Communication app 3', { exact: true })
+      .selectOption({ label: 'WhatsApp' });
+    await dialog.getByLabel('WhatsApp number').fill('+1 202 555 0199');
+    await expect(
+      dialog
+        .getByLabel('Communication app 3', { exact: true })
+        .getByRole('option', { name: 'Discord', exact: true }),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByRole('button', { name: 'Add another contact', exact: true }),
+    ).toHaveCount(0);
+    await dialog
+      .locator('.candidate-communication')
+      .screenshot({ path: '.tmp/browser/candidate-communication-desktop.png' });
     await dialog.getByLabel('Upload photo', { exact: true }).setInputFiles({
       name: 'large.svg',
       mimeType: 'image/svg+xml',
@@ -192,6 +231,15 @@ export async function runBrowserCheck() {
     await expect(dialog).not.toBeVisible();
     await expect(page.getByText('Browser Candidate', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit Browser Candidate' }).click();
+    await expect(dialog.getByLabel('Discord username', { exact: true })).toHaveValue(
+      'browser.discord',
+    );
+    await expect(dialog.getByLabel('Telegram ID', { exact: true })).toHaveValue(
+      '@browser.candidate',
+    );
+    await expect(dialog.getByLabel('WhatsApp number', { exact: true })).toHaveValue(
+      '+1 202 555 0199',
+    );
     await expect(page.getByRole('dialog').locator('.photo-upload img')).toHaveAttribute(
       'src',
       largeSvgData,
@@ -209,6 +257,16 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await page.screenshot({ path: '.tmp/browser/candidates-desktop.png', fullPage: true });
+    const contactSearch = page.getByPlaceholder('Search name, role, tech stack, or contact…');
+    await contactSearch.fill('browser.discord');
+    await expect(page.locator('.candidate-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.candidate-table tbody tr')).toContainText('Discord');
+    const contactExport = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const exportedContacts = readFileSync((await (await contactExport).path())!, 'utf8');
+    expect(exportedContacts).toContain('Discord');
+    expect(exportedContacts).toContain('browser.discord');
+    await contactSearch.fill('');
     // Deactivation persists, removes booking choices, and retains existing interview links.
     await page.getByRole('button', { name: 'Deactivate Jordan Lee', exact: true }).click();
     await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
@@ -366,7 +424,6 @@ export async function runBrowserCheck() {
       path: '.tmp/browser/candidate-total-admin.png',
       fullPage: true,
     });
-    await adminCalendar.close();
     for (const view of ['Week', 'Month', 'Agenda']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await expect(page.getByText('Technical conversation', { exact: true }).first()).toBeVisible();
@@ -715,8 +772,27 @@ export async function runBrowserCheck() {
       .locator('.payday-alert-item')
       .filter({ hasText: 'Browser Company' });
     await expect(followingPayment).toContainText('Payment in 7 days');
+    await adminCalendar.goto(`${origin}/jobs`);
+    const adminReminders = adminCalendar.getByRole('region', { name: /^Payday reminders/ });
+    await expect(adminReminders.getByText('Browser Company', { exact: true })).toBeVisible();
+    await expect(adminCalendar.getByRole('region', { name: /^Confirmed payments/ })).toBeVisible();
+    await expect(adminCalendar.locator('.payment-actions button, .payment-correction')).toHaveCount(
+      0,
+    );
     await followingPayment.getByRole('button', { name: /^Reject payment/ }).click();
     await expect(followingPayment).toHaveClass(/payday-rejected/);
+    await adminCalendar.reload();
+    await expect(
+      adminReminders.locator('.payday-rejected').filter({ hasText: 'Browser Company' }),
+    ).toBeVisible();
+    await expect(adminCalendar.locator('.payment-actions button, .payment-correction')).toHaveCount(
+      0,
+    );
+    await adminCalendar.screenshot({
+      path: '.tmp/browser/payment-readonly-admin.png',
+      fullPage: true,
+    });
+    await adminCalendar.close();
     await page.screenshot({ path: '.tmp/browser/payment-decisions-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Members', exact: true }).click();
     await page.getByRole('button', { name: 'Add team member' }).click();
@@ -797,6 +873,7 @@ export async function runBrowserCheck() {
     const sharedProfile = mobile.getByRole('dialog', { name: 'Amelia Brooks', exact: true });
     await expect(sharedProfile.getByText('Eli Bennett', { exact: true })).toBeVisible();
     await expect(sharedProfile.getByText('@amelia.brooks', { exact: true })).toBeVisible();
+    await expect(sharedProfile.getByText('amelia.discord', { exact: true })).toBeVisible();
     await expect(sharedProfile.getByText('+1 202 555 0101', { exact: true })).toBeVisible();
     await expect(
       sharedProfile.getByText('9:00 AM – 5:00 PM, America/New_York', { exact: true }),
@@ -808,6 +885,44 @@ export async function runBrowserCheck() {
     await sharedProfile.getByRole('button', { name: 'Close', exact: true }).click();
     await mobile.getByRole('button', { name: 'Edit Jordan Lee', exact: true }).click();
     await expect(mobile.getByRole('dialog', { name: 'Edit candidate', exact: true })).toBeVisible();
+    const mobileContactForm = mobile.getByRole('dialog', { name: 'Edit candidate', exact: true });
+    await expect(mobileContactForm.getByLabel('WhatsApp number', { exact: true })).toHaveValue(
+      '+1 202 555 0100',
+    );
+    await expect(mobileContactForm.getByLabel('Telegram ID', { exact: true })).toHaveValue(
+      '@jordan.lee',
+    );
+    await mobileContactForm
+      .getByRole('button', { name: 'Add another contact', exact: true })
+      .click();
+    await mobileContactForm
+      .getByLabel('Communication app 3', { exact: true })
+      .selectOption({ label: 'Discord' });
+    await mobileContactForm.getByLabel('Discord username', { exact: true }).fill('jordan.discord');
+    await mobileContactForm
+      .locator('.candidate-communication')
+      .screenshot({ path: '.tmp/browser/candidate-communication-mobile.png' });
+    await mobileContactForm.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(mobileContactForm).not.toBeVisible();
+    await mobile.reload();
+    await expect(mobile.getByRole('row').filter({ hasText: 'Jordan Lee' })).toContainText(
+      'jordan.discord',
+    );
+    await mobile.getByRole('button', { name: 'Edit Jordan Lee', exact: true }).click();
+    await mobileContactForm
+      .getByRole('button', { name: 'Remove Discord contact', exact: true })
+      .click();
+    await expect(mobileContactForm.getByLabel('Discord username', { exact: true })).toHaveCount(0);
+    await mobileContactForm.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(mobileContactForm).not.toBeVisible();
+    await mobile.getByRole('button', { name: 'Edit Jordan Lee', exact: true }).click();
+    await expect(mobileContactForm.getByLabel('Discord username', { exact: true })).toHaveCount(0);
+    await expect(mobileContactForm.getByLabel('WhatsApp number', { exact: true })).toHaveValue(
+      '+1 202 555 0100',
+    );
+    await expect(mobileContactForm.getByLabel('Telegram ID', { exact: true })).toHaveValue(
+      '@jordan.lee',
+    );
     await expect(
       mobile.getByRole('dialog').getByRole('button', { name: 'Save changes' }),
     ).toBeVisible();
@@ -899,12 +1014,18 @@ export async function runBrowserCheck() {
       'Alex Browser Profile',
     );
     await mobile.screenshot({ path: '.tmp/browser/payment-decisions-mobile.png', fullPage: true });
-    await mobileFailedPayment.getByRole('button', { name: /^Confirm payment/ }).click();
-    await expect(mobileFailedPayment).toHaveCount(0);
+    await expect(mobile.locator('.payment-actions button, .payment-correction')).toHaveCount(0);
     await expect(
       mobile.getByRole('region', { name: /^Confirmed payments/ }).locator('.payday-confirmed'),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
+    // The super admin resolves the payment; the owner can see the updated outcome after reload.
+    await page.goto(`${origin}/jobs`);
+    await followingPayment.getByRole('button', { name: /^Confirm payment/ }).click();
+    await expect(followingPayment).toHaveCount(0);
+    await page.goto(`${origin}/users`);
     await mobile.reload();
+    await expect(mobileFailedPayment).toHaveCount(0);
+    await expect(mobile.locator('.payment-actions button, .payment-correction')).toHaveCount(0);
     await expect(
       mobile.getByRole('region', { name: /^Confirmed payments/ }).locator('.payment-profile-badge'),
     ).toHaveCount(2);
@@ -1049,6 +1170,67 @@ export async function runBrowserCheck() {
     await expect(
       globalApplicant.getByRole('heading', { name: 'Welcome back, Global.' }),
     ).toBeVisible();
+    const resetPassword = 'Browser-reset-password-2026!';
+    await globalRow
+      .getByRole('button', { name: 'Reset password for Global Approval User', exact: true })
+      .click();
+    const passwordDialog = page.getByRole('dialog', { name: 'Reset password', exact: true });
+    await expect(passwordDialog).toContainText('global.approval.user@example.com');
+    await passwordDialog.getByLabel(/^New password/).fill(resetPassword);
+    await passwordDialog
+      .getByLabel('Confirm new password', { exact: true })
+      .fill('Does-not-match!');
+    await passwordDialog.getByRole('button', { name: 'Reset password', exact: true }).click();
+    await expect(passwordDialog.getByRole('alert')).toContainText('do not match');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await passwordDialog.getByLabel('Confirm new password', { exact: true }).fill(resetPassword);
+    await page.screenshot({
+      path: '.tmp/browser/member-password-reset-desktop.png',
+      fullPage: true,
+    });
+    await passwordDialog.getByRole('button', { name: 'Reset password', exact: true }).click();
+    await expect(passwordDialog).not.toBeVisible();
+    await globalApplicant.reload();
+    await expect(
+      globalApplicant.getByRole('heading', { name: 'Sign in', exact: true }),
+    ).toBeVisible();
+    await globalApplicant.getByLabel('Email address').fill('global.approval.user@example.com');
+    await globalApplicant.getByLabel('Password', { exact: true }).fill(password);
+    await globalApplicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(globalApplicant.getByRole('alert')).toContainText(
+      'Email or password is incorrect',
+    );
+    await globalApplicant.getByLabel('Password', { exact: true }).fill(resetPassword);
+    await globalApplicant.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+      globalApplicant.getByRole('heading', { name: 'Welcome back, Global.' }),
+    ).toBeVisible();
+
+    // The assigned admin can use the same action on mobile; cancelling leaves the password intact.
+    await applicant.reload();
+    await applicant.setViewportSize({ width: 390, height: 844 });
+    await applicant
+      .getByRole('button', { name: 'Reset password for Global Approval User', exact: true })
+      .click();
+    const adminPasswordDialog = applicant.getByRole('dialog', {
+      name: 'Reset password',
+      exact: true,
+    });
+    await expect(adminPasswordDialog.getByLabel(/^New password/)).toBeFocused();
+    await applicant.screenshot({
+      path: '.tmp/browser/member-password-reset-mobile.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await adminPasswordDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await globalApplicant.reload();
+    await expect(
+      globalApplicant.getByRole('heading', { name: 'Welcome back, Global.' }),
+    ).toBeVisible();
+    await applicant.setViewportSize({ width: 1280, height: 900 });
+    await expect(
+      applicant.getByRole('button', { name: 'Reset password for Approval Admin', exact: true }),
+    ).toHaveCount(0);
     await globalApplicant.close();
     await page.getByLabel('Filter account status').selectOption('');
     // An admin can also create an active user directly, without an approval request.
@@ -1101,6 +1283,9 @@ export async function runBrowserCheck() {
     await expect(
       page.getByRole('row').filter({ hasText: 'peer.owner@example.com' }).locator('.avatar img'),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Reset password for Peer Owner', exact: true }),
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Change avatar for Peer Owner', exact: true }).click();
     await uploadTestAvatar(page.getByRole('dialog'));
     await page.getByRole('button', { name: 'Save avatar', exact: true }).click();
@@ -1146,6 +1331,7 @@ export async function runBrowserCheck() {
         .locator('option[value="SUPER_ADMIN"]'),
     ).toHaveCount(1);
     await peerPage.close();
+    await checkInterviewPerformance(page, origin);
     if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
     console.log(`Browser checks passed. Screenshots: ${path.resolve('.tmp/browser')}`);
   } catch (error) {

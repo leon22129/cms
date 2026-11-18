@@ -28,6 +28,7 @@ export interface Candidate {
   location: string;
   whatsappNumber: string;
   telegramId: string;
+  discordId: string;
   position: string;
   stacks: string[];
   ownerId: string;
@@ -103,11 +104,19 @@ export interface Job {
   note: string;
 }
 export interface Options {
-  users: User[];
-  admins: User[];
-  candidates: Candidate[];
+  users: UserOption[];
+  admins: UserOption[];
+  candidates: CandidateOption[];
   interviewSteps: string[];
 }
+export type UserOption = Pick<
+  User,
+  'id' | 'name' | 'role' | 'adminId' | 'adminName' | 'accountStatus'
+>;
+export type CandidateOption = Pick<
+  Candidate,
+  'id' | 'name' | 'position' | 'ownerId' | 'ownerName' | 'adminId' | 'active' | 'workingHours'
+>;
 export interface InterviewStep {
   id: string;
   name: string;

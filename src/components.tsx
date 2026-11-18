@@ -287,6 +287,7 @@ export function ScopeFilters({ options }: { options: Options | null }) {
   const users = options.users.filter((u) => !adminId || u.adminId === adminId);
   const change = (key: string, value: string) => {
     const next = new URLSearchParams(params);
+    next.delete('page');
     value ? next.set(key, value) : next.delete(key);
     if (key === 'adminId') next.delete('ownerId');
     setParams(next);
@@ -327,6 +328,7 @@ export function ScopeFilters({ options }: { options: Options | null }) {
             const next = new URLSearchParams(params);
             next.delete('adminId');
             next.delete('ownerId');
+            next.delete('page');
             setParams(next);
           }}
         >

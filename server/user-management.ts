@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
+import type { PoolClient } from 'pg';
 import type { User } from '../shared/types';
 import { pool } from './db';
 import { HttpError } from './data';
@@ -7,6 +8,28 @@ import type { userUpdateSchema } from './validation';
 
 type Account = Pick<User, 'id' | 'role' | 'adminId' | 'accountStatus'>;
 const accountColumns = 'id, role, admin_id AS "adminId", account_status AS "accountStatus"';
+
+async function lockEditableAccount(client: PoolClient, actorId: string, id: string) {
+  const accounts = (
+    await client.query<Account>(
+      `SELECT ${accountColumns} FROM users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [[actorId, id]],
+    )
+  ).rows;
+  const me = accounts.find((account) => account.id === actorId);
+  const target = accounts.find((account) => account.id === id);
+  if (
+    !me ||
+    me.accountStatus !== 'ACTIVE' ||
+    me.role === 'USER' ||
+    !target ||
+    target.role === 'SUPER_ADMIN' ||
+    (me.role === 'ADMIN' && (target.role !== 'USER' || target.adminId !== me.id))
+  ) {
+    throw new HttpError(403, 'You cannot edit this account.');
+  }
+  return { me, target };
+}
 
 /** Keep role changes, dependent ownership, account edits, and session revocation atomic. */
 export async function updateUser(
@@ -18,24 +41,7 @@ export async function updateUser(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const accounts = (
-      await client.query<Account>(
-        `SELECT ${accountColumns} FROM users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-        [[actorId, id]],
-      )
-    ).rows;
-    const me = accounts.find((account) => account.id === actorId);
-    const target = accounts.find((account) => account.id === id);
-    if (
-      !me ||
-      me.accountStatus !== 'ACTIVE' ||
-      me.role === 'USER' ||
-      !target ||
-      target.role === 'SUPER_ADMIN' ||
-      (me.role === 'ADMIN' && (target.role !== 'USER' || target.adminId !== me.id))
-    ) {
-      throw new HttpError(403, 'You cannot edit this account.');
-    }
+    const { me, target } = await lockEditableAccount(client, actorId, id);
     if (data.expectedRole && data.expectedRole !== target.role)
       throw new HttpError(
         409,
@@ -125,6 +131,25 @@ export async function updateUser(
       ]);
     await client.query('COMMIT');
     return { id, role, adminId };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Reset credentials and revoke sessions together without overwriting account details. */
+export async function resetUserPassword(actorId: string, id: string, password: string) {
+  const passwordHash = await bcrypt.hash(password, 12);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockEditableAccount(client, actorId, id);
+    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [passwordHash, id]);
+    await client.query("DELETE FROM sessions WHERE sess->>'userId'=$1", [id]);
+    await client.query('COMMIT');
+    return { id };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

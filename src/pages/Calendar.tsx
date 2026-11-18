@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
@@ -112,16 +112,27 @@ export function CalendarPage() {
   const { data, loading, error, retry } = useData<Interview[]>(`/interviews${filters}`);
   const { data: options } = useData<Options>('/options');
   // Do not show stale records from the previous filter while the next request loads.
-  const calendarInterviews = (data || []).filter(
-    (interview) =>
-      (!candidateId || interview.candidateId === candidateId) &&
-      (!handler || interview.handler === handler) &&
-      (!adminId || interview.adminId === adminId) &&
-      (!ownerId || interview.ownerId === ownerId),
+  const calendarInterviews = useMemo(
+    () =>
+      (data || []).filter(
+        (interview) =>
+          (!candidateId || interview.candidateId === candidateId) &&
+          (!handler || interview.handler === handler) &&
+          (!adminId || interview.adminId === adminId) &&
+          (!ownerId || interview.ownerId === ownerId),
+      ),
+    [data, candidateId, handler, adminId, ownerId],
   );
-  const days: string[] = [];
-  for (let day = start; day < end; day = addDays(day, 1)) days.push(day);
-  const dayInterviews = eventsOnDay(calendarInterviews, current, timeZone);
+  const days = useMemo(() => {
+    const result: string[] = [];
+    for (let day = start; day < end; day = addDays(day, 1)) result.push(day);
+    return result;
+  }, [start, end]);
+  const eventsByDay = useMemo(
+    () => new Map(days.map((day) => [day, eventsOnDay(calendarInterviews, day, timeZone)])),
+    [calendarInterviews, days, timeZone],
+  );
+  const dayInterviews = eventsByDay.get(current) || [];
   const visibleFrom = dayBoundary(mode === 'week' ? start : monthStart, timeZone);
   const visibleTo = dayBoundary(mode === 'week' ? end : nextMonth, timeZone);
   const visible = calendarInterviews.filter((interview) =>
@@ -320,7 +331,7 @@ export function CalendarPage() {
                 </div>
                 <div className="calendar-days">
                   {days.map((day) => {
-                    const events = eventsOnDay(calendarInterviews, day, timeZone);
+                    const events = eventsByDay.get(day) || [];
                     return (
                       <div
                         className={`calendar-day ${day.slice(0, 7) !== current.slice(0, 7) ? 'outside' : ''} ${day === current ? 'selected' : ''}`}

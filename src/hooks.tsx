@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '../shared/types';
-import { api } from './api';
+import { api, dataCache } from './api';
 import { resolveTimeZone } from '../shared/time';
 
 type Session = { user: User | null; csrfToken: string };
@@ -73,9 +73,13 @@ export function useCurrentTime() {
   return now;
 }
 export function useData<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const cacheable =
+    path === '/options' || path === '/interviews' || path.startsWith('/interviews?');
+  const initial = (): { path: string; data: T | null; loading: boolean; error: string } => {
+    const cached = cacheable ? dataCache.peek<T>(path) : undefined;
+    return { path, data: cached?.data ?? null, loading: !cached, error: '' };
+  };
+  const [state, setState] = useState(initial);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion((x) => x + 1);
@@ -84,19 +88,30 @@ export function useData<T>(path: string) {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    api<T>(path, { signal: controller.signal })
-      .then(setData)
-      .catch((e: Error) => {
-        if (e.name !== 'AbortError') setError(e.message);
+    const cached = cacheable ? dataCache.peek<T>(path) : undefined;
+    if (cached) {
+      setState({ path, data: cached.data, loading: false, error: '' });
+      return;
+    }
+    setState({ path, data: null, loading: true, error: '' });
+    const request = cacheable
+      ? dataCache.load<T>(path, (signal) => api<T>(path, { signal }))
+      : api<T>(path, { signal: controller.signal });
+    request
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ path, data, loading: false, error: '' });
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+      .catch((e: Error) => {
+        if (controller.signal.aborted) return;
+        // A save or session reload can invalidate a request while this view stays mounted.
+        if (e.name === 'AbortError') setVersion((value) => value + 1);
+        else setState({ path, data: null, loading: false, error: e.message });
       });
+    // A shared request may still be needed by another page/form after this one unmounts.
     return () => controller.abort();
-  }, [path, version]);
-  return { data, loading, error, retry: () => setVersion((x) => x + 1) };
+  }, [path, version, cacheable]);
+  const current = state.path === path ? state : initial();
+  return { ...current, retry: () => setVersion((x) => x + 1) };
 }
 const ToastContext = createContext<(message: string, kind?: 'success' | 'error') => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {

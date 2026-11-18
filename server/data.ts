@@ -1,10 +1,10 @@
-import type { User, Candidate, Interview, Job } from '../shared/types';
+import type { User, Candidate, Interview, Job, UserOption, CandidateOption } from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
 export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
-export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId",
+export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId", c.discord_id AS "discordId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", o.admin_id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=o.admin_id`;
@@ -51,6 +51,34 @@ export async function candidates(user: User, filters: Filters = {}) {
     )
   ).rows;
 }
+export async function candidateOptions(user: User) {
+  const s = scope(user, {}, true);
+  return (
+    await pool.query<CandidateOption>(
+      `SELECT c.id, c.name, c.position, c.owner_id AS "ownerId", o.name AS "ownerName", o.admin_id AS "adminId",
+        c.active, c.working_hours AS "workingHours"
+       FROM candidates c JOIN users o ON o.id=c.owner_id
+       WHERE ${s.where} ORDER BY c.created_at DESC`,
+      s.values,
+    )
+  ).rows;
+}
+
+export async function userOptions(user: User) {
+  const teamId = user.role === 'ADMIN' ? user.id : user.adminId;
+  return (
+    await pool.query<UserOption>(
+      `SELECT u.id, u.name, u.role, u.admin_id AS "adminId", a.name AS "adminName",
+        u.account_status AS "accountStatus"
+       FROM users u LEFT JOIN users a ON a.id=u.admin_id
+       WHERE u.account_status='ACTIVE' AND u.role IN ('USER', 'ADMIN')
+         ${user.role === 'SUPER_ADMIN' ? '' : 'AND (u.admin_id=$1 OR u.id=$1)'}
+       ORDER BY CASE u.role WHEN 'ADMIN' THEN 0 ELSE 1 END, u.name`,
+      user.role === 'SUPER_ADMIN' ? [] : [teamId],
+    )
+  ).rows;
+}
+
 export async function interviews(
   user: User,
   filters: Filters & { candidateId?: string; handler?: Interview['handler'] } = {},

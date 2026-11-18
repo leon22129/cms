@@ -377,6 +377,18 @@ check('only admins and super admins can access the member directory', async () =
   assert.ok(
     options.body.candidates.some((candidate: { id: string }) => candidate.id === ids.candidates[1]),
   );
+  // Dropdowns must not download full profiles, images, or calculate unused record counts.
+  for (const person of [...options.body.users, ...options.body.admins]) {
+    assert.equal('avatar' in person, false);
+    assert.equal('candidateCount' in person, false);
+    assert.equal('interviewCount' in person, false);
+  }
+  for (const candidate of options.body.candidates) {
+    assert.equal('photo' in candidate, false);
+    assert.equal('ownerAvatar' in candidate, false);
+    assert.equal(typeof candidate.workingHours, 'string');
+    assert.equal(typeof candidate.ownerName, 'string');
+  }
 });
 check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
   await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);
@@ -412,6 +424,7 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
     photo,
     whatsappNumber: '+1 202 555 0199',
     telegramId: '@qa',
+    discordId: '  qa.candidate  ',
   }).expect(200);
   const saved = (await userA.agent.get('/api/candidates').expect(200)).body.find(
     (c: { id: string }) => c.id === created.body.id,
@@ -419,11 +432,44 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
   assert.equal(saved.photo, photo);
   assert.equal(saved.whatsappNumber, '+1 202 555 0199');
   assert.equal(saved.telegramId, '@qa');
+  assert.equal(saved.discordId, 'qa.candidate');
   const shared = await userA2.agent.get('/api/candidates').expect(200);
   assert.deepEqual(
     shared.body.find((c: { id: string }) => c.id === created.body.id),
     saved,
   );
+  await put(userA2, `/api/candidates/${created.body.id}`, {
+    ...candidateData(ids.userA),
+    discordId: 'other.person',
+  }).expect(404);
+  await put(userB, `/api/candidates/${created.body.id}`, {
+    ...candidateData(ids.userA),
+    discordId: 'other.team',
+  }).expect(404);
+  await put(userA, `/api/candidates/${created.body.id}`, {
+    ...saved,
+    discordId: 'x'.repeat(101),
+  }).expect(400);
+  // Older clients can edit other fields without clearing the newly added contact.
+  const { discordId: _discordId, ...legacyPayload } = saved;
+  await put(userA, `/api/candidates/${created.body.id}`, legacyPayload).expect(200);
+  const contacts = async () =>
+    (
+      await db.query('SELECT whatsapp_number,telegram_id,discord_id FROM candidates WHERE id=$1', [
+        created.body.id,
+      ])
+    ).rows[0];
+  assert.deepEqual(await contacts(), {
+    whatsapp_number: '+1 202 555 0199',
+    telegram_id: '@qa',
+    discord_id: 'qa.candidate',
+  });
+  await put(userA, `/api/candidates/${created.body.id}`, { ...saved, discordId: '' }).expect(200);
+  assert.deepEqual(await contacts(), {
+    whatsapp_number: '+1 202 555 0199',
+    telegram_id: '@qa',
+    discord_id: '',
+  });
   await userA.agent
     .delete(`/api/candidates/${created.body.id}`)
     .set('X-CSRF-Token', userA.csrf)
@@ -987,7 +1033,7 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     .expect(200);
 });
 check(
-  'payment decisions persist per payday, enforce ownership, and reject conflicting updates',
+  'only super admins can decide payments; reads stay scoped and conflicting updates are rejected',
   async () => {
     const input = { ...jobData(null, ids.userA), payFrequency: 'WEEKLY', payAnchor: '2026-11-06' };
     const { id } = (await post(userA, '/api/jobs', input).expect(201)).body;
@@ -1000,35 +1046,51 @@ check(
       const reject = { status: 'REJECTED', expectedStatus: 'PENDING' };
       await supertest(app).put(route()).send(reject).expect(403);
       await userA.agent.put(route()).send(reject).expect(403);
-      await put(userB, route(), reject).expect(404);
-      await put(userA2, route(), reject).expect(404);
-      await put(userA, route('2026-02-30'), reject).expect(400);
-      await put(userA, route('2026-11-14'), reject).expect(400);
-      await put(userA, route(), { ...reject, status: 'PAID' }).expect(400);
-      await put(userA, route(), { status: 'CONFIRMED' }).expect(400);
+      for (const login of [userA, userA2, userB, adminA]) {
+        for (const status of ['CONFIRMED', 'REJECTED']) {
+          const denied = await put(login, route(), { status, expectedStatus: 'PENDING' }).expect(
+            403,
+          );
+          assert.match(denied.body.error, /Only super admins/);
+        }
+      }
+      await put(root, route('2026-02-30'), reject).expect(400);
+      await put(root, route('2026-11-14'), reject).expect(400);
+      await put(root, route(), { ...reject, status: 'PAID' }).expect(400);
+      await put(root, route(), { status: 'CONFIRMED' }).expect(400);
       assert.deepEqual((await read()).payments, []);
       const results = await Promise.all([
-        put(userA, route(), reject),
-        put(adminA, route(), { status: 'CONFIRMED', expectedStatus: 'PENDING' }),
+        put(root, route(), reject),
+        put(root, route(), { status: 'CONFIRMED', expectedStatus: 'PENDING' }),
       ]);
       assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
       const first = (await read()).payments[0];
       assert.equal((await read()).payments.length, 1);
-      await put(userA, route(), { status: first.status, expectedStatus: 'PENDING' }).expect(200);
+      await put(root, route(), { status: first.status, expectedStatus: 'PENDING' }).expect(200);
       assert.equal((await read()).payments[0].updatedAt, first.updatedAt);
-      await put(userA, route(), { status: 'REJECTED', expectedStatus: first.status }).expect(200);
-      await put(adminA, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(200);
+      await put(root, route(), { status: 'REJECTED', expectedStatus: first.status }).expect(200);
+      for (const login of [userA, adminA])
+        await put(login, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(403);
+      assert.equal((await read()).payments[0].status, 'REJECTED');
+      await put(root, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(200);
       for (const login of [userA, adminA, root]) {
         const payment = (await read(login)).payments[0];
         assert.equal(payment.payDate, '2026-11-13');
         assert.equal(payment.status, 'CONFIRMED');
         assert.equal(
           payment.updatedByName,
-          (await adminA.agent.get('/api/auth/session')).body.user.name,
+          (await root.agent.get('/api/auth/session')).body.user.name,
         );
       }
-      await put(userA, route(), reject).expect(409);
-      await put(userA, route('2026-11-06'), reject).expect(200);
+      const confirmed = (await read()).payments;
+      for (const login of [userA, adminA]) {
+        // Neither corrections nor repeated confirmations are allowed for read-only reviewers.
+        for (const status of ['CONFIRMED', 'REJECTED'])
+          await put(login, route(), { status, expectedStatus: 'CONFIRMED' }).expect(403);
+      }
+      assert.deepEqual((await read()).payments, confirmed);
+      await put(root, route(), reject).expect(409);
+      await put(root, route('2026-11-06'), reject).expect(200);
       await assert.rejects(
         db.query("UPDATE job_payments SET status='INVALID' WHERE job_id=$1", [id]),
         { code: '23514' },
@@ -1042,12 +1104,12 @@ check(
       }).expect(200);
       assert.equal((await read()).payments.length, 2);
       // A schedule change must not prevent resolving an older rejected payment.
-      await put(userA, route('2026-11-06'), {
+      await put(root, route('2026-11-06'), {
         status: 'CONFIRMED',
         expectedStatus: 'REJECTED',
       }).expect(200);
       await put(adminA, `/api/jobs/${id}`, { ...input, ownerId: ids.userA2 }).expect(200);
-      await put(userA, route(), { status: 'REJECTED', expectedStatus: 'CONFIRMED' }).expect(404);
+      await put(userA, route(), { status: 'REJECTED', expectedStatus: 'CONFIRMED' }).expect(403);
       assert.equal((await read(userA2)).payments.length, 2);
     } finally {
       await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
@@ -1262,6 +1324,86 @@ check('account hierarchy cannot be escalated or changed through update payloads'
     .set('X-CSRF-Token', root.csrf)
     .expect(200);
 });
+check(
+  'member password resets enforce account access, preserve details, and revoke sessions',
+  async () => {
+    const resetApp = (await import('../server/app')).createApp();
+    const created = await post(root, '/api/users', {
+      name: 'Password Reset User',
+      email: 'password.reset.user@example.com',
+      password: pass,
+      role: 'USER',
+      adminId: ids.adminA,
+    }).expect(201);
+    const id = created.body.id;
+    const endpoint = `/api/users/${id}/password`;
+    const firstSession = await signIn('password.reset.user@example.com', pass, resetApp);
+    const secondSession = await signIn('password.reset.user@example.com', pass, resetApp);
+    const details = async () =>
+      (
+        await db.query("SELECT to_jsonb(u)-'password_hash' AS details FROM users u WHERE id=$1", [
+          id,
+        ])
+      ).rows[0].details;
+    const original = await details();
+    const nextPassword = 'Reset-only-password-2026!';
+    for (const [reviewer, target] of [
+      [userA, id],
+      [firstSession, id],
+      [adminA, ids.userB],
+      [adminA, ids.adminB],
+      [adminA, ids.root],
+      [root, ids.root],
+      [root, crypto.randomUUID()],
+    ] as const) {
+      await put(reviewer, `/api/users/${target}/password`, { password: nextPassword }).expect(403);
+    }
+    for (const password of ['', 'short', 'x'.repeat(73), '😀'.repeat(30)]) {
+      await put(root, endpoint, { password }).expect(400);
+    }
+    await put(root, endpoint, { password: nextPassword, role: 'ADMIN' }).expect(400);
+    await put(root, '/api/users/not-a-uuid/password', { password: nextPassword }).expect(400);
+    await root.agent.put(endpoint).send({ password: nextPassword }).expect(403);
+    await firstSession.agent.get('/api/candidates').expect(200);
+
+    await put(adminA, endpoint, { password: nextPassword }).expect(200);
+    assert.deepEqual(await details(), original);
+    await firstSession.agent.get('/api/candidates').expect(401);
+    await secondSession.agent.get('/api/candidates').expect(401);
+    const applicant = await visitor(resetApp);
+    await post(applicant, '/api/auth/login', { email: original.email, password: pass }).expect(401);
+    const newSession = await signIn(original.email, nextPassword, resetApp);
+    await newSession.agent.get('/api/candidates').expect(200);
+
+    await put(root, endpoint, { password: pass }).expect(200);
+    await newSession.agent.get('/api/candidates').expect(401);
+    assert.deepEqual(await details(), original);
+    for (const status of ['PENDING', 'REJECTED']) {
+      await db.query('UPDATE users SET account_status=$1 WHERE id=$2', [status, id]);
+      await put(root, endpoint, { password: nextPassword }).expect(200);
+      assert.equal((await details()).account_status, status);
+      await post(applicant, '/api/auth/login', {
+        email: original.email,
+        password: nextPassword,
+      }).expect(403);
+    }
+    const createdAdmin = await post(root, '/api/users', {
+      name: 'Password Reset Admin',
+      email: 'password.reset.admin@example.com',
+      password: pass,
+      role: 'ADMIN',
+    }).expect(201);
+    const adminSession = await signIn('password.reset.admin@example.com', pass, resetApp);
+    await put(root, `/api/users/${createdAdmin.body.id}/password`, {
+      password: nextPassword,
+    }).expect(200);
+    await adminSession.agent.get('/api/users').expect(401);
+    await signIn('password.reset.admin@example.com', nextPassword, resetApp);
+    for (const target of [id, createdAdmin.body.id]) {
+      await root.agent.delete(`/api/users/${target}`).set('X-CSRF-Token', root.csrf).expect(200);
+    }
+  },
+);
 check('referenced records cannot be deleted and malformed IDs fail cleanly', async () => {
   await root.agent.delete(`/api/users/${ids.adminA}`).set('X-CSRF-Token', root.csrf).expect(409);
   await userA.agent

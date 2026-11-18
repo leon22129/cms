@@ -1,3 +1,6 @@
+import { DataCache } from './data-cache';
+
+export const dataCache = new DataCache();
 let csrfToken = '';
 export class ApiError extends Error {
   constructor(
@@ -20,18 +23,24 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     return { error: 'The server is unavailable. Check that the API is running.' };
   });
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login')
+    if (response.status === 401 && path !== '/auth/login') {
+      dataCache.clear();
       window.dispatchEvent(new Event('workspace:unauthorized'));
+    }
     throw new ApiError(
       data.error || 'Something went wrong. Please try again.',
       response.status,
       data,
     );
   }
+  if (path === '/auth/session' || (options.method && options.method !== 'GET')) dataCache.clear();
   if (data.csrfToken) csrfToken = data.csrfToken;
   return data as T;
 }
-export const refreshData = () => window.dispatchEvent(new Event('workspace:refresh'));
+export const refreshData = () => {
+  dataCache.clear();
+  window.dispatchEvent(new Event('workspace:refresh'));
+};
 export function queryString(values: Record<string, string | undefined>) {
   const params = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => {

@@ -10,6 +10,8 @@ export async function saveJobPayment(
   jobId: string,
   input: z.infer<typeof jobPaymentSchema>,
 ) {
+  if (actor.role !== 'SUPER_ADMIN' || actor.accountStatus !== 'ACTIVE')
+    throw new HttpError(403, 'Only super admins can confirm or reject payments.');
   const db = await pool.connect();
   try {
     await db.query('BEGIN');

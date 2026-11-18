@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Interview, Role } from '../shared/types';
 import { labels } from '../shared/types';
 import { interviewHandlerName } from '../shared/interviews';
@@ -42,11 +42,17 @@ export function WeekCalendar({
   eventActions: InterviewEventActions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
-  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  const days = useMemo(
+    () => Array.from({ length: 7 }, (_, index) => addDays(start, index)),
+    [start],
+  );
   const currentTime = zonedInput(now, timeZone);
   const currentMinute = Number(currentTime.slice(11, 13)) * 60 + Number(currentTime.slice(14, 16));
   const includesToday = days.includes(today);
-  const columns = days.map((day) => weekSegments(interviews, day, timeZone));
+  const columns = useMemo(
+    () => days.map((day) => weekSegments(interviews, day, timeZone)),
+    [days, interviews, timeZone],
+  );
   const selectedColumn = columns[days.indexOf(selected)];
   const focusEvents = selectedColumn?.length ? selectedColumn : columns.flat();
   const earliest = focusEvents.length

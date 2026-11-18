@@ -28,6 +28,7 @@ import {
 } from '../components';
 import { UserForm } from '../forms';
 import { MemberAvatarForm } from '../MemberAvatar';
+import { MemberPasswordForm } from '../MemberPassword';
 
 export function UsersPage() {
   const { user } = useAuth();
@@ -40,6 +41,7 @@ export function UsersPage() {
   const toast = useToast();
   const [editor, setEditor] = useState<User | 'new' | null>(null);
   const [avatarEditor, setAvatarEditor] = useState<User | null>(null);
+  const [passwordEditor, setPasswordEditor] = useState<User | null>(null);
   const rows = (data || []).filter(
     (u) =>
       (!role || u.role === role) &&
@@ -230,8 +232,7 @@ export function UsersPage() {
                     <th>Role</th>
                     <th>Account</th>
                     <th>Assigned admin</th>
-                    <th>Candidates</th>
-                    <th>Interviews</th>
+                    <th>Password</th>
                     <th>Calendar</th>
                     <th>Actions</th>
                   </tr>
@@ -275,10 +276,18 @@ export function UsersPage() {
                         <span className="muted">{u.role === 'USER' ? u.adminName : '—'}</span>
                       </td>
                       <td>
-                        <span className="number-cell">{u.candidateCount || 0}</span>
-                      </td>
-                      <td>
-                        <span className="number-cell">{u.interviewCount || 0}</span>
+                        {canEdit(u) ? (
+                          <button
+                            className="btn btn-secondary btn-small"
+                            aria-label={`Reset password for ${u.name}`}
+                            onClick={() => setPasswordEditor(u)}
+                          >
+                            <KeyRound size={14} aria-hidden="true" />
+                            Reset password
+                          </button>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
                       </td>
                       <td>
                         {u.accountStatus !== 'ACTIVE' ? (
@@ -328,6 +337,9 @@ export function UsersPage() {
       )}
       {avatarEditor && (
         <MemberAvatarForm member={avatarEditor} onClose={() => setAvatarEditor(null)} />
+      )}
+      {passwordEditor && (
+        <MemberPasswordForm member={passwordEditor} onClose={() => setPasswordEditor(null)} />
       )}
     </>
   );

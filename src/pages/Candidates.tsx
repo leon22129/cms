@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { Candidate, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
+import { candidateContacts } from '../../shared/candidate-communication';
 import { useAuth, useData, useToast } from '../hooks';
 import { api, queryString, refreshData } from '../api';
 import {
@@ -55,7 +56,11 @@ export function CandidatesPage() {
   const rows = tabRows.filter(
     (c) =>
       (!status || c.status === status) &&
-      `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName}`
+      `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName} ${candidateContacts(
+        c,
+      )
+        .map((contact) => `${contact.label} ${contact.value}`)
+        .join(' ')}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -86,6 +91,7 @@ export function CandidatesPage() {
         'Location',
         'WhatsApp',
         'Telegram',
+        'Discord',
         'Position',
         'Stacks',
         'Owner',
@@ -100,6 +106,7 @@ export function CandidatesPage() {
         c.location,
         c.whatsappNumber,
         c.telegramId,
+        c.discordId,
         c.position,
         c.stacks.join(', '),
         c.ownerName,
@@ -174,7 +181,7 @@ export function CandidatesPage() {
               q ? next.set('q', q) : next.delete('q');
               setParams(next, { replace: true });
             }}
-            placeholder="Search name, role, or tech stack…"
+            placeholder="Search name, role, tech stack, or contact…"
           />
           <div className="toolbar-controls">
             <select
@@ -241,14 +248,19 @@ export function CandidatesPage() {
                           </span>
                         </button>
                         <dl className="candidate-contacts">
-                          <div>
-                            <dt>Phone</dt>
-                            <dd>{c.whatsappNumber || 'Not added'}</dd>
-                          </div>
-                          <div>
-                            <dt>Telegram</dt>
-                            <dd>{c.telegramId || 'Not added'}</dd>
-                          </div>
+                          {candidateContacts(c).length ? (
+                            candidateContacts(c).map((contact) => (
+                              <div key={contact.key}>
+                                <dt>{contact.label}</dt>
+                                <dd>{contact.value}</dd>
+                              </div>
+                            ))
+                          ) : (
+                            <div>
+                              <dt>Contact</dt>
+                              <dd>Not added</dd>
+                            </div>
+                          )}
                         </dl>
                       </td>
                       <td>

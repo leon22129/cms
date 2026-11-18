@@ -1,0 +1,1 @@
+ALTER TABLE "candidates" ADD COLUMN "discord_id" VARCHAR(100) NOT NULL DEFAULT '';

@@ -5,7 +5,7 @@ import { labels } from '../shared/types';
 import { confirmedPaymentsForDay, paymentReminders } from '../shared/pay';
 import { formatDate, formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
-import { useToast } from './hooks';
+import { useAuth, useToast } from './hooks';
 
 const payDateLabel = (date: string) =>
   formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -13,20 +13,24 @@ const payDateLabel = (date: string) =>
 function PaymentJobDetails({ job }: { job: Job }) {
   return (
     <div className="payday-alert-job">
-      <strong>{job.company}</strong>
-      <span>{job.role}</span>
+      <strong title={job.company}>{job.company}</strong>
+      <span title={job.role}>{job.role}</span>
       {job.profileName && (
-        <small className="payment-profile">
+        <small className="payment-profile" title={`Profile: ${job.profileName}`}>
           Profile: <span className="payment-profile-badge">{job.profileName}</span>
         </small>
       )}
-      {job.employmentType && <small>{labels[job.employmentType]}</small>}
-      <small className="payment-owner">
+      {job.employmentType && (
+        <small title={labels[job.employmentType]}>{labels[job.employmentType]}</small>
+      )}
+      <small className="payment-owner" title={`Owner: ${job.ownerName}`}>
         Owner: <span className="payment-owner-badge">{job.ownerName}</span>
       </small>
-      {job.candidateName && <small>Candidate: {job.candidateName}</small>}
+      {job.candidateName && (
+        <small title={`Candidate: ${job.candidateName}`}>Candidate: {job.candidateName}</small>
+      )}
       {job.bankName && (
-        <small className="payment-bank">
+        <small className="payment-bank" title={`Bank: ${job.bankName}`}>
           Bank: <span className="payment-bank-badge">{job.bankName}</span>
         </small>
       )}
@@ -43,6 +47,8 @@ export function PaymentReminders({
   today: string;
   timeZone: string;
 }) {
+  const { user } = useAuth();
+  const canDecide = user?.role === 'SUPER_ADMIN';
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState('');
   const busy = useRef(false);
@@ -72,7 +78,7 @@ export function PaymentReminders({
     status: PaymentStatus,
     expectedStatus: PaymentStatus | 'PENDING',
   ) {
-    if (busy.current) return;
+    if (!canDecide || busy.current) return;
     busy.current = true;
     setSaving(`${job.id}:${payDate}`);
     setError('');
@@ -125,28 +131,32 @@ export function PaymentReminders({
                   <span className={`payday-badge ${tone}`}>{label}</span>
                   <time dateTime={payDate}>{payDateLabel(payDate)}</time>
                   {status === 'REJECTED' && (
-                    <small className="payment-failure-note">Payment failed · Needs attention</small>
+                    <small className="payment-failure-note visually-hidden">
+                      Payment failed · Needs attention
+                    </small>
                   )}
-                  <div className="payment-actions">
-                    <button
-                      className="btn payment-confirm"
-                      disabled={saving !== null}
-                      aria-label={`Confirm payment for ${job.company} on ${payDateLabel(payDate)}`}
-                      onClick={() => void decide(job, payDate, 'CONFIRMED', status)}
-                    >
-                      <CheckCircle2 size={15} aria-hidden="true" /> Confirmed
-                    </button>
-                    {status !== 'REJECTED' && (
+                  {canDecide && (
+                    <div className="payment-actions">
                       <button
-                        className="btn payment-reject"
+                        className="btn payment-confirm"
                         disabled={saving !== null}
-                        aria-label={`Reject payment for ${job.company} on ${payDateLabel(payDate)}`}
-                        onClick={() => void decide(job, payDate, 'REJECTED', status)}
+                        aria-label={`Confirm payment for ${job.company} on ${payDateLabel(payDate)}`}
+                        onClick={() => void decide(job, payDate, 'CONFIRMED', status)}
                       >
-                        <XCircle size={15} aria-hidden="true" /> Rejected
+                        <CheckCircle2 size={15} aria-hidden="true" /> Confirmed
                       </button>
-                    )}
-                  </div>
+                      {status !== 'REJECTED' && (
+                        <button
+                          className="btn payment-reject"
+                          disabled={saving !== null}
+                          aria-label={`Reject payment for ${job.company} on ${payDateLabel(payDate)}`}
+                          onClick={() => void decide(job, payDate, 'REJECTED', status)}
+                        >
+                          <XCircle size={15} aria-hidden="true" /> Rejected
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {saving === `${job.id}:${payDate}` && (
                     <small role="status">Saving payment…</small>
                   )}
@@ -171,35 +181,43 @@ export function PaymentReminders({
             </div>
           </div>
           <ul className="payday-alert-list">
-            {confirmed.map(({ job, payDate, updatedAt, updatedByName }) => (
-              <li key={`${job.id}:${payDate}`} className="payday-alert-item payday-confirmed">
-                <PaymentJobDetails job={job} />
-                <div className="payday-alert-date">
-                  <span className="payday-badge confirmed">
-                    <CheckCircle2 size={13} aria-hidden="true" /> Payment confirmed
-                  </span>
-                  <time dateTime={payDate}>{payDateLabel(payDate)}</time>
-                  <small className="payment-reviewed">
-                    {updatedByName || 'Former member'} ·{' '}
-                    {formatInZone(updatedAt, timeZone, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })}
-                  </small>
-                  <button
-                    className="payment-correction"
-                    disabled={saving !== null}
-                    aria-label={`Mark payment for ${job.company} on ${payDateLabel(payDate)} as rejected`}
-                    onClick={() => void decide(job, payDate, 'REJECTED', 'CONFIRMED')}
-                  >
-                    Mark rejected
-                  </button>
-                </div>
-              </li>
-            ))}
+            {confirmed.map(({ job, payDate, updatedAt, updatedByName }) => {
+              const reviewedLabel = `${updatedByName || 'Former member'} · ${formatInZone(
+                updatedAt,
+                timeZone,
+                {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                },
+              )}`;
+              return (
+                <li key={`${job.id}:${payDate}`} className="payday-alert-item payday-confirmed">
+                  <PaymentJobDetails job={job} />
+                  <div className="payday-alert-date">
+                    <span className="payday-badge confirmed">
+                      <CheckCircle2 size={13} aria-hidden="true" /> Payment confirmed
+                    </span>
+                    <time dateTime={payDate}>{payDateLabel(payDate)}</time>
+                    <small className="payment-reviewed" title={reviewedLabel}>
+                      {reviewedLabel}
+                    </small>
+                    {canDecide && (
+                      <button
+                        className="payment-correction"
+                        disabled={saving !== null}
+                        aria-label={`Mark payment for ${job.company} on ${payDateLabel(payDate)} as rejected`}
+                        onClick={() => void decide(job, payDate, 'REJECTED', 'CONFIRMED')}
+                      >
+                        Mark rejected
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

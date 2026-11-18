@@ -5,6 +5,7 @@ import {
   addMonths,
   dateInZone,
   dayBoundary,
+  formatInZone,
   isTimeZone,
   possibleInstants,
   validDateKey,
@@ -54,6 +55,31 @@ test('calendar query boundaries handle 23/25-hour days and midnight transitions'
 });
 const interview = (id: string, startsAt: string, durationMinutes = 60) =>
   ({ id, startsAt, durationMinutes }) as Interview;
+
+test('large calendars reuse date formatters while preserving options and timezone output', (t) => {
+  const Original = Intl.DateTimeFormat;
+  let created = 0;
+  t.mock.method(
+    Intl,
+    'DateTimeFormat',
+    new Proxy(Original, {
+      construct(target, args) {
+        created++;
+        return Reflect.construct(target, args);
+      },
+    }),
+  );
+  const instant = '2026-11-18T15:00:00Z';
+  const options = { month: 'long', day: '2-digit', weekday: 'long' } as const;
+  for (const zone of ['Asia/Kathmandu', 'America/New_York']) {
+    const expected = new Original('en-US', { ...options, timeZone: zone }).format(
+      new Date(instant),
+    );
+    for (let index = 0; index < 1000; index++)
+      assert.equal(formatInZone(instant, zone, options), expected);
+  }
+  assert.ok(created <= 2, `Created ${created} formatters for two display formats`);
+});
 test('overnight interviews appear on both dates and clip to the week boundary', () => {
   const events = [interview('night', '2026-11-16T04:30:00Z', 90)];
   assert.equal(eventsOnDay(events, '2026-11-15', 'America/New_York').length, 1);

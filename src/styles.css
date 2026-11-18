@@ -1779,6 +1779,39 @@ svg {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.candidate-communication {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.candidate-communication legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.candidate-communication-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.7fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.candidate-communication-row .field {
+  min-width: 0;
+}
+.candidate-communication-row > button {
+  margin-bottom: 3px;
+}
+@media (max-width: 600px) {
+  .candidate-communication-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .candidate-communication-row > .field:first-child {
+    grid-column: 1 / -1;
+  }
+}
 .position-title {
   display: block;
   font-size: 10px;
@@ -1862,8 +1895,8 @@ svg {
   margin-top: 5px;
 }
 .payday-alerts {
-  margin-bottom: 22px;
-  padding: 18px 20px 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--theme-amber-border, #ead5a8);
   border-radius: 10px;
   background: var(--theme-amber-soft, #fffaf0);
@@ -1871,37 +1904,45 @@ svg {
 }
 .payday-alert-heading {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   color: var(--theme-amber-text, #886015);
 }
 .payday-alert-heading > svg {
   flex-shrink: 0;
-  margin-top: 2px;
+  width: 18px;
+  height: 18px;
+}
+.payday-alert-heading > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
 }
 .payday-alert-heading h2 {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
-  font-size: 16px;
+  font-size: 14px;
 }
 .payday-alert-heading h2 > span {
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 12px;
   background: var(--theme-amber-soft, #f9ebcc);
-  font-size: 12px;
+  font-size: 11px;
 }
 .payday-alert-heading p {
-  margin-top: 5px;
-  font-size: 12px;
+  margin: 0;
+  font-size: 11px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .payday-alert-list {
   list-style: none;
-  margin: 14px 0 0;
-  padding: 4px;
+  margin: 8px 0 0;
+  padding: 0;
   max-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1914,8 +1955,8 @@ svg {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 12px 8px;
+  gap: 12px;
+  padding: 7px 8px;
   width: 100%;
   border-radius: 6px;
   text-align: left;
@@ -1923,13 +1964,19 @@ svg {
   border-left: 3px solid transparent;
 }
 .payday-alert-job {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+.payday-alert-job > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .payday-alert-job strong {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--theme-text, #394d38);
 }
 .payday-alert-job > span,
@@ -1942,10 +1989,17 @@ svg {
   color: var(--theme-muted, #64715c);
 }
 .payday-alert-date {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   white-space: nowrap;
+}
+.payday-alert-date > time,
+.payday-alert-date > .payday-badge,
+.payment-actions,
+.payment-correction {
+  flex-shrink: 0;
 }
 .payday-badge {
   display: inline-flex;
@@ -2000,35 +2054,36 @@ svg {
 .payment-owner,
 .payment-bank {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin: 4px 0;
+  gap: 4px;
+  margin: 0;
 }
 .payment-profile-badge,
 .payment-owner-badge,
 .payment-bank-badge {
   display: inline-block;
+  min-width: 0;
   max-width: 100%;
-  padding: 3px 10px;
+  padding: 1px 7px;
   border: 1px solid var(--theme-blue-border, #bed0ea);
   border-radius: 999px;
   background: var(--theme-blue-soft, #e9f0fb);
   color: var(--theme-blue-text, #244a75);
-  font-size: 12px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .payment-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 6px;
+  margin: 0;
 }
 .payment-actions .btn {
-  min-height: 36px;
-  padding: 8px 12px;
-  font-size: 12px;
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 11px;
 }
 .payment-confirm {
   background: #216c43;
@@ -2052,7 +2107,7 @@ svg {
   border-left: 5px solid var(--theme-danger-border, #a8231a);
 }
 .payday-alert-list li.payday-rejected + li.payday-rejected {
-  margin-top: 8px;
+  margin-top: 4px;
   border-top-color: var(--theme-danger-border, #d3493a);
 }
 .payday-badge.rejected {
@@ -2097,9 +2152,11 @@ svg {
   color: #fff;
 }
 .payment-reviewed {
-  white-space: normal;
+  white-space: nowrap;
   text-align: right;
-  max-width: 300px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   color: var(--theme-green-text, #47694d);
 }
@@ -2110,34 +2167,40 @@ svg {
   text-decoration: underline;
 }
 .payment-empty {
-  padding: 16px 0 8px;
-  font-size: 13px;
+  padding: 8px 0 0;
+  font-size: 12px;
   color: var(--theme-muted, #64715c);
+}
+@media (max-width: 1100px) {
+  .payday-alert-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .payday-alert-job {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .payday-alert-job > * {
+    max-width: 100%;
+  }
+  .payday-alert-date {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .payment-reviewed {
+    max-width: 100%;
+    text-align: left;
+  }
 }
 @media (max-width: 600px) {
   .payday-alerts {
-    padding: 16px 12px 8px;
-  }
-  .payday-alert-item {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 12px 4px;
-  }
-  .payday-alert-date {
-    grid-column: 1;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .payment-actions,
-  .payment-failure-note,
-  .payment-reviewed {
-    flex-basis: 100%;
-    text-align: left;
+    padding: 10px;
   }
   .payment-actions .btn {
-    min-height: 44px;
+    min-height: 40px;
+  }
+  .payment-correction {
+    min-height: 40px;
   }
 }
 .pay-schedule-guide {

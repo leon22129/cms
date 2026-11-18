@@ -13,11 +13,13 @@ import { isTimeZone } from '../shared/time';
 import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
-import { updateUser, updateUserAvatar } from './user-management';
+import { resetUserPassword, updateUser, updateUserAvatar } from './user-management';
 import { saveJobPayment } from './payments';
 import { trustedOrigins } from './network';
 import {
   candidates,
+  candidateOptions,
+  userOptions,
   interviews,
   interviewSteps,
   assertInterviewStep,
@@ -333,8 +335,8 @@ export function createApp() {
   app.get('/api/options', async (req, res) => {
     const me = actor(req);
     const [users, teamCandidates, steps] = await Promise.all([
-      visibleUsers(me),
-      candidates(me),
+      userOptions(me),
+      candidateOptions(me),
       interviewSteps(),
     ]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
@@ -448,6 +450,10 @@ export function createApp() {
   app.put('/api/users/:id/avatar', async (req, res) => {
     const { avatar } = avatarUpdateSchema.parse(req.body);
     res.json(await updateUserAvatar(actor(req).id, recordId(req), avatar));
+  });
+  app.put('/api/users/:id/password', async (req, res) => {
+    const data = z.object({ password }).strict().parse(req.body);
+    res.json(await resetUserPassword(actor(req).id, recordId(req), data.password));
   });
   app.delete('/api/users/:id', async (req, res) => {
     const id = recordId(req);
