@@ -1945,6 +1945,7 @@ svg {
   border-top: 1px solid var(--theme-amber-border, #eadfc8);
 }
 .payday-alert-list li + li {
+  margin-top: 4px;
   border-top: 1px solid var(--theme-amber-border, #efe5d2);
 }
 .payday-alert-item {
@@ -2103,7 +2104,6 @@ svg {
   border-left: 5px solid var(--theme-danger-border, #a8231a);
 }
 .payday-alert-list li.payday-rejected + li.payday-rejected {
-  margin-top: 4px;
   border-top-color: var(--theme-danger-border, #d3493a);
 }
 .payday-badge.rejected {
