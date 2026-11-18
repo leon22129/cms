@@ -1748,22 +1748,43 @@ svg {
   padding-bottom: 21px;
 }
 .candidate-interview-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  color: var(--theme-muted, #64735d);
 }
-.candidate-interview-count strong {
-  font-weight: 700;
+.candidate-interview-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 42px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
 }
-.candidate-interview-count .is-positive {
+.candidate-interview-badge strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+.candidate-interview-badge.is-positive {
   color: var(--theme-blue-text, #1d4ed8);
+  background: var(--theme-blue-soft, #dbeafe);
+  border-color: var(--theme-blue-border, #93c5fd);
 }
-.candidate-interview-count .is-zero {
+.candidate-interview-badge.is-zero {
   color: var(--theme-danger-text, #b42318);
+  background: var(--theme-danger-soft, #fee2e2);
+  border-color: var(--theme-danger-border, #fca5a5);
 }
 .candidate-interview-separator {
-  padding: 0 3px;
+  color: var(--theme-muted, #64735d);
+  font-weight: 400;
 }
 .candidate-actions {
   display: flex;
