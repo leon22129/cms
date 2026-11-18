@@ -43,7 +43,7 @@ const candidateData = (ownerId: string) => ({
   stacks: ['TypeScript'],
   ownerId,
   status: 'TESTING',
-  jobStatus: 'AVAILABLE',
+  jobStatus: null,
   workingHours: '9–5 Eastern',
   photo: '',
 });
@@ -345,7 +345,7 @@ check(
       const dashboard = await member.agent.get('/api/dashboard').expect(200);
       assert.equal(dashboard.body.stats.candidates, 5);
       assert.equal(dashboard.body.stats.verified, 4);
-      assert.deepEqual(dashboard.body.pipeline, { available: 2, inInterview: 2, hired: 1 });
+      assert.deepEqual(dashboard.body.pipeline, { noStatus: 2, inInterview: 2, hired: 1 });
       assert.deepEqual(dashboard.body.recentCandidates, shared.body);
     }
     const otherTeam = await userB.agent.get('/api/candidates').expect(200);
@@ -390,6 +390,49 @@ check('only admins and super admins can access the member directory', async () =
     assert.equal(typeof candidate.ownerName, 'string');
   }
 });
+check('candidate job status defaults to In interview and can be changed or cleared', async () => {
+  const { jobStatus: _status, ...input } = candidateData(ids.userA);
+  const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
+  const savedStatus = async () =>
+    (await userA.agent.get('/api/candidates').expect(200)).body.find(
+      (c: { id: string }) => c.id === id,
+    ).jobStatus;
+  try {
+    assert.equal(await savedStatus(), 'IN_INTERVIEW');
+    for (const jobStatus of ['IN_INTERVIEW', 'HIRED']) {
+      await put(userA, `/api/candidates/${id}`, { ...input, jobStatus }).expect(200);
+      assert.equal(await savedStatus(), jobStatus);
+      await put(userA, `/api/candidates/${id}`, input).expect(200);
+      assert.equal(await savedStatus(), jobStatus);
+    }
+    await put(userA, `/api/candidates/${id}`, { ...input, jobStatus: null }).expect(200);
+    assert.equal(await savedStatus(), null);
+    await put(userA, `/api/candidates/${id}`, { ...input, jobStatus: 'AVAILABLE' }).expect(400);
+    await post(userA, '/api/candidates', { ...input, jobStatus: 'AVAILABLE' }).expect(400);
+  } finally {
+    await userA.agent.delete(`/api/candidates/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+  }
+});
+
+check('candidate verification accepts only Testing and Verified', async () => {
+  const input = candidateData(ids.userA);
+  const id = (await post(userA, '/api/candidates', input).expect(201)).body.id;
+  const route = `/api/candidates/${id}`;
+  try {
+    for (const status of ['VERIFIED', 'TESTING']) {
+      await put(userA, route, { ...input, status }).expect(200);
+      const saved = (await userA.agent.get('/api/candidates').expect(200)).body.find(
+        (c: { id: string }) => c.id === id,
+      );
+      assert.equal(saved.status, status);
+    }
+    await put(userA, route, { ...input, status: 'SENIOR_VERIFIED' }).expect(400);
+    await post(userA, '/api/candidates', { ...input, status: 'SENIOR_VERIFIED' }).expect(400);
+  } finally {
+    await userA.agent.delete(route).set('X-CSRF-Token', userA.csrf).expect(200);
+  }
+});
+
 check('candidate writes enforce ownership and preserve tenant boundaries', async () => {
   await post(userA, '/api/candidates', candidateData(ids.userB)).expect(403);
   await post(userA, '/api/candidates', candidateData(ids.userA2)).expect(403);

@@ -1172,8 +1172,8 @@ svg {
 .pipeline-bar span {
   min-width: 0;
 }
-.available {
-  background: #b6cb88;
+.pipeline-unset {
+  background: #b9c0b5;
 }
 .interview {
   background: #bcafd3;
@@ -1356,7 +1356,6 @@ svg {
   background: var(--theme-surface-tint, #edf4e5);
   color: var(--theme-green-text, #809861);
 }
-.badge-senior_verified,
 .badge-admin,
 .badge-in_interview,
 .badge-in_progress,
@@ -4255,7 +4254,6 @@ svg {
 .badge-delivered {
   color: var(--theme-green-text, #5f7e42);
 }
-.badge-senior_verified,
 .badge-admin,
 .badge-in_interview,
 .badge-in_progress,

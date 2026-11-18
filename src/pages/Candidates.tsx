@@ -112,7 +112,7 @@ export function CandidatesPage() {
         c.ownerName,
         c.adminName,
         labels[c.status],
-        labels[c.jobStatus],
+        c.jobStatus ? labels[c.jobStatus] : '',
         c.active ? 'Active' : 'Inactive',
         c.workingHours,
       ]),
@@ -190,7 +190,7 @@ export function CandidatesPage() {
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">All verification statuses</option>
-              <SelectOptions values={['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']} />
+              <SelectOptions values={['TESTING', 'VERIFIED']} />
             </select>
           </div>
         </div>

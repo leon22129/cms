@@ -183,8 +183,23 @@ export async function runBrowserCheck() {
     await page.screenshot({ path: '.tmp/browser/overview-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Candidates', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your next great connection.' })).toBeVisible();
+    await expect(page.getByLabel('Filter by verification').locator('option')).toHaveText([
+      'All verification statuses',
+      'Testing',
+      'Verified',
+    ]);
     await page.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Verification status').locator('option')).toHaveText([
+      'Testing',
+      'Verified',
+    ]);
+    await expect(dialog.getByLabel('Job status')).toHaveValue('IN_INTERVIEW');
+    await expect(dialog.getByLabel('Job status').locator('option')).toHaveText([
+      'No job status',
+      'In interview',
+      'Hired',
+    ]);
     await dialog.getByLabel('Full name *', { exact: true }).fill('Browser Candidate');
     await dialog.getByLabel('Position *', { exact: true }).fill('QA Engineer');
     await dialog.getByLabel('Location', { exact: true }).fill('New York, United States');
@@ -231,6 +246,7 @@ export async function runBrowserCheck() {
     await expect(dialog).not.toBeVisible();
     await expect(page.getByText('Browser Candidate', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit Browser Candidate' }).click();
+    await expect(dialog.getByLabel('Job status')).toHaveValue('IN_INTERVIEW');
     await expect(dialog.getByLabel('Discord username', { exact: true })).toHaveValue(
       'browser.discord',
     );

@@ -147,7 +147,7 @@ export function CandidateForm({
     stacks: candidate?.stacks.join(', ') || '',
     ownerId: candidate?.ownerId || (user!.role === 'USER' ? user!.id : ''),
     status: candidate?.status || 'TESTING',
-    jobStatus: candidate?.jobStatus || 'AVAILABLE',
+    jobStatus: candidate ? candidate.jobStatus || '' : 'IN_INTERVIEW',
     workingHours: candidate?.workingHours || '',
     photo: candidate?.photo || '',
   });
@@ -185,6 +185,7 @@ export function CandidateForm({
             if (photoProcessing || op.saving) return;
             await op.save({
               ...form,
+              jobStatus: form.jobStatus || null,
               stacks: [
                 ...new Set(
                   form.stacks
@@ -281,12 +282,13 @@ export function CandidateForm({
             <FormSection title="Progress">
               <Field label="Verification status">
                 <select value={form.status} onChange={(e) => set('status', e.target.value)}>
-                  <SelectOptions values={['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']} />
+                  <SelectOptions values={['TESTING', 'VERIFIED']} />
                 </select>
               </Field>
               <Field label="Job status">
                 <select value={form.jobStatus} onChange={(e) => set('jobStatus', e.target.value)}>
-                  <SelectOptions values={['AVAILABLE', 'IN_INTERVIEW', 'HIRED']} />
+                  <option value="">No job status</option>
+                  <SelectOptions values={['IN_INTERVIEW', 'HIRED']} />
                 </select>
               </Field>
             </FormSection>

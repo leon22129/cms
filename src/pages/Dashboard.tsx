@@ -129,7 +129,7 @@ export function DashboardPage() {
                 </div>
                 <div className="pipeline-bar">
                   {[
-                    { n: data.pipeline.available, color: 'available' },
+                    { n: data.pipeline.noStatus, color: 'pipeline-unset' },
                     { n: data.pipeline.inInterview, color: 'interview' },
                     { n: data.pipeline.hired, color: 'hired' },
                   ].map(({ n, color }) => (
@@ -142,7 +142,7 @@ export function DashboardPage() {
                 </div>
                 <div className="pipeline-legend">
                   {[
-                    { label: 'Available', n: data.pipeline.available, color: 'available' },
+                    { label: 'No job status', n: data.pipeline.noStatus, color: 'pipeline-unset' },
                     { label: 'In interview', n: data.pipeline.inInterview, color: 'interview' },
                     { label: 'Hired', n: data.pipeline.hired, color: 'hired' },
                   ].map(({ label, n, color }) => (

@@ -53,7 +53,13 @@ export function Avatar({
     </span>
   );
 }
-export function Badge({ value }: { value: string }) {
+export function Badge({ value }: { value: string | null }) {
+  if (value === null)
+    return (
+      <span className="muted" aria-label="No status">
+        —
+      </span>
+    );
   return (
     <span className={`badge badge-${value.toLowerCase()}`}>
       <i />

@@ -20,8 +20,8 @@ export interface User {
   teamMemberCount?: number;
   createdAt?: string;
 }
-export type CandidateStatus = 'TESTING' | 'VERIFIED' | 'SENIOR_VERIFIED';
-export type JobStatus = 'AVAILABLE' | 'IN_INTERVIEW' | 'HIRED';
+export type CandidateStatus = 'TESTING' | 'VERIFIED';
+export type JobStatus = 'IN_INTERVIEW' | 'HIRED';
 export interface Candidate {
   id: string;
   name: string;
@@ -37,7 +37,7 @@ export interface Candidate {
   adminId: string;
   adminName: string;
   status: CandidateStatus;
-  jobStatus: JobStatus;
+  jobStatus: JobStatus | null;
   active: boolean;
   workingHours: string;
   photo: string;
@@ -130,7 +130,7 @@ export interface Dashboard {
     activeJobs: number;
     users: number;
   };
-  pipeline: { available: number; inInterview: number; hired: number };
+  pipeline: { noStatus: number; inInterview: number; hired: number };
   recentCandidates: Candidate[];
   upcomingInterviews: Interview[];
   upcomingPay: Job[];
@@ -141,8 +141,6 @@ export const labels: Record<string, string> = {
   USER: 'User',
   TESTING: 'Testing',
   VERIFIED: 'Verified',
-  SENIOR_VERIFIED: 'Senior verified',
-  AVAILABLE: 'Available',
   IN_INTERVIEW: 'In interview',
   HIRED: 'Hired',
   SCHEDULED: 'Scheduled',

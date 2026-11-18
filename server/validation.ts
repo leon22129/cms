@@ -81,8 +81,8 @@ export const candidateSchema = z.object({
   position: required(160),
   stacks: z.array(required(50)).max(20),
   ownerId: uuid,
-  status: z.enum(['TESTING', 'VERIFIED', 'SENIOR_VERIFIED']),
-  jobStatus: z.enum(['AVAILABLE', 'IN_INTERVIEW', 'HIRED']),
+  status: z.enum(['TESTING', 'VERIFIED']),
+  jobStatus: z.enum(['IN_INTERVIEW', 'HIRED']).nullable().optional(),
   workingHours: short(4000).default(''),
   photo: avatarSchema.default(''),
 });
