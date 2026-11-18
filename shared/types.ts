@@ -43,6 +43,14 @@ export interface Candidate {
   photo: string;
   createdAt: string;
 }
+export interface CandidateInterviewCounts {
+  year: number;
+  month: number;
+  day: number;
+}
+export interface CandidateWithInterviewCounts extends Candidate {
+  interviewCounts: CandidateInterviewCounts;
+}
 export interface Interview {
   id: string;
   name: string;

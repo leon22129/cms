@@ -12,10 +12,11 @@ import {
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
-import type { Candidate, Options } from '../../shared/types';
+import type { Candidate, CandidateWithInterviewCounts, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
 import { candidateContacts } from '../../shared/candidate-communication';
-import { useAuth, useData, useToast } from '../hooks';
+import { dateInZone } from '../../shared/time';
+import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
 import { api, queryString, refreshData } from '../api';
 import {
   Avatar,
@@ -40,6 +41,8 @@ function matchesCandidateTab(candidate: Candidate, tab: string) {
 
 export function CandidatesPage() {
   const { user } = useAuth();
+  const timeZone = useTimeZone();
+  const today = dateInZone(useCurrentTime(), timeZone);
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('');
   const [updating, setUpdating] = useState<string | null>(null);
@@ -47,8 +50,13 @@ export function CandidatesPage() {
   const [tab, setTab] = useState('');
   const [editor, setEditor] = useState<Candidate | 'new' | null>(null);
   const canEdit = (candidate: Candidate) => user!.role !== 'USER' || candidate.ownerId === user!.id;
-  const { data, loading, error, retry } = useData<Candidate[]>(
-    `/candidates${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
+  const { data, loading, error, retry } = useData<CandidateWithInterviewCounts[]>(
+    `/candidates${queryString({
+      adminId: params.get('adminId') || undefined,
+      ownerId: params.get('ownerId') || undefined,
+      countDate: today,
+      timeZone,
+    })}`,
   );
   const { data: options } = useData<Options>('/options');
   const candidateId = params.get('candidateId');
@@ -111,6 +119,7 @@ export function CandidatesPage() {
         'Job status',
         'Activity',
         'Working hours',
+        'Interviews (year/month/day)',
       ],
       rows.map((c) => [
         c.name,
@@ -126,6 +135,7 @@ export function CandidatesPage() {
         labels[c.jobStatus],
         c.active ? 'Active' : 'Inactive',
         c.workingHours,
+        `Y-${c.interviewCounts.year}/M-${c.interviewCounts.month}/D-${c.interviewCounts.day}`,
       ]),
     );
   return (
@@ -241,6 +251,9 @@ export function CandidatesPage() {
                     <th>Job status</th>
                     <th>Activity</th>
                     <th>Owner</th>
+                    <th title={`Y: this year / M: this month / D: today (${timeZone})`}>
+                      Interview count
+                    </th>
                     <th>Calendar</th>
                     <th>
                       <span className="visually-hidden">Actions</span>
@@ -305,6 +318,15 @@ export function CandidatesPage() {
                             <small>{c.adminName}</small>
                           </div>
                         </div>
+                      </td>
+                      <td>
+                        <span
+                          className="candidate-interview-count"
+                          title={`This year: ${c.interviewCounts.year}; this month: ${c.interviewCounts.month}; today: ${c.interviewCounts.day} (${timeZone}). All statuses, by interview start date.`}
+                          aria-label={`${c.interviewCounts.year} interviews this year, ${c.interviewCounts.month} this month, ${c.interviewCounts.day} today`}
+                        >
+                          {`Y-${c.interviewCounts.year}/M-${c.interviewCounts.month}/D-${c.interviewCounts.day}`}
+                        </span>
                       </td>
                       <td>
                         <Link to={`/calendar?candidateId=${c.id}`} className="calendar-link">

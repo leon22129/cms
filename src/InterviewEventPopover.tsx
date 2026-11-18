@@ -212,8 +212,13 @@ export function InterviewEventPopover({
               <UsersRound size={18} />
               <div>
                 <span className="detail-label">Scheduler</span>
-                <strong>{interview.ownerName}</strong>
-                <small>Admin: {interview.adminName}</small>
+                <div className="interview-detail-person">
+                  <Avatar name={interview.ownerName} photo={interview.ownerAvatar} size="small" />
+                  <div>
+                    <strong>{interview.ownerName}</strong>
+                    <small>Admin: {interview.adminName}</small>
+                  </div>
+                </div>
               </div>
             </div>
             <div className="interview-detail-row">

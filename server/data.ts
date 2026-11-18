@@ -1,6 +1,16 @@
-import type { User, Candidate, Interview, Job, UserOption, CandidateOption } from '../shared/types';
+import type {
+  User,
+  Candidate,
+  CandidateInterviewCounts,
+  CandidateWithInterviewCounts,
+  Interview,
+  Job,
+  UserOption,
+  CandidateOption,
+} from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
 import { adminTeamId } from '../shared/ownership';
+import { addDays, addMonths, dayBoundary } from '../shared/time';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
@@ -58,6 +68,49 @@ export async function candidates(user: User, filters: Filters = {}) {
       s.values,
     )
   ).rows;
+}
+export async function candidatesWithInterviewCounts(
+  user: User,
+  filters: Filters,
+  date: string,
+  timeZone: string,
+): Promise<CandidateWithInterviewCounts[]> {
+  const rows = await candidates(user, filters);
+  if (!rows.length) return [];
+  // Owner filters select candidate profiles; counts follow each candidate calendar's access scope.
+  const s = scope(user);
+  const offset = s.values.length;
+  const yearStart = `${date.slice(0, 4)}-01-01`;
+  const monthStart = `${date.slice(0, 7)}-01`;
+  const counts = await pool.query<CandidateInterviewCounts & { candidateId: string }>(
+    `SELECT i.candidate_id AS "candidateId", count(*)::integer AS year,
+      (count(*) FILTER (WHERE i.starts_at >= $${offset + 4}::timestamptz
+        AND i.starts_at < $${offset + 5}::timestamptz))::integer AS month,
+      (count(*) FILTER (WHERE i.starts_at >= $${offset + 6}::timestamptz
+        AND i.starts_at < $${offset + 7}::timestamptz))::integer AS day
+     FROM interviews i JOIN users o ON o.id=i.owner_id
+     WHERE ${s.where} AND i.candidate_id=ANY($${offset + 1}::uuid[])
+       AND i.starts_at >= $${offset + 2}::timestamptz
+       AND i.starts_at < $${offset + 3}::timestamptz
+     GROUP BY i.candidate_id`,
+    [
+      ...s.values,
+      rows.map((candidate) => candidate.id),
+      dayBoundary(yearStart, timeZone),
+      dayBoundary(addMonths(yearStart, 12), timeZone),
+      dayBoundary(monthStart, timeZone),
+      dayBoundary(addMonths(monthStart, 1), timeZone),
+      dayBoundary(date, timeZone),
+      dayBoundary(addDays(date, 1), timeZone),
+    ],
+  );
+  const byCandidate = new Map(
+    counts.rows.map(({ candidateId, year, month, day }) => [candidateId, { year, month, day }]),
+  );
+  return rows.map((candidate) => ({
+    ...candidate,
+    interviewCounts: byCandidate.get(candidate.id) || { year: 0, month: 0, day: 0 },
+  }));
 }
 export async function candidateOptions(user: User) {
   const s = scope(user, {}, true);

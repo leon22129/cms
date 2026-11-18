@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import supertest from 'supertest';
 import type { Express } from 'express';
+import type { CandidateWithInterviewCounts } from '../shared/types';
 import type { seedDemo as seedType } from '../server/demo-data';
 import { gifData, largeSvgData } from './helpers/image-fixtures';
 
@@ -113,6 +114,89 @@ after(async () => {
   }
 });
 const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
+
+check(
+  'candidate interview counts use local year, month, and day boundaries and calendar permissions',
+  async () => {
+    const candidateIds: string[] = [];
+    const interviewIds: string[] = [];
+    try {
+      for (let index = 0; index < 2; index++) {
+        const created = await post(userA, '/api/candidates', candidateData(ids.userA)).expect(201);
+        candidateIds.push(created.body.id);
+      }
+      const candidateId = candidateIds[0];
+      for (const [startsAt, status] of [
+        ['2026-01-01T04:59:00Z', 'COMPLETED'], // Before the local year.
+        ['2026-01-01T05:00:00Z', 'COMPLETED'],
+        ['2026-11-01T03:59:00Z', 'FAILED'], // Before the local month.
+        ['2026-11-01T04:00:00Z', 'CANCELLED'],
+        ['2026-11-18T04:59:00Z', 'COMPLETED'], // Before the local day.
+        ['2026-11-18T05:00:00Z', 'SCHEDULED'],
+        ['2026-11-19T04:59:00Z', 'SCHEDULED'],
+        ['2026-11-19T05:00:00Z', 'SCHEDULED'], // The next local day.
+        ['2026-12-01T05:00:00Z', 'SCHEDULED'], // The next local month.
+        ['2027-01-01T05:00:00Z', 'SCHEDULED'], // The next local year.
+      ]) {
+        const created = await post(userA, '/api/interviews', {
+          ...interviewData(candidateId, ids.userA),
+          confirmAvailability: true,
+          startsAt,
+          status,
+        }).expect(201);
+        interviewIds.push(created.body.id);
+      }
+      const teammate = await post(userA2, '/api/interviews', {
+        ...interviewData(candidateId, ids.userA2),
+        confirmAvailability: true,
+        startsAt: '2026-11-18T15:00:00Z',
+      }).expect(201);
+      interviewIds.push(teammate.body.id);
+      const personal = await post(userA, '/api/interviews', {
+        ...interviewData(null, ids.userA),
+        startsAt: '2026-11-18T15:00:00Z',
+      }).expect(201);
+      interviewIds.push(personal.body.id);
+
+      const list = async (login: Login, countDate = '2026-11-18', timeZone = 'America/New_York') =>
+        (
+          await login.agent
+            .get(
+              `/api/candidates?${new URLSearchParams({ ownerId: ids.userA, countDate, timeZone })}`,
+            )
+            .expect(200)
+        ).body as { id: string; interviewCounts: { year: number; month: number; day: number } }[];
+      const counts = async (login: Login, countDate?: string, timeZone?: string) =>
+        (await list(login, countDate, timeZone)).find((candidate) => candidate.id === candidateId)!
+          .interviewCounts;
+
+      assert.deepEqual(await counts(userA), { year: 8, month: 5, day: 2 });
+      assert.deepEqual(await counts(userA2), { year: 1, month: 1, day: 1 });
+      for (const login of [root, adminA])
+        assert.deepEqual(await counts(login), { year: 9, month: 6, day: 3 });
+      assert.deepEqual(await list(userB), []);
+      assert.deepEqual(
+        (await list(userA)).find((candidate) => candidate.id === candidateIds[1])!.interviewCounts,
+        { year: 0, month: 0, day: 0 },
+      );
+      assert.deepEqual(await counts(userA, '2026-11-18', 'UTC'), { year: 9, month: 6, day: 2 });
+      assert.deepEqual(await counts(userA, '2026-11-19'), { year: 8, month: 5, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-12-01'), { year: 8, month: 1, day: 1 });
+      assert.deepEqual(await counts(userA, '2027-01-01'), { year: 1, month: 1, day: 1 });
+      for (const query of ['countDate=2026-02-30', 'timeZone=Invalid/Zone'])
+        await userA.agent.get(`/api/candidates?${query}`).expect(400);
+
+      await userA.agent
+        .delete(`/api/interviews/${interviewIds[5]}`)
+        .set('X-CSRF-Token', userA.csrf)
+        .expect(200);
+      assert.deepEqual(await counts(userA), { year: 7, month: 4, day: 1 });
+    } finally {
+      await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query('DELETE FROM candidates WHERE id=ANY($1::uuid[])', [candidateIds]);
+    }
+  },
+);
 
 check('every role can save only their own timezone preference', async () => {
   await supertest(app).put('/api/auth/preferences').send({ timeZone: 'UTC' }).expect(403);
@@ -334,9 +418,11 @@ check(
     const team = await adminA.agent.get('/api/candidates').expect(200);
     assert.equal(team.body.length, 5);
     assert.ok(team.body.every((c: { adminId: string }) => c.adminId === ids.adminA));
+    const profiles = (rows: CandidateWithInterviewCounts[]) =>
+      rows.map(({ interviewCounts, ...candidate }) => candidate);
     for (const member of [userA, userA2]) {
       const shared = await member.agent.get('/api/candidates').expect(200);
-      assert.deepEqual(shared.body, team.body);
+      assert.deepEqual(profiles(shared.body), profiles(team.body));
       const options = await member.agent.get('/api/options').expect(200);
       assert.deepEqual(
         options.body.candidates.map((c: { id: string }) => c.id).sort(),
@@ -346,7 +432,7 @@ check(
       assert.equal(dashboard.body.stats.candidates, 5);
       assert.equal(dashboard.body.stats.verified, 4);
       assert.deepEqual(dashboard.body.pipeline, { inInterview: 4, hired: 1 });
-      assert.deepEqual(dashboard.body.recentCandidates, shared.body);
+      assert.deepEqual(dashboard.body.recentCandidates, profiles(shared.body));
     }
     const otherTeam = await userB.agent.get('/api/candidates').expect(200);
     assert.equal(otherTeam.body.length, 3);

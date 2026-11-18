@@ -1747,6 +1747,11 @@ svg {
   padding-top: 21px;
   padding-bottom: 21px;
 }
+.candidate-interview-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 .candidate-actions {
   display: flex;
   align-items: center;

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { User } from '../shared/types';
 import { canReviewRegistration } from '../shared/registration';
 import { adminTeamId, paymentReminderJobs } from '../shared/ownership';
-import { isTimeZone } from '../shared/time';
+import { dateInZone, isTimeZone, resolveTimeZone } from '../shared/time';
 import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
@@ -19,6 +19,7 @@ import { saveJobPayment } from './payments';
 import { trustedOrigins } from './network';
 import {
   candidates,
+  candidatesWithInterviewCounts,
   candidateOptions,
   userOptions,
   interviews,
@@ -34,6 +35,7 @@ import {
 } from './data';
 import {
   candidateSchema,
+  candidateFiltersSchema,
   interviewSchema,
   interviewStepSchema,
   jobSchema,
@@ -471,7 +473,11 @@ export function createApp() {
     res.json({ ok: true });
   });
   app.get('/api/candidates', async (req, res) => {
-    res.json(await candidates(actor(req), filtersSchema.parse(req.query)));
+    const me = actor(req);
+    const filters = candidateFiltersSchema.parse(req.query);
+    const timeZone = filters.timeZone || resolveTimeZone(me.timeZone);
+    const countDate = filters.countDate || dateInZone(new Date(), timeZone);
+    res.json(await candidatesWithInterviewCounts(me, filters, countDate, timeZone));
   });
   app.post('/api/candidates', async (req, res) => {
     const data = candidateSchema.parse(req.body);

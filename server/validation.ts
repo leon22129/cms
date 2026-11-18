@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isTimeZone } from '../shared/time';
 
 const short = (max: number) => z.string().trim().max(max);
 const required = (max: number) => short(max).min(1, 'This field is required.');
@@ -179,6 +180,10 @@ export const filtersSchema = z.object({
   ownerId: uuid.optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
+});
+export const candidateFiltersSchema = filtersSchema.extend({
+  countDate: date.optional(),
+  timeZone: z.string().max(100).refine(isTimeZone, 'Choose a valid timezone.').optional(),
 });
 export const interviewFiltersSchema = filtersSchema.extend({
   candidateId: uuid.optional(),
