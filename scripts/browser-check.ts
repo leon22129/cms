@@ -178,25 +178,37 @@ export async function runBrowserCheck() {
       page.locator('.profile-metrics tbody tr').filter({ hasText: 'Alex Browser Profile' }),
     ).toContainText('25');
     await page.getByRole('link', { name: 'Analytics', exact: true }).click();
-    await page.getByLabel('Profile', { exact: true }).selectOption(browserProfileId);
-    for (const period of ['day', 'week', 'month']) {
-      await page.getByLabel('Group by', { exact: true }).selectOption(period);
-      await expect(page.locator('.analytics-totals > div').first()).toContainText('25');
+    await expect(page.locator('.profile-metrics thead th')).toHaveText([
+      'Profile',
+      'Bid count',
+      'Interview count',
+    ]);
+    for (const shortcut of ['Today', 'This week', 'This month']) {
+      await page
+        .getByRole('group', { name: 'Date range shortcuts' })
+        .getByRole('button', { name: shortcut, exact: true })
+        .click();
+      await expect(
+        page
+          .locator('.profile-metrics tbody tr')
+          .filter({ hasText: 'Alex Browser Profile' })
+          .locator('td'),
+      ).toHaveText(['25', '0']);
+      await expect(
+        page
+          .locator('.profile-metrics tbody tr')
+          .filter({ hasText: 'Blake Browser Profile' })
+          .locator('td'),
+      ).toHaveText(['10', '0']);
+      await expect(page.locator('.profile-metrics tfoot td')).toHaveText(['35', '0']);
     }
-    await page.getByLabel('Profile', { exact: true }).selectOption('');
-    await expect(page.locator('.analytics-bar-value')).toHaveText('35');
-    await expect(page.getByText('Bidder comparison', { exact: true })).toHaveCount(0);
-    await page.getByText('Period totals', { exact: true }).click();
-    const periodRows = page.locator('.analytics-details').first().locator('tbody tr');
-    await expect(periodRows).toHaveCount(1);
-    await expect(periodRows.locator('td').nth(1)).toHaveText('35');
-    await page.getByText('Period totals', { exact: true }).click();
-    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
-    await expect(page.locator('.analytics-totals > div').first()).toContainText('10');
-    await expect(page.locator('.analytics-bar-value')).toHaveText('10');
-    await expect(page.locator('.profile-metrics tbody')).not.toContainText('Alex Browser Profile');
-    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
-    await expect(page.locator('.analytics-totals > div').first()).toContainText('35');
+    await expect(page.locator('.profile-analytics table')).toHaveCount(1);
+    await expect(page.getByLabel('Group by', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Chart metric', { exact: true })).toHaveCount(0);
+    await page.getByLabel('Filter by owner', { exact: true }).selectOption(ids.userB);
+    await expect(page.locator('.profile-analytics')).not.toContainText('Alex Browser Profile');
+    await page.getByLabel('Filter by owner', { exact: true }).selectOption('');
+    await expect(page.locator('.profile-metrics tfoot td')).toHaveText(['35', '0']);
     await page.screenshot({ path: '.tmp/browser/profile-analytics-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect

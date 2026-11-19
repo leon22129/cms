@@ -4,7 +4,7 @@ import { Pencil, Plus } from 'lucide-react';
 import type { BidEntry, Options } from '../../shared/types';
 import { dateInZone, validDateKey } from '../../shared/time';
 import { api, queryString, refreshData } from '../api';
-import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
+import { useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
 import {
   Empty,
   ErrorState,
@@ -271,16 +271,11 @@ export function BidsPage() {
   );
 }
 export function AnalyticsPage() {
-  const { user } = useAuth();
   return (
     <>
       <PageHeader
         title="Analytics"
-        description={
-          user?.role === 'SUPER_ADMIN'
-            ? 'Review bids and interview scheduling across every team and profile.'
-            : 'Review bid counts and interview scheduling for your profiles.'
-        }
+        description="See bid and interview counts per profile for a selected date range."
       />
       <ProfileAnalyticsPanel />
     </>
