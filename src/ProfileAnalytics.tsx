@@ -68,6 +68,7 @@ export function ProfileAnalyticsPanel({
       (u) => u.id === p.ownerId,
     );
     return (
+      p.status.toLowerCase() !== 'deprecated' &&
       (!ownerId || p.ownerId === ownerId) &&
       (usesBidder === undefined || String(p.usesBidder) === usesBidder) &&
       (!adminId || owner?.adminId === adminId || owner?.id === adminId)
