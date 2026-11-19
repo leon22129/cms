@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Pencil, Plus } from 'lucide-react';
 import type { BidEntry, Options } from '../../shared/types';
-import { dateInZone } from '../../shared/time';
+import { dateInZone, validDateKey } from '../../shared/time';
 import { api, queryString, refreshData } from '../api';
 import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
 import {
@@ -20,20 +20,42 @@ import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
 import { ProfileStatus } from './Profiles';
 import { BidderBadge, BidderFilter, bidderClass, bidderLabel } from '../BidderStatus';
 
-function BidForm({ entry, onClose }: { entry: BidEntry; onClose: () => void }) {
-  const [count, setCount] = useState(String(entry.count ?? ''));
+function BidForm({
+  entry,
+  onClose,
+  onSaved,
+}: {
+  entry: BidEntry;
+  onClose: () => void;
+  onSaved: (date: string) => void;
+}) {
+  const [date, setDate] = useState(entry.date);
+  const [draft, setDraft] = useState<{ date: string; count: string } | null>(null);
+  const {
+    data,
+    loading,
+    error: loadError,
+    retry,
+  } = useData<BidEntry[]>(`/bids${queryString({ date: validDateKey(date) ? date : entry.date })}`);
+  const selectedEntry = data?.find((item) => item.profileId === entry.profileId);
+  const ready =
+    !loading &&
+    !loadError &&
+    selectedEntry?.date === date &&
+    selectedEntry.status.toLowerCase() === 'active';
+  const count = draft?.date === date ? draft.count : String(selectedEntry?.count ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
   return (
     <Modal
-      title={entry.count === null ? 'Add daily bids' : 'Edit daily bids'}
-      subtitle={`${entry.profileName} · ${entry.date}`}
+      title={selectedEntry?.count == null ? 'Add daily bids' : 'Edit daily bids'}
+      subtitle={`${entry.profileName} · ${date}`}
       onClose={onClose}
     >
       <form
         onSubmit={submitHandler(async () => {
-          if (saving) return;
+          if (saving || !ready || !selectedEntry) return;
           setSaving(true);
           setError('');
           try {
@@ -41,14 +63,14 @@ function BidForm({ entry, onClose }: { entry: BidEntry; onClose: () => void }) {
               method: 'PUT',
               body: JSON.stringify({
                 profileId: entry.profileId,
-                date: entry.date,
+                date,
                 count: Number(count),
-                expectedCount: entry.count,
+                expectedCount: selectedEntry.count,
               }),
             });
             refreshData();
-            toast('Daily bid count saved.');
-            onClose();
+            toast(`Bid count saved for ${date}.`);
+            onSaved(date);
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -57,6 +79,23 @@ function BidForm({ entry, onClose }: { entry: BidEntry; onClose: () => void }) {
         })}
       >
         <div className="modal-body">
+          <Field
+            label="Bid date *"
+            hint="Choose the day these bids were made, including a past date."
+          >
+            <input
+              type="date"
+              aria-label="Bid date"
+              required
+              value={date}
+              disabled={saving}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setDraft(null);
+                setError('');
+              }}
+            />
+          </Field>
           <Field
             label="Bid count *"
             hint="Enter the total number of bids for this profile on this date. Saving replaces that day's total."
@@ -69,17 +108,25 @@ function BidForm({ entry, onClose }: { entry: BidEntry; onClose: () => void }) {
               min={0}
               max={1000000}
               step={1}
+              disabled={saving || !ready}
               value={count}
-              onChange={(e) => setCount(e.target.value)}
+              onChange={(e) => setDraft({ date, count: e.target.value })}
             />
           </Field>
+          {loading && <Loading />}
+          {loadError && <ErrorState message={loadError} retry={retry} />}
+          {!loading && !loadError && validDateKey(date) && !ready && (
+            <div className="form-error" role="alert">
+              This profile is no longer available for bid entry.
+            </div>
+          )}
           {error && (
             <div className="form-error" role="alert">
               {error}
             </div>
           )}
         </div>
-        <FormFooter saving={saving} onClose={onClose} label="Save bids" />
+        <FormFooter saving={saving} disabled={!ready} onClose={onClose} label="Save bids" />
       </form>
     </Modal>
   );
@@ -87,7 +134,8 @@ function BidForm({ entry, onClose }: { entry: BidEntry; onClose: () => void }) {
 export function BidsPage() {
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
-  const [date, setDate] = useState(today);
+  const [selectedDate, setDate] = useState<string | null>(null);
+  const date = selectedDate ?? today;
   const [params] = useSearchParams();
   const usesBidder = params.get('usesBidder') || undefined;
   const { data: options } = useData<Options>('/options');
@@ -209,7 +257,16 @@ export function BidsPage() {
         )}
       </section>
       <ProfileAnalyticsPanel showScope={false} />
-      {entry && <BidForm entry={entry} onClose={() => setEntry(null)} />}
+      {entry && (
+        <BidForm
+          entry={entry}
+          onClose={() => setEntry(null)}
+          onSaved={(savedDate) => {
+            setDate(savedDate);
+            setEntry(null);
+          }}
+        />
+      )}
     </>
   );
 }

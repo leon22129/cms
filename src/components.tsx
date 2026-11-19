@@ -259,11 +259,13 @@ export function Modal({
 export function FormFooter({
   onClose,
   saving,
+  disabled = false,
   label = 'Save changes',
   onDelete,
 }: {
   onClose: () => void;
   saving: boolean;
+  disabled?: boolean;
   label?: string;
   onDelete?: () => void;
 }) {
@@ -278,7 +280,7 @@ export function FormFooter({
       <button type="button" className="btn btn-secondary" disabled={saving} onClick={onClose}>
         Cancel
       </button>
-      <button className="btn btn-primary" disabled={saving} type="submit">
+      <button className="btn btn-primary" disabled={saving || disabled} type="submit">
         {saving && <LoaderCircle size={16} className="spin" />}
         {saving ? 'Saving…' : label}
       </button>
