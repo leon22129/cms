@@ -4768,10 +4768,13 @@ svg {
   overscroll-behavior: contain;
 }
 .week-scroll-hint {
-  display: none;
+  font-size: 11px;
+  color: var(--theme-muted, #69785a);
+  margin: 10px 0 0;
 }
 .week-grid {
-  min-width: 840px;
+  --week-add-lane-width: 44px;
+  min-width: 1176px;
 }
 .week-header,
 .week-body {
@@ -4895,6 +4898,11 @@ svg {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.week-events {
+  position: absolute;
+  inset: 0 var(--week-add-lane-width) 0 0;
+  pointer-events: none;
+}
 .week-event {
   position: absolute;
   display: flex;
@@ -4910,6 +4918,7 @@ svg {
   font-size: 10px;
   line-height: 14px;
   z-index: 1;
+  pointer-events: auto;
 }
 .week-event strong,
 .week-event span {
@@ -4960,12 +4969,6 @@ svg {
   }
   .week-scroll {
     max-height: 580px;
-  }
-  .week-scroll-hint {
-    display: block;
-    font-size: 11px;
-    color: var(--theme-muted, #69785a);
-    margin: 10px 0 0;
   }
   .calendar-layout .daily-panel {
     display: block;

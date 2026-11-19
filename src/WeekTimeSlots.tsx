@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { formatDate } from '../shared/time';
 import {
   selectedTimeRange,
@@ -136,6 +137,17 @@ export function WeekTimeSlots({
         }
       }}
     >
+      <span
+        className="week-add-lane"
+        aria-hidden="true"
+        title="Drag here to schedule another interview at any time"
+      >
+        {Array.from({ length: 24 }, (_, hour) => (
+          <span key={hour}>
+            <Plus size={14} />
+          </span>
+        ))}
+      </span>
       {(focused || drag) && (
         <span
           ref={preview}

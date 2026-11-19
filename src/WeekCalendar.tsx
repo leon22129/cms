@@ -121,42 +121,44 @@ export function WeekCalendar({
               key={day}
             >
               <WeekTimeSlots date={day} timeZone={timeZone} onSelect={onCreate} />
-              {columns[index].map(({ interview, top, end, column, columns: count }) => {
-                const description = `${interview.name}, profile: ${interview.profileName || 'Not selected'}, ${interviewHandlerName(interview)}, ${interview.company}, ${interview.role}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, scheduler: ${interview.ownerName}, admin: ${interview.adminName}, ${labels[interview.status]}`;
-                const appearance = interviewAppearance(interview, role);
-                return (
-                  <button
-                    key={interview.id}
-                    className={`week-event ${appearance.className}`}
-                    style={{
-                      ...appearance.style,
-                      top,
-                      height: end - top,
-                      left: `calc(${(column * 100) / count}% + 2px)`,
-                      width: `calc(${100 / count}% - 4px)`,
-                    }}
-                    title={description}
-                    aria-label={description}
-                    {...eventActions(interview)}
-                  >
-                    <strong>{interview.name}</strong>
-                    <span className="calendar-event-time">
-                      {time(interview.startsAt)}
-                      {interview.status === 'FAILED' && (
-                        <span className="calendar-failed-badge">Failed</span>
-                      )}
-                    </span>
-                    {interview.profileId && (
-                      <span className="calendar-profile-name">
-                        Profile: {interview.profileName}
+              <div className="week-events">
+                {columns[index].map(({ interview, top, end, column, columns: count }) => {
+                  const description = `${interview.name}, profile: ${interview.profileName || 'Not selected'}, ${interviewHandlerName(interview)}, ${interview.company}, ${interview.role}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, scheduler: ${interview.ownerName}, admin: ${interview.adminName}, ${labels[interview.status]}`;
+                  const appearance = interviewAppearance(interview, role);
+                  return (
+                    <button
+                      key={interview.id}
+                      className={`week-event ${appearance.className}`}
+                      style={{
+                        ...appearance.style,
+                        top,
+                        height: end - top,
+                        left: `calc(${(column * 100) / count}% + 2px)`,
+                        width: `calc(${100 / count}% - 4px)`,
+                      }}
+                      title={description}
+                      aria-label={description}
+                      {...eventActions(interview)}
+                    >
+                      <strong>{interview.name}</strong>
+                      <span className="calendar-event-time">
+                        {time(interview.startsAt)}
+                        {interview.status === 'FAILED' && (
+                          <span className="calendar-failed-badge">Failed</span>
+                        )}
                       </span>
-                    )}
-                    {end - top >= (interview.profileId ? 75 : 55) && (
-                      <span>{interviewHandlerName(interview)}</span>
-                    )}
-                  </button>
-                );
-              })}
+                      {interview.profileId && (
+                        <span className="calendar-profile-name">
+                          Profile: {interview.profileName}
+                        </span>
+                      )}
+                      {end - top >= (interview.profileId ? 75 : 55) && (
+                        <span>{interviewHandlerName(interview)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
               {day === today && (
                 <div
                   className="week-current-time"
