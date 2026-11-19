@@ -4773,8 +4773,7 @@ svg {
   margin: 10px 0 0;
 }
 .week-grid {
-  --week-add-lane-width: 44px;
-  min-width: 1176px;
+  min-width: 840px;
 }
 .week-header,
 .week-body {
@@ -4900,7 +4899,7 @@ svg {
 }
 .week-events {
   position: absolute;
-  inset: 0 var(--week-add-lane-width) 0 0;
+  inset: 0 max(28px, 25%) 0 0;
   pointer-events: none;
 }
 .week-event {

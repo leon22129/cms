@@ -305,9 +305,8 @@ export function CalendarPage() {
           </div>
           {mode === 'week' && (
             <p className="week-selection-hint">
-              Drag across a time range to schedule an interview. Use the shaded + strip beside
-              existing meetings to schedule at the same time. On touchscreens, use the Schedule
-              interview button.
+              Drag across an empty time range to schedule an interview, including the space beside
+              an existing meeting. On touchscreens, use the Schedule interview button.
             </p>
           )}
           {loading ? (
