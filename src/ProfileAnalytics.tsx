@@ -149,9 +149,9 @@ export function ProfileAnalyticsPanel({
         {!profileId && !dashboard && showScope && <ScopeFilters options={options} />}
         {!profileId && showScope && <BidderFilter />}
       </div>
-      <div className="analytics-presets">
+      <div className="analytics-presets" role="group" aria-label="Date range shortcuts">
         {(['day', 'week', 'month'] as const).map((p) => (
-          <button key={p} className="btn btn-secondary btn-small" onClick={() => preset(p)}>
+          <button key={p} type="button" className="date-shortcut" onClick={() => preset(p)}>
             {p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}
           </button>
         ))}

@@ -106,7 +106,7 @@ export function BidsPage() {
           <Field label="Bid date">
             <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <button className="btn btn-secondary btn-small" onClick={() => setDate(today)}>
+          <button type="button" className="date-shortcut" onClick={() => setDate(today)}>
             Today
           </button>
           <ScopeFilters options={options} />

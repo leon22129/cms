@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isTimeZone } from '../shared/time';
-import { candidateStatuses } from '../shared/types';
+import { candidateStatuses, profileStatuses } from '../shared/types';
 
 const short = (max: number) => z.string().trim().max(max);
 const required = (max: number) => short(max).min(1, 'This field is required.');
@@ -202,7 +202,12 @@ export const profileSchema = z
     dob: date.nullable().default(null),
     originDl: z.boolean().default(false),
     note: short(5000).default(''),
-    status: required(100).default('Active'),
+    status: required(100)
+      .transform(
+        (value) => profileStatuses.find((s) => s.toLowerCase() === value.toLowerCase()) || value,
+      )
+      .pipe(z.enum(profileStatuses))
+      .default('Active'),
     hired: z.boolean().default(false),
     usesBidder: z.boolean().optional(),
   })

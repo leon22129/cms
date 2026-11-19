@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Plus } from 'lucide-react';
-import type { Options, Profile } from '../../shared/types';
+import { profileStatuses, type Options, type Profile } from '../../shared/types';
 import { dateInZone, formatDate } from '../../shared/time';
 import { useAuth, useData, useTimeZone } from '../hooks';
 import { queryString } from '../api';
@@ -35,7 +35,9 @@ function ProfileForm({ profile, onClose }: { profile?: Profile; onClose: () => v
     dob: profile?.dob || '',
     originDl: profile?.originDl || false,
     note: profile?.note || '',
-    status: profile?.status || 'Active',
+    status: profile
+      ? profileStatuses.find((s) => s.toLowerCase() === profile.status.trim().toLowerCase()) || ''
+      : 'Active',
     hired: profile?.hired || false,
     usesBidder: profile?.usesBidder || false,
   });
@@ -104,21 +106,29 @@ function ProfileForm({ profile, onClose }: { profile?: Profile; onClose: () => v
               </Field>
               <Field
                 label="Status *"
-                hint="Choose a suggested status or type your own. Only Active profiles accept bids."
+                hint={
+                  profile && !form.status
+                    ? `Previous status: ${profile.status}. Choose a status. Only Active profiles accept bids.`
+                    : 'Only Active profiles accept bids.'
+                }
               >
-                <input
+                <select
                   required
-                  maxLength={100}
-                  list="profile-status-options"
                   aria-label="Status"
                   value={form.status}
                   onChange={(e) => set('status', e.target.value)}
-                />
-                <datalist id="profile-status-options">
-                  {['Active', 'Deprecated', 'LinkedIn issue', 'Phone issue', 'On hold'].map((s) => (
-                    <option key={s} value={s} />
+                >
+                  {!form.status && (
+                    <option value="" disabled>
+                      Select status
+                    </option>
+                  )}
+                  {profileStatuses.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </Field>
               <Field label="Hired">
                 <select

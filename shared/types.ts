@@ -129,6 +129,13 @@ export interface Options {
   candidates: CandidateOption[];
   interviewSteps: string[];
 }
+export const profileStatuses = [
+  'Active',
+  'Deprecated',
+  'Hired',
+  'Linkedin issue',
+  'Phone issue',
+] as const;
 export interface Profile {
   id: string;
   ownerId: string;
