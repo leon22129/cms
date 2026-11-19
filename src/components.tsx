@@ -230,18 +230,6 @@ export function Modal({
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        if (e.target === ref.current) {
-          const rect = ref.current!.getBoundingClientRect();
-          if (
-            e.clientX < rect.left ||
-            e.clientX > rect.right ||
-            e.clientY < rect.top ||
-            e.clientY > rect.bottom
-          )
-            onClose();
-        }
-      }}
     >
       <div className="modal-heading">
         <div>
