@@ -79,7 +79,13 @@ export function CalendarReport({
   onClose,
 }: {
   today: string;
-  filters: { adminId?: string; ownerId?: string; candidateId?: string; handler?: string };
+  filters: {
+    adminId?: string;
+    ownerId?: string;
+    candidateId?: string;
+    handler?: string;
+    profileId?: string;
+  };
   timeZone: string;
   scopeDescription: string;
   onClose: () => void;

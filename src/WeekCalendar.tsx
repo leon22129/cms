@@ -122,7 +122,7 @@ export function WeekCalendar({
             >
               <WeekTimeSlots date={day} timeZone={timeZone} onSelect={onCreate} />
               {columns[index].map(({ interview, top, end, column, columns: count }) => {
-                const description = `${interview.name}, ${interviewHandlerName(interview)}, ${interview.company}, ${interview.role}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, scheduler: ${interview.ownerName}, admin: ${interview.adminName}, ${labels[interview.status]}`;
+                const description = `${interview.name}, profile: ${interview.profileName || 'Not selected'}, ${interviewHandlerName(interview)}, ${interview.company}, ${interview.role}, ${time(interview.startsAt)} – ${time(interviewEnd(interview))}, ${interview.durationMinutes} min, scheduler: ${interview.ownerName}, admin: ${interview.adminName}, ${labels[interview.status]}`;
                 const appearance = interviewAppearance(interview, role);
                 return (
                   <button
@@ -140,11 +140,20 @@ export function WeekCalendar({
                     {...eventActions(interview)}
                   >
                     <strong>{interview.name}</strong>
-                    {interview.status === 'FAILED' && (
-                      <span className="calendar-failed-badge">Failed</span>
+                    <span className="calendar-event-time">
+                      {time(interview.startsAt)}
+                      {interview.status === 'FAILED' && (
+                        <span className="calendar-failed-badge">Failed</span>
+                      )}
+                    </span>
+                    {interview.profileId && (
+                      <span className="calendar-profile-name">
+                        Profile: {interview.profileName}
+                      </span>
                     )}
-                    <span>{time(interview.startsAt)}</span>
-                    {end - top >= 55 && <span>{interviewHandlerName(interview)}</span>}
+                    {end - top >= (interview.profileId ? 75 : 55) && (
+                      <span>{interviewHandlerName(interview)}</span>
+                    )}
                   </button>
                 );
               })}

@@ -20,12 +20,12 @@ export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_numb
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
   FROM candidates c JOIN users o ON o.id=c.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidateId", c.name AS "candidateName", c.position AS "candidatePosition", c.photo AS "candidatePhoto",
-  i.handler, i.company, i.role, o.avatar AS "ownerAvatar",
+  i.handler, i.company, i.role, i.profile_id AS "profileId", p.name AS "profileName", o.avatar AS "ownerAvatar",
   i.owner_id AS "ownerId", o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", o.calendar_color AS "ownerCalendarColor", a.calendar_color AS "adminCalendarColor", i.step,
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
-  FROM interviews i LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
+  FROM interviews i LEFT JOIN profiles p ON p.id=i.profile_id LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
-  j.profile_name AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
+  j.profile_id AS "profileId", COALESCE(p.name,j.profile_name) AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
   o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
@@ -35,7 +35,7 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
     'updatedAt', p.updated_at, 'updatedByName', reviewer.name
   ) ORDER BY p.pay_date DESC) FROM job_payments p LEFT JOIN users reviewer ON reviewer.id=p.updated_by
     WHERE p.job_id=j.id), '[]'::jsonb) AS payments
-  FROM jobs j LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
+  FROM jobs j LEFT JOIN profiles p ON p.id=j.profile_id LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 
 export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
 /** Super admins have global access. Each admin's scope includes their own records and their team's. */
@@ -142,9 +142,17 @@ export async function userOptions(user: User) {
 
 export async function interviews(
   user: User,
-  filters: Filters & { candidateId?: string; handler?: Interview['handler'] } = {},
+  filters: Filters & {
+    candidateId?: string;
+    profileId?: string;
+    handler?: Interview['handler'];
+  } = {},
 ) {
   const s = scope(user, filters);
+  if (filters.profileId) {
+    s.values.push(filters.profileId);
+    s.conditions.push(`i.profile_id = $${s.values.length}`);
+  }
   if (filters.candidateId) {
     s.values.push(filters.candidateId);
     s.conditions.push(`i.candidate_id = $${s.values.length}`);
@@ -193,8 +201,13 @@ export async function assertInterviewStep(name: string, previous?: string) {
     );
   return step.name;
 }
-export async function jobs(user: User, filters: Filters = {}) {
+export async function jobs(user: User, filters: Filters & { profileId?: string } = {}) {
   const s = scope(user, filters);
+  if (filters.profileId) {
+    s.values.push(filters.profileId);
+    s.conditions.push(`j.profile_id=$${s.values.length}`);
+    s.where = s.conditions.join(' AND ');
+  }
   return (
     await pool.query<Job>(`${jobSelect} WHERE ${s.where} ORDER BY j.created_at DESC`, s.values)
   ).rows.map((j) => ({ ...j, nextPayDate: nextUnconfirmedPayDate(j) }));
@@ -218,6 +231,7 @@ export async function visibleUsers(user: User, { hideDefaultSuperAdmin = false }
     (SELECT count(*)::integer FROM candidates c JOIN users co ON co.id=c.owner_id WHERE u.role='SUPER_ADMIN' OR co.id=u.id OR (u.role='ADMIN' AND co.admin_id=u.id)) AS "candidateCount",
     (SELECT count(*)::integer FROM interviews i JOIN users io ON io.id=i.owner_id WHERE u.role='SUPER_ADMIN' OR io.id=u.id OR (u.role='ADMIN' AND io.admin_id=u.id)) AS "interviewCount",
     (SELECT count(*)::integer FROM jobs j JOIN users jo ON jo.id=j.owner_id WHERE u.role='SUPER_ADMIN' OR jo.id=u.id OR (u.role='ADMIN' AND jo.admin_id=u.id)) AS "jobCount",
+    (SELECT count(*)::integer FROM profiles p JOIN users po ON po.id=p.owner_id WHERE u.role='SUPER_ADMIN' OR po.id=u.id OR (u.role='ADMIN' AND po.admin_id=u.id)) AS "profileCount",
     (SELECT count(*)::integer FROM users member WHERE member.admin_id=u.id) AS "teamMemberCount"
     FROM users u LEFT JOIN users a ON a.id=u.admin_id WHERE ${where} ORDER BY CASE u.role WHEN 'SUPER_ADMIN' THEN 0 WHEN 'ADMIN' THEN 1 ELSE 2 END, u.name`,
       values,
@@ -270,7 +284,7 @@ export async function assertCandidateTeam(candidateId: string, owner: User, requ
 }
 export async function assertRecord(
   actor: User,
-  table: 'candidates' | 'interviews' | 'jobs',
+  table: 'candidates' | 'interviews' | 'jobs' | 'profiles',
   id: string,
 ) {
   const s = scope(actor);

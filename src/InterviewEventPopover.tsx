@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import {
   CalendarDays,
   Building2,
@@ -223,6 +224,27 @@ export function InterviewEventPopover({
                     <small>Admin: {interview.adminName}</small>
                   </div>
                 </div>
+              </div>
+            </div>
+            <div className="interview-detail-row">
+              <Building2 size={18} />
+              <div>
+                <span className="detail-label">Profile</span>
+                {interview.profileId ? (
+                  <>
+                    <Link
+                      className="text-link"
+                      to={`/profiles/${interview.profileId}`}
+                      onClick={onClose}
+                    >
+                      {interview.profileName}
+                    </Link>
+                  </>
+                ) : (
+                  <button className="text-button" onClick={onEdit}>
+                    Link a profile
+                  </button>
+                )}
               </div>
             </div>
             <div className="interview-detail-row">

@@ -16,6 +16,7 @@ import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import { resetUserPassword, updateUser, updateUserAvatar } from './user-management';
 import { saveJobPayment } from './payments';
+import { profileRoutes, profileOptions, assertProfileOwner, resolveJobProfile } from './profiles';
 import { trustedOrigins } from './network';
 import {
   candidates,
@@ -337,10 +338,11 @@ export function createApp() {
   });
   app.get('/api/options', async (req, res) => {
     const me = actor(req);
-    const [users, teamCandidates, steps] = await Promise.all([
+    const [users, teamCandidates, steps, profiles] = await Promise.all([
       userOptions(me),
       candidateOptions(me),
       interviewSteps(),
+      profileOptions(me),
     ]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
     // Stable sorting retains the existing newest-first order within each group.
@@ -352,6 +354,7 @@ export function createApp() {
       admins: users.filter((u) => u.role === 'ADMIN' && u.accountStatus === 'ACTIVE'),
       candidates: teamCandidates,
       interviewSteps: steps,
+      profiles,
     });
   });
   app.get('/api/dashboard', async (req, res) => {
@@ -570,6 +573,7 @@ export function createApp() {
   app.post('/api/interviews', async (req, res) => {
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
+    await assertProfileOwner(data.profileId, data.ownerId);
     data.step = await assertInterviewStep(data.step);
     const candidate = data.candidateId
       ? await assertCandidateTeam(data.candidateId, owner, true)
@@ -605,6 +609,10 @@ export function createApp() {
     const previous = await assertRecord(actor(req), 'interviews', id);
     const { confirmAvailability, ...data } = interviewSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
+    await assertProfileOwner(
+      data.profileId === undefined ? previous.profile_id : data.profileId,
+      data.ownerId,
+    );
     data.step = await assertInterviewStep(data.step, previous.step);
     const rescheduled =
       previous.candidate_id !== data.candidateId ||
@@ -652,6 +660,7 @@ export function createApp() {
     const data = jobSchema.parse(req.body);
     const owner = await assertOwner(actor(req), data.ownerId);
     if (data.candidateId) await assertCandidateTeam(data.candidateId, owner);
+    Object.assign(data, await resolveJobProfile(data));
     res.status(201).json(await saveRecord('jobs', data));
   });
   app.put('/api/jobs/:id', async (req, res) => {
@@ -662,6 +671,7 @@ export function createApp() {
     // Omitted means keep the existing link; null explicitly removes it.
     const candidateId = data.candidateId === undefined ? previous.candidate_id : data.candidateId;
     if (candidateId) await assertCandidateTeam(candidateId, owner);
+    Object.assign(data, await resolveJobProfile(data, previous));
     res.json(await saveRecord('jobs', data, id));
   });
   for (const table of ['candidates', 'interviews', 'jobs'] as const) {
@@ -672,6 +682,7 @@ export function createApp() {
       res.json({ ok: true });
     });
   }
+  app.use('/api', profileRoutes);
   app.use('/api', (_req, _res) => {
     throw new HttpError(404, 'API route not found.');
   });

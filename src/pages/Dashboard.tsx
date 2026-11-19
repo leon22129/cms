@@ -29,6 +29,7 @@ import {
   ScopeFilters,
 } from '../components';
 import { CandidateForm, InterviewForm } from '../forms';
+import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -118,6 +119,7 @@ export function DashboardPage() {
                 </div>
               ))}
             </div>
+            <ProfileAnalyticsPanel dashboard />
             <div className="overview-middle">
               <section className="panel pipeline-panel">
                 <div className="panel-heading">

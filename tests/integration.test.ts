@@ -116,6 +116,234 @@ after(async () => {
 const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
 
 check(
+  'profiles, daily bids and analytics preserve ownership, dates, rates and linked names',
+  async () => {
+    const profileIds: string[] = [];
+    const interviewIds: string[] = [];
+    let jobId: string | undefined;
+    const input = {
+      name: 'Profile analytics test',
+      ownerId: ids.userA,
+      address: '123 Profile Street',
+      dob: '1990-04-12',
+      originDl: true,
+      hired: false,
+      usesBidder: true,
+      note: 'Profile note',
+      status: 'Active',
+    };
+    try {
+      const profileId = (await post(userA, '/api/profiles', input).expect(201)).body.id;
+      profileIds.push(profileId);
+      profileIds.push(
+        (
+          await post(userA, '/api/profiles', {
+            ...input,
+            name: 'Second profile',
+            usesBidder: undefined,
+          }).expect(201)
+        ).body.id,
+      );
+      await post(userA, '/api/profiles', { ...input, ownerId: ids.userB }).expect(403);
+      await post(userA, '/api/profiles', { ...input, dob: '2026-02-30' }).expect(400);
+      await post(userA, '/api/profiles', { ...input, dob: '2999-01-01' }).expect(400);
+      for (const login of [userA, adminA, root]) {
+        const profile = (await login.agent.get(`/api/profiles/${profileId}`).expect(200)).body;
+        assert.equal(profile.address, input.address);
+        assert.equal(profile.dob, input.dob);
+        assert.equal(profile.originDl, true);
+        assert.equal(profile.usesBidder, true);
+      }
+      assert.equal(
+        (await userA.agent.get(`/api/profiles/${profileIds[1]}`)).body.usesBidder,
+        false,
+      );
+      await put(userA, `/api/profiles/${profileId}`, { ...input, usesBidder: undefined }).expect(
+        200,
+      );
+      assert.equal((await userA.agent.get(`/api/profiles/${profileId}`)).body.usesBidder, true);
+      await put(userA, `/api/profiles/${profileId}`, { ...input, usesBidder: 'true' }).expect(400);
+      for (const login of [userA2, userB]) {
+        await login.agent.get(`/api/profiles/${profileId}`).expect(404);
+        await put(login, `/api/profiles/${profileId}`, input).expect(404);
+        assert.ok(
+          !(await login.agent.get('/api/options')).body.profiles.some(
+            (p: { id: string }) => p.id === profileId,
+          ),
+        );
+      }
+      const bid = { profileId, date: '2026-11-18', count: 20, expectedCount: null };
+      await put(userA2, '/api/bids', bid).expect(404);
+      await put(userB, '/api/bids', bid).expect(404);
+      for (const count of [-1, 1.5, 1000001])
+        await put(userA, '/api/bids', { ...bid, count }).expect(400);
+      await put(userA, '/api/bids', { ...bid, date: '2026-02-30' }).expect(400);
+      await put(userA, '/api/bids', bid).expect(200);
+      await put(userA, '/api/bids', bid).expect(409);
+      const concurrent = await Promise.all(
+        [30, 40].map((count) => put(userA, '/api/bids', { ...bid, count, expectedCount: 20 })),
+      );
+      assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 409]);
+      const saved = (await userA.agent.get('/api/bids?date=2026-11-18')).body.find(
+        (b: { profileId: string }) => b.profileId === profileId,
+      );
+      await put(adminA, '/api/bids', { ...bid, expectedCount: saved.count }).expect(200);
+      await put(userA, '/api/bids', { ...bid, date: '2026-11-19', count: 10 }).expect(200);
+      await put(userA, '/api/bids', { ...bid, profileId: profileIds[1], count: 12 }).expect(200);
+      for (const usesBidder of ['true', 'false']) {
+        const rows = (
+          await userA.agent.get(`/api/bids?date=2026-11-18&usesBidder=${usesBidder}`).expect(200)
+        ).body;
+        assert.deepEqual(
+          rows.map((p: { profileId: string }) => p.profileId),
+          [profileIds[usesBidder === 'true' ? 0 : 1]],
+        );
+        assert.equal(rows[0].usesBidder, usesBidder === 'true');
+      }
+      await userA.agent.get('/api/bids?date=2026-11-18&usesBidder=invalid').expect(400);
+      for (const [startsAt, status] of [
+        ['2026-11-18T04:59:00Z', 'COMPLETED'],
+        ['2026-11-18T05:00:00Z', 'COMPLETED'],
+        ['2026-11-19T04:59:00Z', 'FAILED'],
+        ['2026-11-18T15:00:00Z', 'CANCELLED'],
+        ['2026-11-19T05:00:00Z', 'SCHEDULED'],
+      ]) {
+        interviewIds.push(
+          (
+            await post(userA, '/api/interviews', {
+              ...interviewData(null, ids.userA),
+              profileId,
+              startsAt,
+              status,
+            }).expect(201)
+          ).body.id,
+        );
+      }
+      await post(userA2, '/api/interviews', {
+        ...interviewData(null, ids.userA2),
+        profileId,
+      }).expect(403);
+      await post(userA2, '/api/jobs', { ...jobData(null, ids.userA2), profileId }).expect(403);
+      await post(userA, '/api/jobs', {
+        ...jobData(null, ids.userA),
+        profileName: 'Not a profile',
+      }).expect(400);
+      jobId = (
+        await post(userA, '/api/jobs', {
+          ...jobData(null, ids.userA),
+          profileId,
+          profileName: 'Ignored spoofed name',
+        }).expect(201)
+      ).body.id;
+      await put(userA, `/api/profiles/${profileId}`, {
+        ...input,
+        name: 'Renamed profile',
+        hired: true,
+      }).expect(200);
+      assert.equal(
+        (await userA.agent.get(`/api/jobs?profileId=${profileId}`)).body.find(
+          (j: { id: string }) => j.id === jobId,
+        ).profileName,
+        'Renamed profile',
+      );
+      assert.equal(
+        (await userA.agent.get(`/api/interviews?profileId=${profileId}`)).body[0].profileName,
+        'Renamed profile',
+      );
+      assert.equal((await userA.agent.get(`/api/profiles/${profileId}`)).body.interviewCount, 4);
+      await assert.rejects(
+        db.query('UPDATE jobs SET owner_id=$1 WHERE id=$2', [ids.userA2, jobId]),
+        { code: '23503' },
+      );
+      const analytics = (login: Login, query: Record<string, string> = {}) =>
+        login.agent.get(
+          `/api/profile-analytics?${new URLSearchParams(Object.fromEntries(Object.entries({ profileId, from: '2026-11-18', to: '2026-11-18', period: 'day', timeZone: 'America/New_York', ...query }).filter(([, value]) => value)))}`,
+        );
+      for (const login of [userA, adminA, root]) {
+        const result = await analytics(login).expect(200);
+        assert.deepEqual(result.body.totals, {
+          bids: 20,
+          interviews: 2,
+          schedulingRate: 10,
+          bidsPerInterview: 10,
+        });
+        assert.equal(result.body.profiles[0].name, 'Renamed profile');
+        assert.equal(result.body.profiles[0].usesBidder, true);
+        assert.equal(result.body.bidderGroups[0].bids, 20);
+        assert.equal(result.body.bidderGroups[1].bids, 0);
+      }
+      for (const period of ['day', 'week', 'month']) {
+        const combined = (await analytics(root, { profileId: '', ownerId: ids.userA, period }))
+          .body;
+        assert.equal(combined.totals.bids, 32);
+        assert.equal(combined.bidderGroups[0].interviews, 2);
+        assert.equal(combined.bidderGroups[1].bids, 12);
+        const filtered = (
+          await analytics(root, { profileId: '', ownerId: ids.userA, period, usesBidder: 'false' })
+        ).body;
+        assert.equal(filtered.totals.bids, 12);
+        assert.equal(filtered.profiles[0].id, profileIds[1]);
+        assert.equal(filtered.profiles.length, 1);
+      }
+      assert.equal((await analytics(userA, { usesBidder: 'false' })).body.profiles.length, 0);
+      await analytics(root, { usesBidder: 'invalid' }).expect(400);
+      await put(userA, `/api/profiles/${profileId}`, {
+        ...input,
+        name: 'Renamed profile',
+        usesBidder: false,
+      }).expect(200);
+      assert.equal((await analytics(userA)).body.bidderGroups[1].bids, 20);
+      await put(userA, `/api/profiles/${profileId}`, {
+        ...input,
+        name: 'Renamed profile',
+        usesBidder: true,
+      }).expect(200);
+      assert.equal((await analytics(userB).expect(200)).body.profiles.length, 0);
+      assert.equal((await analytics(userA, { timeZone: 'UTC' })).body.totals.interviews, 2);
+      const weekly = (await analytics(root, { to: '2026-11-19', period: 'week' })).body;
+      assert.equal(weekly.series[0].period, '2026-11-16');
+      assert.deepEqual(weekly.totals, {
+        bids: 30,
+        interviews: 3,
+        schedulingRate: 10,
+        bidsPerInterview: 10,
+      });
+      assert.equal(
+        (await analytics(root, { to: '2026-11-19', period: 'month' })).body.series[0].period,
+        '2026-11-01',
+      );
+      for (const query of [
+        { timeZone: 'Invalid/Zone' },
+        { to: '2026-11-01' },
+        { from: '2026-02-30' },
+        { to: '2030-01-01' },
+      ] as Record<string, string>[])
+        await analytics(root, query).expect(400);
+      await put(userA, `/api/profiles/${profileId}`, { ...input, status: 'LinkedIn issue' }).expect(
+        200,
+      );
+      await put(userA, '/api/bids', { ...bid, count: 30, expectedCount: 20 }).expect(400);
+      assert.equal((await analytics(userA)).body.totals.bids, 20);
+      assert.ok(
+        (await userA.agent.get('/api/bids?date=2026-11-18')).body.some(
+          (b: { profileId: string }) => b.profileId === profileId,
+        ),
+      );
+      assert.ok(
+        !(await userA.agent.get('/api/bids?date=2026-11-20')).body.some(
+          (b: { profileId: string }) => b.profileId === profileId,
+        ),
+      );
+    } finally {
+      if (jobId) await db.query('DELETE FROM jobs WHERE id=$1', [jobId]);
+      await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
+    }
+  },
+);
+
+check(
   'candidate interview counts use local year, month, and day boundaries and calendar permissions',
   async () => {
     const candidateIds: string[] = [];
@@ -1543,6 +1771,12 @@ check(
 check(
   'weekly jobs preserve profile and employment details across edits and scoped reads',
   async () => {
+    const createdProfiles = [];
+    for (const name of ['Alex Morgan', 'Alex Morgan - Employee']) {
+      createdProfiles.push(
+        (await post(userA, '/api/profiles', { name, ownerId: ids.userA }).expect(201)).body.id,
+      );
+    }
     const input = {
       ...jobData(null, ids.userA),
       profileName: '  Alex Morgan  ',
@@ -1599,6 +1833,7 @@ check(
       assert.equal(job.payFrequency, 'WEEKLY');
     } finally {
       await userA.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+      await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [createdProfiles]);
     }
   },
 );
@@ -2190,6 +2425,17 @@ check(
       ).body.id as string;
     const promoted = await createUser('promoted');
     const replacement = await createUser('replacement');
+    const profileId = (
+      await post(root, '/api/profiles', { name: 'Transferred profile', ownerId: promoted }).expect(
+        201,
+      )
+    ).body.id;
+    await put(root, '/api/bids', {
+      profileId,
+      date: '2026-11-18',
+      count: 7,
+      expectedCount: null,
+    }).expect(200);
     const login = await signIn('promoted@roles.example.com', pass, roleApp);
     const c = (
       await post(root, '/api/candidates', {
@@ -2200,10 +2446,12 @@ check(
     const i = (
       await post(root, '/api/interviews', {
         ...interviewData(c, promoted),
+        profileId,
         confirmAvailability: true,
       }).expect(201)
     ).body.id;
-    const j = (await post(root, '/api/jobs', jobData(null, promoted)).expect(201)).body.id;
+    const j = (await post(root, '/api/jobs', { ...jobData(null, promoted), profileId }).expect(201))
+      .body.id;
     const change = {
       name: 'Promoted',
       email: 'promoted@roles.example.com',
@@ -2240,6 +2488,7 @@ check(
       ['candidates', c],
       ['interviews', i],
       ['jobs', j],
+      ['profiles', profileId],
     ]) {
       assert.equal(
         (await db.query(`SELECT owner_id FROM ${table} WHERE id=$1`, [id])).rows[0].owner_id,

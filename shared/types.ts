@@ -17,6 +17,7 @@ export interface User {
   candidateCount?: number;
   interviewCount?: number;
   jobCount?: number;
+  profileCount?: number;
   teamMemberCount?: number;
   createdAt?: string;
 }
@@ -59,6 +60,8 @@ export interface CandidateWithInterviewCounts extends Candidate {
 }
 export interface Interview {
   id: string;
+  profileId?: string | null;
+  profileName?: string | null;
   name: string;
   candidateId: string | null;
   candidateName: string | null;
@@ -92,6 +95,7 @@ export interface JobPayment {
 }
 export interface Job {
   id: string;
+  profileId?: string | null;
   company: string;
   photo: string;
   role: string;
@@ -119,10 +123,38 @@ export interface Job {
   note: string;
 }
 export interface Options {
+  profiles: ProfileOption[];
   users: UserOption[];
   admins: UserOption[];
   candidates: CandidateOption[];
   interviewSteps: string[];
+}
+export interface Profile {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  adminId: string;
+  adminName: string;
+  name: string;
+  address: string;
+  dob: string | null;
+  originDl: boolean;
+  note: string;
+  status: string;
+  hired: boolean;
+  usesBidder: boolean;
+  interviewCount: number;
+  jobCount: number;
+}
+export type ProfileOption = Pick<Profile, 'id' | 'name' | 'ownerId' | 'status' | 'usesBidder'>;
+export interface BidEntry {
+  profileId: string;
+  profileName: string;
+  ownerName: string;
+  status: string;
+  usesBidder: boolean;
+  date: string;
+  count: number | null;
 }
 export type UserOption = Pick<
   User,

@@ -24,6 +24,7 @@ import {
   SearchBox,
 } from '../components';
 import { InterviewForm } from '../forms';
+import { ProfileScope } from '../ProfilePicker';
 import '../interview-progress.css';
 
 const views = [
@@ -62,7 +63,11 @@ export function InterviewsPage() {
   const view = views.some(({ value }) => value === params.get('status'))
     ? params.get('status')!
     : 'active';
-  const filters = queryString({ adminId, ownerId });
+  const filters = queryString({
+    adminId,
+    ownerId,
+    profileId: params.get('profileId') || undefined,
+  });
   const { data, loading, error, retry } = useData<Interview[]>(`/interviews${filters}`);
   const { data: options } = useData<Options>('/options');
   const [editor, setEditor] = useState<Interview | 'new' | null>(null);
@@ -84,7 +89,7 @@ export function InterviewsPage() {
   const rows = opportunities.filter(
     (row) =>
       matchesView(row, view) &&
-      `${row.company} ${row.role} ${row.ownerName} ${row.adminName} ${row.meetings.map(interviewHandlerName).join(' ')}`
+      `${row.company} ${row.role} ${row.ownerName} ${row.adminName} ${row.latestMeeting.profileName || ''} ${row.meetings.map(interviewHandlerName).join(' ')}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
@@ -124,6 +129,7 @@ export function InterviewsPage() {
           <span>companies</span>
         </div>
         <ScopeFilters options={options} />
+        <ProfileScope options={options} />
       </div>
       <section className="panel interview-progress-panel">
         <div className="tabs-row">
@@ -150,7 +156,7 @@ export function InterviewsPage() {
             placeholder="Search companies, roles, or people…"
           />
           <span className="toolbar-note">
-            One opportunity per user, company, and role · {timeZone}
+            One opportunity per profile, user, company, and role · {timeZone}
           </span>
         </div>
         {loading ? (
@@ -203,6 +209,14 @@ export function InterviewsPage() {
                           <strong>{row.company || 'Company not added'}</strong>
                           <span>{row.role || 'Role not added'}</span>
                         </button>
+                        {row.latestMeeting.profileId && (
+                          <Link
+                            className="text-link"
+                            to={`/profiles/${row.latestMeeting.profileId}`}
+                          >
+                            {row.latestMeeting.profileName}
+                          </Link>
+                        )}
                         <button
                           className="text-button interview-history-link"
                           onClick={() => openHistory(row)}

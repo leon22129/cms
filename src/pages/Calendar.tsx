@@ -54,6 +54,7 @@ export function CalendarPage() {
   const appearance = (interview: Interview) => interviewAppearance(interview, role);
   const [params, setParams] = useSearchParams();
   const candidateId = params.get('candidateId') || undefined;
+  const profileId = params.get('profileId') || undefined;
   const handler = params.get('handler') || undefined;
   const adminId = params.get('adminId') || undefined;
   const ownerId = params.get('ownerId') || undefined;
@@ -102,6 +103,7 @@ export function CalendarPage() {
   const start = weekStart(mode === 'week' ? current : monthStart);
   const end = mode === 'week' ? addDays(start, 7) : addDays(weekStart(addDays(nextMonth, -1)), 7);
   const filters = queryString({
+    profileId,
     candidateId,
     handler,
     adminId,
@@ -117,11 +119,12 @@ export function CalendarPage() {
       (data || []).filter(
         (interview) =>
           (!candidateId || interview.candidateId === candidateId) &&
+          (!profileId || interview.profileId === profileId) &&
           (!handler || interview.handler === handler) &&
           (!adminId || interview.adminId === adminId) &&
           (!ownerId || interview.ownerId === ownerId),
       ),
-    [data, candidateId, handler, adminId, ownerId],
+    [data, candidateId, handler, adminId, ownerId, profileId],
   );
   const days = useMemo(() => {
     const result: string[] = [];
@@ -146,8 +149,10 @@ export function CalendarPage() {
   );
   const targetAdmin = options?.admins.find((user) => user.id === params.get('adminId'));
   const targetCandidate = options?.candidates.find((candidate) => candidate.id === candidateId);
-  const allCandidateSchedulers = !!candidateId && role !== 'USER' && !ownerId;
+  const targetProfile = options?.profiles.find((p) => p.id === profileId);
+  const allCandidateSchedulers = !!candidateId && role !== 'USER' && !ownerId && !profileId;
   const scopeDescription = [
+    profileId ? `for profile ${targetProfile?.name || 'selected'}` : '',
     candidateId ? `assigned to ${targetCandidate?.name || 'the selected candidate'}` : '',
     handler === 'MEMBER'
       ? 'attended by members themselves'
@@ -204,15 +209,17 @@ export function CalendarPage() {
         <div>
           <CalendarDays size={18} />
           <strong>
-            {candidateId
-              ? targetCandidate
-                ? `${targetCandidate.name}’s calendar`
-                : 'Candidate calendar'
-              : targetUser
-                ? `${targetUser.name}’s calendar`
-                : targetAdmin
-                  ? `${targetAdmin.name}’s team calendar`
-                  : 'Interview calendar'}
+            {profileId
+              ? `${targetProfile?.name || 'Profile'}’s calendar`
+              : candidateId
+                ? targetCandidate
+                  ? `${targetCandidate.name}’s calendar`
+                  : 'Candidate calendar'
+                : targetUser
+                  ? `${targetUser.name}’s calendar`
+                  : targetAdmin
+                    ? `${targetAdmin.name}’s team calendar`
+                    : 'Interview calendar'}
           </strong>
           <span
             className="count-bubble"
@@ -354,10 +361,15 @@ export function CalendarPage() {
                               style={appearance(interview).style}
                               key={interview.id}
                               {...eventActions(interview)}
-                              title={`${interview.name} · ${interviewHandlerName(interview)} · ${interview.company} · ${interview.role} · Scheduler: ${interview.ownerName} · Admin: ${interview.adminName} · ${labels[interview.status]}`}
+                              title={`${interview.name} · Profile: ${interview.profileName || 'Not selected'} · ${interviewHandlerName(interview)} · ${interview.company} · ${interview.role} · Scheduler: ${interview.ownerName} · Admin: ${interview.adminName} · ${labels[interview.status]}`}
                             >
                               <span>{time(interview.startsAt)}</span>
                               <strong>{interview.name}</strong>
+                              {interview.profileId && (
+                                <small className="calendar-profile-name">
+                                  Profile: {interview.profileName}
+                                </small>
+                              )}
                               {interview.status === 'FAILED' && (
                                 <span className="calendar-failed-badge">Failed</span>
                               )}
@@ -402,6 +414,14 @@ export function CalendarPage() {
                         {interviewHandlerName(interview)} · Scheduler: {interview.ownerName}
                       </span>
                     </button>
+                    {interview.profileId && (
+                      <Link
+                        className="text-link calendar-profile-link"
+                        to={`/profiles/${interview.profileId}`}
+                      >
+                        Profile: {interview.profileName}
+                      </Link>
+                    )}
                     <Badge value={interview.status} />
                     <MeetingLink url={interview.meetingUrl} />
                   </div>
@@ -517,6 +537,14 @@ export function CalendarPage() {
                     {interview.name}
                   </button>
                   <div className="step-label">{interview.step}</div>
+                  {interview.profileId && (
+                    <Link
+                      className="text-link calendar-profile-link"
+                      to={`/profiles/${interview.profileId}`}
+                    >
+                      Profile: {interview.profileName}
+                    </Link>
+                  )}
                   <div className="person-cell">
                     <Avatar
                       name={interviewHandlerName(interview)}
@@ -563,7 +591,7 @@ export function CalendarPage() {
       {reportOpen && (
         <CalendarReport
           today={today}
-          filters={{ adminId, ownerId, candidateId, handler }}
+          filters={{ adminId, ownerId, candidateId, handler, profileId }}
           timeZone={timeZone}
           scopeDescription={scopeDescription}
           onClose={() => setReportOpen(false)}
@@ -590,7 +618,8 @@ export function CalendarPage() {
           interview={editor === 'new' ? undefined : editor}
           date={current}
           slot={editor === 'new' ? selectedSlot : undefined}
-          defaultOwnerId={params.get('ownerId') || undefined}
+          defaultOwnerId={targetProfile?.ownerId || params.get('ownerId') || undefined}
+          defaultProfileId={profileId}
           onClose={() => setEditor(null)}
         />
       )}

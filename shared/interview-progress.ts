@@ -37,7 +37,9 @@ export function interviewProgress(interviews: Interview[], now: number): Intervi
     const role = normalize(interview.role);
     // Legacy records without company/role details cannot reliably be matched to an opportunity.
     const id = JSON.stringify(
-      company && role ? [interview.ownerId, company, role] : [interview.ownerId, interview.id],
+      company && role
+        ? [interview.ownerId, interview.profileId || null, company, role]
+        : [interview.ownerId, interview.id],
     );
     const group = groups.get(id);
     if (group) group.push(interview);

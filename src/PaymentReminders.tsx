@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BellRing, CheckCircle2, XCircle } from 'lucide-react';
 import type { Job, PaymentStatus } from '../shared/types';
 import { labels } from '../shared/types';
@@ -18,7 +19,14 @@ function PaymentJobDetails({ job }: { job: Job }) {
       <span title={job.role}>{job.role}</span>
       {job.profileName && (
         <small className="payment-profile" title={`Profile: ${job.profileName}`}>
-          Profile: <span className="payment-profile-badge">{job.profileName}</span>
+          Profile:{' '}
+          {job.profileId ? (
+            <Link className="payment-profile-badge" to={`/profiles/${job.profileId}`}>
+              {job.profileName}
+            </Link>
+          ) : (
+            <span className="payment-profile-badge">{job.profileName}</span>
+          )}
         </small>
       )}
       {job.employmentType && (

@@ -115,6 +115,97 @@ export async function runBrowserCheck() {
     await expect(page.getByRole('heading', { name: 'Welcome back, Alex.' })).toBeVisible();
     await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
     await checkAppearance(page);
+    await page.getByRole('link', { name: 'Profiles', exact: true }).click();
+    await page.getByRole('button', { name: 'Add profile', exact: true }).click();
+    const profileDialog = page.getByRole('dialog', { name: 'Add profile', exact: true });
+    await profileDialog.getByLabel('Profile name *', { exact: true }).fill('Alex Browser Profile');
+    await profileDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await profileDialog.getByLabel('Address', { exact: true }).fill('123 Profile Avenue');
+    await profileDialog.getByLabel('Date of birth', { exact: true }).fill('1991-05-14');
+    await profileDialog.getByLabel('Origin DL', { exact: true }).selectOption('true');
+    await profileDialog.getByLabel('Uses bidder', { exact: true }).selectOption('true');
+    await profileDialog.getByLabel('Note', { exact: true }).fill('Browser profile note');
+    await profileDialog.getByRole('button', { name: 'Add profile', exact: true }).click();
+    await expect(profileDialog).not.toBeVisible();
+    await page.getByRole('link', { name: 'Alex Browser Profile', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Alex Browser Profile', exact: true }),
+    ).toBeVisible();
+    const browserProfileId = new URL(page.url()).pathname.split('/').at(-1)!;
+    await expect(page.locator('.profile-details')).toContainText('123 Profile Avenue');
+    await expect(page.locator('.profile-details')).toContainText('May 14, 1991');
+    await expect(page.locator('.profile-details .bidder-badge')).toHaveText('Uses bidder');
+    await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+    await expect(page.getByRole('dialog').getByLabel('Uses bidder', { exact: true })).toHaveValue(
+      'true',
+    );
+    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await page.getByRole('link', { name: 'Profiles', exact: true }).click();
+    await page.getByRole('button', { name: 'Add profile', exact: true }).click();
+    await profileDialog.getByLabel('Profile name *', { exact: true }).fill('Blake Browser Profile');
+    await profileDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await expect(profileDialog.getByLabel('Uses bidder', { exact: true })).toHaveValue('false');
+    await profileDialog.getByRole('button', { name: 'Add profile', exact: true }).click();
+    await expect(profileDialog).not.toBeVisible();
+    await page.getByRole('link', { name: 'Bids', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Add bids for Alex Browser Profile', exact: true })
+      .click();
+    await page.getByRole('dialog').getByLabel('Bid count', { exact: true }).fill('25');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save bids', exact: true }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(
+      page.locator('.bids-table tbody tr').filter({ hasText: 'Alex Browser Profile' }),
+    ).toContainText('25');
+    await page
+      .getByRole('button', { name: 'Add bids for Blake Browser Profile', exact: true })
+      .click();
+    await page.getByRole('dialog').getByLabel('Bid count', { exact: true }).fill('10');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save bids', exact: true }).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.locator('.bids-table tbody[data-bidder-use="true"]')).toContainText(
+      '25 bids',
+    );
+    await expect(page.locator('.bids-table tbody[data-bidder-use="false"]')).toContainText(
+      '10 bids',
+    );
+    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
+    await expect(page.locator('.bids-table')).not.toContainText('Alex Browser Profile');
+    await expect(page.locator('.bids-table')).toContainText('Blake Browser Profile');
+    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
+    await page.reload();
+    await expect(
+      page.locator('.profile-metrics tbody tr').filter({ hasText: 'Alex Browser Profile' }),
+    ).toContainText('25');
+    await page.getByRole('link', { name: 'Analytics', exact: true }).click();
+    await page.getByLabel('Profile', { exact: true }).selectOption(browserProfileId);
+    for (const period of ['day', 'week', 'month']) {
+      await page.getByLabel('Group by', { exact: true }).selectOption(period);
+      await expect(page.locator('.analytics-totals > div').first()).toContainText('25');
+    }
+    await page.getByLabel('Profile', { exact: true }).selectOption('');
+    await expect(
+      page.locator('.bidder-comparison tr[data-bidder-use="true"] td').nth(2),
+    ).toHaveText('25');
+    await expect(
+      page.locator('.bidder-comparison tr[data-bidder-use="false"] td').nth(2),
+    ).toHaveText('10');
+    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
+    await expect(page.locator('.analytics-totals > div').first()).toContainText('10');
+    await expect(page.locator('.profile-metrics tbody')).not.toContainText('Alex Browser Profile');
+    await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
+    await expect(page.locator('.analytics-totals > div').first()).toContainText('35');
+    await page.screenshot({ path: '.tmp/browser/profile-analytics-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    await page.screenshot({
+      path: '.tmp/browser/profile-analytics-mobile.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Change avatar', exact: true }).click();
     const ownAvatar = page.getByRole('dialog', { name: 'Update avatar' });
@@ -545,6 +636,10 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByLabel('Company name *').fill('Interview Company');
     await page.getByRole('dialog').getByLabel('Role *', { exact: true }).fill('Product designer');
     await page.getByRole('dialog').getByLabel('Scheduler', { exact: true }).selectOption(ids.userA);
+    await page
+      .getByRole('dialog')
+      .getByLabel('Profile name', { exact: true })
+      .selectOption(browserProfileId);
     await expect(
       page.getByRole('dialog').getByLabel('Interview handler', { exact: true }),
     ).toHaveValue('CANDIDATE');
@@ -586,6 +681,30 @@ export async function runBrowserCheck() {
     await expect(details).toContainText('Product designer');
     await expect(details).toContainText('Scheduler');
     await expect(details).toContainText('Portfolio review');
+    await expect(calendarEvent).toContainText('Profile: Alex Browser Profile');
+    const linkedCalendarUrl = page.url();
+    await details.getByRole('link', { name: 'Alex Browser Profile', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Alex Browser Profile', exact: true }),
+    ).toBeVisible();
+    await page
+      .locator('.profile-details')
+      .getByRole('link', { name: 'View calendar', exact: true })
+      .click();
+    await expect(page.getByLabel('Filter by profile', { exact: true })).toHaveValue(
+      browserProfileId,
+    );
+    await expect(page.locator('.calendar-scope .count-bubble')).toHaveText('1');
+    await page.getByRole('button', { name: 'Schedule interview', exact: true }).first().click();
+    await expect(page.getByRole('dialog').getByLabel('Profile name', { exact: true })).toHaveValue(
+      browserProfileId,
+    );
+    await expect(page.getByRole('dialog').getByLabel('Scheduler', { exact: true })).toHaveValue(
+      ids.userA,
+    );
+    await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await page.goto(linkedCalendarUrl);
+    await calendarEvent.click();
     await expect(details.locator('input, select, textarea')).toHaveCount(0);
     await expect(details.getByRole('link', { name: 'Join meeting' })).toHaveAttribute(
       'href',
@@ -640,6 +759,9 @@ export async function runBrowserCheck() {
       await page.getByRole('button', { name: view, exact: true }).click();
       await expect(
         page.locator(selector).filter({ hasText: 'Browser team interview' }).first(),
+      ).toContainText('Profile: Alex Browser Profile');
+      await expect(
+        page.locator(selector).filter({ hasText: 'Browser team interview' }).first(),
       ).toHaveCSS('background-color', 'rgb(251, 233, 231)');
     }
     await page.screenshot({ path: '.tmp/browser/failed-interview-agenda.png', fullPage: true });
@@ -656,9 +778,9 @@ export async function runBrowserCheck() {
     });
     await expect(jobDialog.locator('.photo-upload img')).toHaveAttribute('src', largeSvgData);
     await jobDialog.getByLabel('Role *', { exact: true }).fill('Frontend engineer');
-    await jobDialog.getByLabel('Profile name', { exact: true }).fill('Alex Browser Profile');
     await jobDialog.getByLabel('Employment type', { exact: true }).selectOption('CONTRACT');
     await jobDialog.getByLabel('Owner', { exact: true }).selectOption(ids.userA);
+    await jobDialog.getByLabel('Profile name', { exact: true }).selectOption(browserProfileId);
     await expect(jobDialog.getByLabel('Candidate', { exact: true })).toHaveValue('');
     await expect(jobDialog.getByLabel('Candidate', { exact: true })).not.toHaveAttribute(
       'required',
@@ -678,6 +800,19 @@ export async function runBrowserCheck() {
     const browserJob = page.getByRole('row').filter({ hasText: 'Browser Company' });
     await expect(browserJob.locator('.company-monogram img')).toHaveAttribute('src', largeSvgData);
     await expect(browserJob).toContainText('Alex Browser Profile');
+    await browserJob.getByRole('link', { name: 'Alex Browser Profile', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Alex Browser Profile', exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('.profile-details')).toContainText('1 interviews');
+    await expect(page.locator('.profile-details')).toContainText('1 jobs');
+    await page
+      .locator('.profile-details')
+      .getByRole('link', { name: '1 jobs', exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`profileId=${browserProfileId}`));
+    await expect(page.locator('.jobs-table tbody tr')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Clear profile filter', exact: true }).click();
     await expect(browserJob).toContainText('Contract');
     await expect(browserJob).toContainText('Weekly');
     await expect(browserJob).toContainText('Payment today');
@@ -711,7 +846,7 @@ export async function runBrowserCheck() {
       buffer: gifImage,
     });
     await expect(jobDialog.locator('.photo-upload img')).toHaveAttribute('src', gifData);
-    await expect(jobDialog.getByLabel('Profile name')).toHaveValue('Alex Browser Profile');
+    await expect(jobDialog.getByLabel('Profile name')).toHaveValue(browserProfileId);
     await expect(jobDialog.getByLabel('Employment type')).toHaveValue('CONTRACT');
     await expect(jobDialog.getByLabel('Pay frequency')).toHaveValue('WEEKLY');
     await expect(

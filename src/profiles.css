@@ -1,0 +1,249 @@
+.profile-back {
+  margin-bottom: 18px;
+}
+.profile-subtext {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.profile-details,
+.daily-bids,
+.profile-analytics {
+  margin-bottom: 24px;
+}
+.profile-details {
+  padding: 24px;
+}
+.profile-details dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+}
+.profile-details dt {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.profile-details dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.analytics-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  padding: 0 24px;
+}
+.analytics-controls .field {
+  min-width: 130px;
+  flex: 1;
+}
+.analytics-controls .scope-filters {
+  flex-wrap: wrap;
+}
+.analytics-presets {
+  display: flex;
+  gap: 8px;
+  padding: 16px 24px 0;
+  flex-wrap: wrap;
+}
+.analytics-explanation {
+  color: var(--muted);
+  padding: 16px 24px;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 0;
+}
+.analytics-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+.analytics-totals > div {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 18px;
+  background: var(--theme-surface-subtle, #f8faf5);
+}
+.analytics-totals span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.analytics-totals strong {
+  font-size: 25px;
+  font-weight: 600;
+}
+.analytics-chart-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px 16px;
+}
+.analytics-chart-heading h3 {
+  font-size: 14px;
+}
+.analytics-chart {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  margin: 0 24px 24px;
+  padding: 0 0 12px;
+}
+.analytics-column {
+  flex: 1 0 48px;
+  text-align: center;
+  font-size: 10px;
+  min-width: 48px;
+}
+.analytics-bar-value {
+  display: block;
+  height: 24px;
+  color: var(--muted);
+}
+.analytics-bar-track {
+  height: 130px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.analytics-bar-track > span {
+  display: block;
+  width: 72%;
+  max-width: 70px;
+  background: var(--theme-accent, #6e9160);
+  border-radius: 4px 4px 0 0;
+}
+.profile-metrics caption {
+  text-align: left;
+  padding: 16px 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.analytics-details {
+  border-top: 1px solid var(--border);
+  padding: 18px 0;
+}
+.analytics-details summary {
+  cursor: pointer;
+  padding: 0 24px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.analytics-details[open] summary {
+  margin-bottom: 18px;
+}
+.analytics-details > button {
+  margin: 0 24px 16px;
+}
+.daily-bids .table-toolbar {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.bids-table tfoot th {
+  padding: 18px 24px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.profiles-table td:first-child {
+  min-width: 150px;
+}
+.bidder-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+.bidder-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.bidder-badge.with-bidder {
+  color: var(--theme-purple-text, #684487);
+  background: var(--theme-purple-soft, #f0eafa);
+}
+.bidder-badge.without-bidder {
+  color: var(--theme-blue-text, #315f88);
+  background: var(--theme-blue-soft, #eaf2fb);
+}
+.bidder-group-heading th {
+  padding: 14px 24px;
+  text-align: left;
+  border-top: 1px solid var(--border);
+}
+.bidder-group-heading.with-bidder {
+  background: var(--theme-purple-soft, #f8f5fc);
+}
+.bidder-group-heading.without-bidder {
+  background: var(--theme-blue-soft, #f3f7fc);
+}
+.bidder-comparison {
+  margin-bottom: 22px;
+}
+.bidder-comparison caption {
+  text-align: left;
+  padding: 0 24px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bidder-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 24px 20px;
+}
+.bidder-chart-bars {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.bidder-chart-bars > div {
+  min-width: 30px;
+  flex: 1;
+}
+.bidder-chart-bars .with-bidder .analytics-bar-track > span {
+  background: var(--theme-purple-text, #8e67ac);
+}
+.bidder-chart-bars .without-bidder .analytics-bar-track > span {
+  background: var(--theme-blue-text, #5283b0);
+}
+.bidder-chart-bars .analytics-bar-value {
+  font-variant-numeric: tabular-nums;
+}
+.analytics-column {
+  min-width: 76px;
+}
+@media (max-width: 760px) {
+  .profile-details dl,
+  .analytics-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analytics-totals strong {
+    font-size: 21px;
+  }
+  .analytics-controls,
+  .analytics-totals {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .analytics-chart-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}

@@ -60,7 +60,8 @@ export async function updateUser(
         await client.query<{ owns: boolean }>(
           `SELECT EXISTS(SELECT 1 FROM candidates WHERE owner_id=$1)
           OR EXISTS(SELECT 1 FROM interviews WHERE owner_id=$1)
-          OR EXISTS(SELECT 1 FROM jobs WHERE owner_id=$1) AS owns`,
+          OR EXISTS(SELECT 1 FROM jobs WHERE owner_id=$1)
+          OR EXISTS(SELECT 1 FROM profiles WHERE owner_id=$1) AS owns`,
           [id],
         )
       ).rows[0].owns;
@@ -92,6 +93,10 @@ export async function updateUser(
           id,
         ]);
         await client.query('UPDATE jobs SET owner_id=$1 WHERE owner_id=$2', [replacement.id, id]);
+        await client.query('UPDATE profiles SET owner_id=$1,updated_at=now() WHERE owner_id=$2', [
+          replacement.id,
+          id,
+        ]);
       }
       adminId = null;
     } else if (changed && role === 'USER') {

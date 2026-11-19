@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { InterviewStepPicker } from './InterviewStepPicker';
+import { ProfilePicker } from './ProfilePicker';
 import { Link } from 'react-router-dom';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
@@ -27,7 +28,7 @@ import {
   submitHandler,
 } from './components';
 
-function useSave(resource: string, onClose: () => void, id?: string) {
+export function useSave(resource: string, onClose: () => void, id?: string) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
@@ -65,7 +66,7 @@ function useSave(resource: string, onClose: () => void, id?: string) {
   };
   return { saving, error, setError, save, remove };
 }
-function FormError({ error }: { error: string }) {
+export function FormError({ error }: { error: string }) {
   return error ? (
     <div className="form-error" role="alert">
       {error}
@@ -80,7 +81,7 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
     </section>
   );
 }
-function OwnerField({
+export function OwnerField({
   options,
   value,
   onChange,
@@ -314,12 +315,14 @@ export function InterviewForm({
   date,
   slot,
   defaultOwnerId,
+  defaultProfileId,
   onClose,
 }: {
   interview?: Interview;
   date?: string;
   slot?: CalendarSlot;
   defaultOwnerId?: string;
+  defaultProfileId?: string;
   onClose: () => void;
 }) {
   const { user } = useAuth();
@@ -348,6 +351,7 @@ export function InterviewForm({
   );
   const [form, setForm] = useState({
     name: interview?.name || '',
+    profileId: interview ? interview.profileId || '' : defaultProfileId || '',
     company: interview?.company || '',
     role: interview?.role || '',
     handler: interview?.handler || 'CANDIDATE',
@@ -391,6 +395,7 @@ export function InterviewForm({
     setForm((f) => ({
       ...f,
       ownerId: id,
+      profileId: '',
       candidateId:
         available.find((c) => c.id === f.candidateId)?.adminId === adminTeamId(next)
           ? f.candidateId
@@ -430,6 +435,7 @@ export function InterviewForm({
                 handler: form.handler,
                 candidateId: form.handler === 'CANDIDATE' ? selectedCandidateId : null,
                 ownerId: form.ownerId,
+                profileId: form.profileId || null,
                 step: selectedStep,
                 startsAt,
                 durationMinutes: Number(form.durationMinutes),
@@ -474,6 +480,12 @@ export function InterviewForm({
                   value={form.ownerId}
                   onChange={changeOwner}
                   label="Scheduler"
+                />
+                <ProfilePicker
+                  options={options!}
+                  ownerId={form.ownerId}
+                  value={form.profileId}
+                  onChange={(value) => set('profileId', value)}
                 />
                 <Field label="Interview handler *" hint="Who will attend the interview?">
                   <select
@@ -659,7 +671,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     company: job?.company || '',
     photo: job?.photo || '',
     role: job?.role || '',
-    profileName: job?.profileName || '',
+    profileId: job?.profileId || '',
     employmentType: job?.employmentType || '',
     candidateId: job?.candidateId || '',
     ownerId: job?.ownerId || (user!.role !== 'SUPER_ADMIN' ? user!.id : ''),
@@ -684,6 +696,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const usesReferenceDate = form.payFrequency === 'WEEKLY' || form.payFrequency === 'BI_WEEKLY';
   const payload = {
     ...form,
+    profileId: form.profileId || null,
     candidateId: form.candidateId || null,
     employmentType: form.employmentType || null,
     payDay1: usesReferenceDate ? null : Number(form.payDay1),
@@ -739,14 +752,12 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   placeholder="Job title"
                 />
               </Field>
-              <Field label="Profile name">
-                <input
-                  maxLength={160}
-                  value={form.profileName}
-                  onChange={(e) => set('profileName', e.target.value)}
-                  placeholder="Name used for this job's profile"
-                />
-              </Field>
+              <ProfilePicker
+                options={options!}
+                ownerId={form.ownerId}
+                value={form.profileId}
+                onChange={(value) => set('profileId', value)}
+              />
               <Field label="Employment type">
                 <select
                   aria-label="Employment type"
@@ -762,6 +773,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                 value={form.ownerId}
                 onChange={(id) => {
                   set('ownerId', id);
+                  set('profileId', '');
                   set('candidateId', '');
                 }}
               />
@@ -948,9 +960,12 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
   const demoting = member?.role === 'ADMIN' && form.role === 'USER';
   const roleChanged = !!member && member.role !== form.role;
   const ownedRecords =
-    (member?.candidateCount || 0) + (member?.interviewCount || 0) + (member?.jobCount || 0);
+    (member?.candidateCount || 0) +
+    (member?.interviewCount || 0) +
+    (member?.jobCount || 0) +
+    (member?.profileCount || 0);
   const countLabel = (count: number, label: string) => `${count} ${label}${count === 1 ? '' : 's'}`;
-  const ownedSummary = `${countLabel(member?.candidateCount || 0, 'candidate')}, ${countLabel(member?.interviewCount || 0, 'interview')}, and ${countLabel(member?.jobCount || 0, 'job')}`;
+  const ownedSummary = `${countLabel(member?.candidateCount || 0, 'candidate')}, ${countLabel(member?.interviewCount || 0, 'interview')}, ${countLabel(member?.jobCount || 0, 'job')}, and ${countLabel(member?.profileCount || 0, 'profile')}`;
   const replacementOwners = (options?.users || []).filter(
     (owner) => owner.id !== member?.id && owner.adminId === member?.adminId,
   );

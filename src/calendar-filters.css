@@ -1,6 +1,6 @@
 .calendar-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 16px;
   padding: 16px;
@@ -35,6 +35,29 @@
   background: var(--theme-surface-tint, #f4f6f0);
   color: var(--theme-muted, #78846e);
   opacity: 1;
+}
+.calendar-profile-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 500;
+}
+.calendar-profile-link {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.week-event .calendar-event-time {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.agenda-row > .calendar-profile-link {
+  max-width: 150px;
+}
+.day-interview > .calendar-profile-link {
+  margin: 4px 0 12px;
 }
 @media (max-width: 1050px) {
   .calendar-filters {

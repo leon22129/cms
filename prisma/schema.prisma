@@ -28,6 +28,8 @@ model User {
   interviews     Interview[]
   jobs           Job[]
   paymentUpdates JobPayment[]
+  profiles       Profile[]
+  bidUpdates     ProfileBid[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -64,6 +66,7 @@ model Interview {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name            String   @db.VarChar(180)
   candidateId     String?  @map("candidate_id") @db.Uuid
+  profileId       String?  @map("profile_id") @db.Uuid
   handler         String   @default("CANDIDATE")
   company         String   @default("") @db.VarChar(160)
   role            String   @default("") @db.VarChar(160)
@@ -78,10 +81,12 @@ model Interview {
 
   candidate      Candidate?    @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_candidate_id_fkey")
   owner          User          @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "interviews_owner_id_fkey")
+  profile        Profile?      @relation(fields: [profileId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "interviews_profile_owner_fkey")
   stepDefinition InterviewStep @relation(fields: [step], references: [name], onDelete: Restrict, onUpdate: Cascade, map: "interviews_step_fkey")
 
   @@index([ownerId, startsAt], map: "interviews_owner_date_idx")
   @@index([candidateId], map: "interviews_candidate_idx")
+  @@index([profileId, startsAt], map: "interviews_profile_date_idx")
   @@map("interviews")
 }
 
@@ -102,6 +107,7 @@ model Job {
   photo           String    @default("")
   role            String    @db.VarChar(160)
   profileName     String    @default("") @map("profile_name") @db.VarChar(160)
+  profileId       String?   @map("profile_id") @db.Uuid
   employmentType  String?   @map("employment_type")
   candidateId     String?   @map("candidate_id") @db.Uuid
   ownerId         String    @map("owner_id") @db.Uuid
@@ -121,10 +127,49 @@ model Job {
   candidate Candidate?   @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
   owner     User         @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
   payments  JobPayment[]
+  profile   Profile?     @relation(fields: [profileId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "jobs_profile_owner_fkey")
 
   @@index([ownerId], map: "jobs_owner_idx")
   @@index([candidateId], map: "jobs_candidate_idx")
+  @@index([profileId], map: "jobs_profile_idx")
   @@map("jobs")
+}
+
+model Profile {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId    String       @map("owner_id") @db.Uuid
+  name       String       @db.VarChar(160)
+  address    String       @default("") @db.VarChar(1000)
+  dob        DateTime?    @db.Date
+  originDl   Boolean      @default(false) @map("origin_dl")
+  note       String       @default("") @db.VarChar(5000)
+  status     String       @default("Active") @db.VarChar(100)
+  hired      Boolean      @default(false)
+  usesBidder Boolean      @default(false) @map("uses_bidder")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+  owner      User         @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  jobs       Job[]
+  interviews Interview[]
+  bids       ProfileBid[]
+
+  @@unique([id, ownerId], map: "profiles_id_owner_key")
+  @@index([ownerId], map: "profiles_owner_idx")
+  @@map("profiles")
+}
+
+model ProfileBid {
+  profileId String   @map("profile_id") @db.Uuid
+  bidDate   DateTime @map("bid_date") @db.Date
+  count     Int
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updater   User?    @relation(fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@id([profileId, bidDate], map: "profile_bids_pkey")
+  @@index([bidDate], map: "profile_bids_date_idx")
+  @@map("profile_bids")
 }
 
 model JobPayment {

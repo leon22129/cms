@@ -29,6 +29,7 @@ import {
 } from '../components';
 import { JobForm } from '../forms';
 import { PaymentReminders } from '../PaymentReminders';
+import { ProfileScope } from '../ProfilePicker';
 
 export function JobsPage() {
   const { user } = useAuth();
@@ -40,7 +41,7 @@ export function JobsPage() {
   const [editor, setEditor] = useState<Job | 'new' | null>(null);
   const search = params.get('q') || '';
   const { data, loading, error, retry } = useData<Job[]>(
-    `/jobs${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
+    `/jobs${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined, profileId: params.get('profileId') || undefined })}`,
   );
   const { data: options } = useData<Options>('/options');
   const jobs = useMemo(
@@ -134,6 +135,7 @@ export function JobsPage() {
           <span>Every payday, accounted for</span>
         </div>
         <ScopeFilters options={options} />
+        <ProfileScope options={options} />
       </div>
       {data && !error && <PaymentReminders jobs={rows} today={today} timeZone={timeZone} />}
       <section className="panel">
@@ -223,7 +225,15 @@ export function JobsPage() {
                           </span>
                         </button>
                       </td>
-                      <td>{j.profileName || <span className="muted">Not added</span>}</td>
+                      <td>
+                        {j.profileId ? (
+                          <Link className="text-link" to={`/profiles/${j.profileId}`}>
+                            {j.profileName}
+                          </Link>
+                        ) : (
+                          <span className="muted">No profile selected</span>
+                        )}
+                      </td>
                       <td>
                         {j.employmentType ? (
                           labels[j.employmentType]

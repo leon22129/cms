@@ -99,6 +99,7 @@ export const interviewSchema = z
     role: required(160),
     ownerId: uuid,
     step: required(100),
+    profileId: uuid.nullable().optional(),
     startsAt: z.string().datetime({ offset: true }),
     durationMinutes: z.number().int().min(15).max(480),
     meetingUrl: url.default(''),
@@ -132,6 +133,7 @@ export const jobSchema = z
     photo: avatarSchema.optional(),
     role: required(160),
     profileName: short(160).optional(),
+    profileId: uuid.nullable().optional(),
     employmentType: z.enum(['CONTRACT', 'EMPLOYEE']).nullable().optional(),
     candidateId: uuid.nullable().optional(),
     ownerId: uuid,
@@ -177,6 +179,7 @@ export const jobPaymentSchema = z
   })
   .strict();
 export const filtersSchema = z.object({
+  profileId: uuid.optional(),
   adminId: uuid.optional(),
   ownerId: uuid.optional(),
   from: z.string().datetime({ offset: true }).optional(),
@@ -187,6 +190,50 @@ export const candidateFiltersSchema = filtersSchema.extend({
   timeZone: z.string().max(100).refine(isTimeZone, 'Choose a valid timezone.').optional(),
 });
 export const interviewFiltersSchema = filtersSchema.extend({
+  profileId: uuid.optional(),
   candidateId: uuid.optional(),
   handler: z.enum(['CANDIDATE', 'MEMBER']).optional(),
 });
+export const profileSchema = z
+  .object({
+    name: required(160),
+    ownerId: uuid,
+    address: short(1000).default(''),
+    dob: date.nullable().default(null),
+    originDl: z.boolean().default(false),
+    note: short(5000).default(''),
+    status: required(100).default('Active'),
+    hired: z.boolean().default(false),
+    usesBidder: z.boolean().optional(),
+  })
+  .strict();
+export const bidSchema = z
+  .object({
+    profileId: uuid,
+    date,
+    count: z.number().int().min(0).max(1000000),
+    expectedCount: z.number().int().min(0).max(1000000).nullable(),
+  })
+  .strict();
+export const bidFiltersSchema = z.object({
+  usesBidder: z.enum(['true', 'false']).optional(),
+  adminId: uuid.optional(),
+  ownerId: uuid.optional(),
+  date,
+});
+export const analyticsFiltersSchema = z
+  .object({
+    usesBidder: z.enum(['true', 'false']).optional(),
+    adminId: uuid.optional(),
+    ownerId: uuid.optional(),
+    profileId: uuid.optional(),
+    from: date,
+    to: date,
+    period: z.enum(['day', 'week', 'month']).default('day'),
+    timeZone: z.string().max(100).refine(isTimeZone, 'Choose a valid timezone.'),
+  })
+  .refine(
+    (value) =>
+      value.from <= value.to && Date.parse(value.to) - Date.parse(value.from) <= 1096 * 86400000,
+    'Choose an end date on or after the start, within three years.',
+  );

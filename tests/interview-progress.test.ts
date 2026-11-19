@@ -60,6 +60,19 @@ test('groups one user/company/role across attendee changes and keeps the last pa
   assert.deepEqual(interviewProgress([...records].reverse(), now), [row]);
 });
 
+test('different profiles remain separate for the same owner, company and role', () => {
+  const rows = interviewProgress(
+    [
+      meeting('a', { profileId: 'one' }),
+      meeting('b', { profileId: 'two' }),
+      meeting('c', { profileId: 'one' }),
+    ],
+    now,
+  );
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map((row) => row.meetings.length).sort(), [1, 2]);
+});
+
 test('different users and roles remain separate even at the same company', () => {
   const rows = interviewProgress(
     [

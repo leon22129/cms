@@ -16,6 +16,9 @@ import {
   UsersRound,
   X,
   Sprout,
+  ContactRound,
+  ChartNoAxesCombined,
+  ListPlus,
 } from 'lucide-react';
 import { formatInZone } from '../shared/time';
 import { api } from './api';
@@ -27,6 +30,8 @@ import { CandidatesPage } from './pages/Candidates';
 import { CalendarPage } from './pages/Calendar';
 import { InterviewsPage } from './pages/Interviews';
 import { JobsPage } from './pages/Jobs';
+import { ProfilesPage, ProfileDetailPage } from './pages/Profiles';
+import { BidsPage, AnalyticsPage } from './pages/Bids';
 import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
 import { ThemeControl } from './Theme';
@@ -39,6 +44,8 @@ const nav = [
   { to: '/interviews', label: 'Interviews', icon: MessagesSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
+  { to: '/profiles', label: 'Profiles', icon: ContactRound },
+  { to: '/bids', label: 'Bids', icon: ListPlus },
 ];
 function Shell() {
   const { user, reload } = useAuth();
@@ -82,7 +89,12 @@ function Shell() {
       { to: '/users', label: 'Members' },
       { to: '/settings', label: 'Settings' },
       { to: '/interview-steps', label: 'Interview steps' },
-    ].find((n) => n.to === location.pathname)?.label || 'Workspace';
+      { to: '/analytics', label: 'Analytics' },
+    ].find(
+      (n) =>
+        n.to === location.pathname ||
+        (n.to === '/profiles' && location.pathname.startsWith('/profiles/')),
+    )?.label || 'Workspace';
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -135,6 +147,12 @@ function Shell() {
               <NavLink to="/users" onClick={() => setMobile(false)}>
                 <Users size={19} />
                 <span>Members</span>
+              </NavLink>
+            )}
+            {user!.role === 'SUPER_ADMIN' && (
+              <NavLink to="/analytics" onClick={() => setMobile(false)}>
+                <ChartNoAxesCombined size={19} />
+                <span>Analytics</span>
               </NavLink>
             )}
             {user!.isDefaultSuperAdmin && (
@@ -242,6 +260,15 @@ function Shell() {
             <Route path="/interviews" element={<InterviewsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/profiles" element={<ProfilesPage />} />
+            <Route path="/profiles/:id" element={<ProfileDetailPage />} />
+            <Route path="/bids" element={<BidsPage />} />
+            <Route
+              path="/analytics"
+              element={
+                user!.role === 'SUPER_ADMIN' ? <AnalyticsPage /> : <Navigate to="/bids" replace />
+              }
+            />
             <Route
               path="/users"
               element={canManageUsers ? <UsersPage /> : <Navigate to="/" replace />}

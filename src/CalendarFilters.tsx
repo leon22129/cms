@@ -14,6 +14,7 @@ export function CalendarFilters({ options }: { options: Options | null }) {
     (canChooseAdmin ? '' : user!.role === 'ADMIN' ? user!.id : user!.adminId || '');
   const ownerId = params.get('ownerId') || (canChooseUser ? '' : user!.id);
   const candidateId = params.get('candidateId') || '';
+  const profileId = params.get('profileId') || '';
   const handler = params.get('handler') || (candidateId ? 'CANDIDATE' : '');
   const members = [...(options?.admins || []), ...(options?.users || [])];
   const selectedUser = members.find((member) => member.id === ownerId);
@@ -31,6 +32,13 @@ export function CalendarFilters({ options }: { options: Options | null }) {
     const next = new URLSearchParams(params);
     value ? next.set(key, value) : next.delete(key);
     if (key === 'adminId' || key === 'ownerId') {
+      const profile = options?.profiles.find((p) => p.id === profileId);
+      const profileOwner = members.find((member) => member.id === profile?.ownerId);
+      if (
+        (key === 'ownerId' && value && profile?.ownerId !== value) ||
+        (key === 'adminId' && value && adminTeamId(profileOwner) !== value)
+      )
+        next.delete('profileId');
       if (key === 'adminId') next.delete('ownerId');
       const nextAdminId =
         key === 'adminId'
@@ -121,6 +129,32 @@ export function CalendarFilters({ options }: { options: Options | null }) {
               {candidate.name} · {candidate.position}
             </option>
           ))}
+        </select>
+      </label>
+      <label>
+        <span>Profile</span>
+        <select
+          aria-label="Filter by profile"
+          value={profileId}
+          disabled={!options}
+          onChange={(event) => change('profileId', event.target.value)}
+        >
+          <option value="">All profiles</option>
+          {profileId && !options?.profiles.some((p) => p.id === profileId) && (
+            <option value={profileId}>Selected profile</option>
+          )}
+          {(options?.profiles || [])
+            .filter(
+              (p) =>
+                (!ownerId || p.ownerId === ownerId) &&
+                (!adminId ||
+                  adminTeamId(members.find((member) => member.id === p.ownerId)) === adminId),
+            )
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {members.find((member) => member.id === p.ownerId)?.name}
+              </option>
+            ))}
         </select>
       </label>
     </div>
