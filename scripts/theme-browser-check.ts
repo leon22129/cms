@@ -42,7 +42,7 @@ export async function checkAppearance(page: Page) {
     'Dark',
     'Slate',
     'Black',
-    'Grey',
+    'Dark Grey',
   ]);
   await expect(root).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -81,10 +81,10 @@ export async function checkAppearance(page: Page) {
         muted: 'rgb(199, 199, 199)',
       },
       grey: {
-        page: 'rgb(48, 48, 48)',
-        surface: 'rgb(59, 59, 59)',
-        text: 'rgb(250, 250, 250)',
-        muted: 'rgb(224, 224, 224)',
+        page: 'rgb(28, 28, 28)',
+        surface: 'rgb(37, 37, 37)',
+        text: 'rgb(242, 242, 242)',
+        muted: 'rgb(201, 201, 201)',
       },
     }[theme];
     await page.getByRole('button', { name: /^Appearance:/ }).click();

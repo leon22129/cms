@@ -27,7 +27,7 @@ const pageColors = {
   dark: '#131b18',
   slate: '#1b2535',
   black: '#000000',
-  grey: '#303030',
+  grey: '#1c1c1c',
 };
 const ThemeContext = createContext<{
   preference: ThemePreference;
@@ -143,7 +143,7 @@ export function AppearanceSetting() {
         ))}
       </select>
       <p>
-        Choose Slate for blue-gray surfaces, Black for black, or Grey for neutral gray. System
+        Choose Slate for blue-gray surfaces, Black for black, or Dark Grey for charcoal. System
         default follows your device’s appearance. Changes save automatically.
       </p>
       {saving && <span role="status">Saving appearance…</span>}

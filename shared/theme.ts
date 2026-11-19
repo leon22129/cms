@@ -6,5 +6,5 @@ export const themeLabels: Record<ThemePreference, string> = {
   dark: 'Dark',
   slate: 'Slate',
   black: 'Black',
-  grey: 'Grey',
+  grey: 'Dark Grey',
 };

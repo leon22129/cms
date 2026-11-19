@@ -90,35 +90,35 @@
   --green: #333333;
   --green-dark: #262626;
 }
-/* A softer neutral palette keeps panels, controls, and text distinct. */
+/* Deep charcoal surfaces keep panels, controls, and text distinct. */
 :root[data-theme='grey'] {
-  --theme-page: #303030;
-  --theme-surface: #3b3b3b;
-  --theme-surface-subtle: #424242;
-  --theme-surface-tint: #4b4b4b;
-  --theme-text: #fafafa;
-  --theme-muted: #e0e0e0;
-  --theme-border: #a0a0a0;
-  --theme-accent: #ededed;
-  --theme-green-text: #c1f0d2;
-  --theme-amber-text: #ffe0a8;
-  --theme-amber-soft: #504330;
-  --theme-amber-border: #c1a475;
-  --theme-blue-text: #c8e0ff;
-  --theme-blue-soft: #35485f;
-  --theme-blue-border: #9bb8da;
-  --theme-purple-text: #e7d5ff;
-  --theme-purple-soft: #4c405c;
-  --theme-purple-border: #b8a0d2;
-  --theme-danger-text: #ffd0ca;
-  --theme-danger-soft: #593e3d;
-  --theme-danger-border: #d9a19b;
-  --theme-shadow: #00000050;
-  --theme-scrim: #00000099;
-  --theme-primary-hover: #636363;
-  --theme-brand-secondary: #b0b0b0;
-  --green: #555555;
-  --green-dark: #484848;
+  --theme-page: #1c1c1c;
+  --theme-surface: #252525;
+  --theme-surface-subtle: #2b2b2b;
+  --theme-surface-tint: #333333;
+  --theme-text: #f2f2f2;
+  --theme-muted: #c9c9c9;
+  --theme-border: #747474;
+  --theme-accent: #dedede;
+  --theme-green-text: #b7dfc5;
+  --theme-amber-text: #f1d09a;
+  --theme-amber-soft: #352d20;
+  --theme-amber-border: #a68c5c;
+  --theme-blue-text: #bdd4f0;
+  --theme-blue-soft: #253144;
+  --theme-blue-border: #7e98b8;
+  --theme-purple-text: #d8c2ef;
+  --theme-purple-soft: #332b3d;
+  --theme-purple-border: #9c83b7;
+  --theme-danger-text: #f6bcb4;
+  --theme-danger-soft: #3d2a29;
+  --theme-danger-border: #bc827b;
+  --theme-shadow: #00000060;
+  --theme-scrim: #000000a6;
+  --theme-primary-hover: #4a4a4a;
+  --theme-brand-secondary: #999999;
+  --green: #3e3e3e;
+  --green-dark: #323232;
 }
 :root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey']) {
   color-scheme: dark;
