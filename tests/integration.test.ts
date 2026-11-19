@@ -479,7 +479,7 @@ check(
         await put(login, '/api/auth/preferences', invalid).expect(400);
       }
       assert.equal((await login.agent.get('/api/auth/session')).body.user.theme, 'light');
-      for (const theme of ['slate', 'black']) {
+      for (const theme of ['slate', 'black', 'grey']) {
         await put(login, '/api/auth/preferences', { theme }).expect(200);
         const savedSession = await signIn(light.email);
         const saved = (await savedSession.agent.get('/api/auth/session')).body.user;

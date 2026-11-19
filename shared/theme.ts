@@ -1,4 +1,4 @@
-export const themePreferences = ['system', 'light', 'dark', 'slate', 'black'] as const;
+export const themePreferences = ['system', 'light', 'dark', 'slate', 'black', 'grey'] as const;
 export type ThemePreference = (typeof themePreferences)[number];
 export const themeLabels: Record<ThemePreference, string> = {
   system: 'System default',
@@ -6,4 +6,5 @@ export const themeLabels: Record<ThemePreference, string> = {
   dark: 'Dark',
   slate: 'Slate',
   black: 'Black',
+  grey: 'Grey',
 };

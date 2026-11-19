@@ -3,7 +3,13 @@
   let preference = 'system';
   try {
     const saved = localStorage.getItem('workspace.appearance');
-    if (saved === 'light' || saved === 'dark' || saved === 'slate' || saved === 'black')
+    if (
+      saved === 'light' ||
+      saved === 'dark' ||
+      saved === 'slate' ||
+      saved === 'black' ||
+      saved === 'grey'
+    )
       preference = saved;
   } catch {
     // Appearance still works when browser storage is unavailable.

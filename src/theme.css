@@ -90,7 +90,37 @@
   --green: #333333;
   --green-dark: #262626;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) {
+/* A softer neutral palette keeps panels, controls, and text distinct. */
+:root[data-theme='grey'] {
+  --theme-page: #303030;
+  --theme-surface: #3b3b3b;
+  --theme-surface-subtle: #424242;
+  --theme-surface-tint: #4b4b4b;
+  --theme-text: #fafafa;
+  --theme-muted: #e0e0e0;
+  --theme-border: #a0a0a0;
+  --theme-accent: #ededed;
+  --theme-green-text: #c1f0d2;
+  --theme-amber-text: #ffe0a8;
+  --theme-amber-soft: #504330;
+  --theme-amber-border: #c1a475;
+  --theme-blue-text: #c8e0ff;
+  --theme-blue-soft: #35485f;
+  --theme-blue-border: #9bb8da;
+  --theme-purple-text: #e7d5ff;
+  --theme-purple-soft: #4c405c;
+  --theme-purple-border: #b8a0d2;
+  --theme-danger-text: #ffd0ca;
+  --theme-danger-soft: #593e3d;
+  --theme-danger-border: #d9a19b;
+  --theme-shadow: #00000050;
+  --theme-scrim: #00000099;
+  --theme-primary-hover: #636363;
+  --theme-brand-secondary: #b0b0b0;
+  --green: #555555;
+  --green-dark: #484848;
+}
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey']) {
   color-scheme: dark;
   --ink: var(--theme-text);
   --muted: var(--theme-muted);
@@ -99,29 +129,30 @@
 }
 
 /* Give content and native controls their own foreground, including disabled values. */
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   :where(#root, .app-shell, .main-shell, .modal-body) {
   color: var(--theme-text);
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   :is(input, select, textarea, option, optgroup) {
   color: var(--theme-text);
   -webkit-text-fill-color: var(--theme-text);
   caret-color: var(--theme-text);
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   :is(input, textarea)::placeholder {
   color: var(--theme-muted);
   -webkit-text-fill-color: var(--theme-muted);
   opacity: 1;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   :is(input, select, textarea):disabled {
   color: var(--theme-muted);
   -webkit-text-fill-color: var(--theme-muted);
   opacity: 1;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) button:disabled {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  button:disabled {
   opacity: 0.8;
 }
 
@@ -204,69 +235,74 @@
 }
 
 /* Account colors keep their assigned hue in every calendar view. */
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   :is(.calendar-owned-event, .has-calendar-color, .calendar-color-legend li) {
   --calendar-event-background: color-mix(in srgb, var(--event-accent) 23%, var(--theme-surface));
   --calendar-event-text: color-mix(in srgb, var(--event-accent) 28%, #fff);
   --calendar-event-accent: color-mix(in srgb, var(--event-accent) 70%, #fff);
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .event-failed
   .calendar-failed-badge {
   background: #a8231a;
   color: #fff;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .payday-alert-item.payday-rejected,
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .jobs-table
   tbody
   tr.payday-rejected {
   background: #502c29;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .payday-alert-item.payday-today,
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .jobs-table
   tbody
   tr.payday-today {
   background: #472b28;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .confirmed-payments,
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  .confirmed-payments,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .payday-alert-item.payday-confirmed {
   background: #223b2c;
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .brand-icon i {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  .brand-icon
+  i {
   background: var(--theme-accent);
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .brand-icon
   i:nth-child(2),
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .brand-icon
   i:nth-child(3) {
   background: var(--theme-brand-secondary, #698b59);
 }
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .btn-primary:hover {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  .btn-primary:hover {
   background: var(--theme-primary-hover, #3e785b);
 }
 /* Browser autofill paints over normal input backgrounds. */
-:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) input:-webkit-autofill {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  input:-webkit-autofill {
   -webkit-text-fill-color: var(--theme-text);
   caret-color: var(--theme-text);
   box-shadow: inset 0 0 0 1000px var(--theme-surface);
 }
 
-:root:is([data-theme='slate'], [data-theme='black']) .sidebar nav a.active {
+:root:is([data-theme='slate'], [data-theme='black'], [data-theme='grey']) .sidebar nav a.active {
   box-shadow: inset 3px 0 var(--theme-accent);
 }
-:root:is([data-theme='slate'], [data-theme='black']) .nav-dot {
+:root:is([data-theme='slate'], [data-theme='black'], [data-theme='grey']) .nav-dot {
   background: var(--theme-accent);
 }
-:root[data-theme='black']
+:root:is([data-theme='black'], [data-theme='grey'])
   :is(.calendar-view-switch button.active, .day-number.today, .week-day-heading.today > strong) {
-  background: #454545;
+  background: var(--theme-primary-hover);
   color: var(--theme-text);
   box-shadow: inset 0 0 0 1px var(--theme-accent);
 }

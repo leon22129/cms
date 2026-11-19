@@ -8,14 +8,27 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, Circle, Contrast, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Circle, Contrast, Monitor, Moon, Square, Sun } from 'lucide-react';
 import { themeLabels, themePreferences, type ThemePreference } from '../shared/theme';
 import { api } from './api';
 import { useAuth, useToast } from './hooks';
 
 const storageKey = 'workspace.appearance';
-const icons = { system: Monitor, light: Sun, dark: Moon, slate: Contrast, black: Circle };
-const pageColors = { light: '#f6f7f4', dark: '#131b18', slate: '#1b2535', black: '#000000' };
+const icons = {
+  system: Monitor,
+  light: Sun,
+  dark: Moon,
+  slate: Contrast,
+  black: Circle,
+  grey: Square,
+};
+const pageColors = {
+  light: '#f6f7f4',
+  dark: '#131b18',
+  slate: '#1b2535',
+  black: '#000000',
+  grey: '#303030',
+};
 const ThemeContext = createContext<{
   preference: ThemePreference;
   saving: boolean;
@@ -25,7 +38,13 @@ const ThemeContext = createContext<{
 function cachedPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(storageKey);
-    if (value === 'light' || value === 'dark' || value === 'slate' || value === 'black')
+    if (
+      value === 'light' ||
+      value === 'dark' ||
+      value === 'slate' ||
+      value === 'black' ||
+      value === 'grey'
+    )
       return value;
   } catch {
     // The account preference does not depend on local storage.
@@ -124,8 +143,8 @@ export function AppearanceSetting() {
         ))}
       </select>
       <p>
-        Slate offers brighter surfaces. Black uses black backgrounds with clear text and borders.
-        System default follows your device’s appearance. Changes save automatically.
+        Choose Slate for blue-gray surfaces, Black for black, or Grey for neutral gray. System
+        default follows your device’s appearance. Changes save automatically.
       </p>
       {saving && <span role="status">Saving appearance…</span>}
     </div>

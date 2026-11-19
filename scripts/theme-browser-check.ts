@@ -42,6 +42,7 @@ export async function checkAppearance(page: Page) {
     'Dark',
     'Slate',
     'Black',
+    'Grey',
   ]);
   await expect(root).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -58,7 +59,7 @@ export async function checkAppearance(page: Page) {
   await expect(page.getByRole('button', { name: 'Light', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  for (const theme of ['dark', 'slate', 'black'] as const) {
+  for (const theme of ['dark', 'slate', 'black', 'grey'] as const) {
     const label = themeLabels[theme];
     const colors = {
       dark: {
@@ -78,6 +79,12 @@ export async function checkAppearance(page: Page) {
         surface: 'rgb(17, 17, 17)',
         text: 'rgb(245, 245, 245)',
         muted: 'rgb(199, 199, 199)',
+      },
+      grey: {
+        page: 'rgb(48, 48, 48)',
+        surface: 'rgb(59, 59, 59)',
+        text: 'rgb(250, 250, 250)',
+        muted: 'rgb(224, 224, 224)',
       },
     }[theme];
     await page.getByRole('button', { name: /^Appearance:/ }).click();
