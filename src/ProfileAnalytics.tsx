@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Options } from '../shared/types';
 import type {
@@ -11,7 +11,7 @@ import { queryString } from './api';
 import { useCurrentTime, useData, useTimeZone } from './hooks';
 import { Empty, ErrorState, Field, Loading, ScopeFilters, exportCsv } from './components';
 import './profiles.css';
-import { BidderBadge, BidderFilter, bidderLabel, bidderClass } from './BidderStatus';
+import { BidderBadge, BidderFilter, bidderLabel } from './BidderStatus';
 
 const number = (value: number | null, percent = false) =>
   value === null
@@ -86,19 +86,13 @@ export function ProfileAnalyticsPanel({
     setPeriod(value);
   };
   const profileById = new Map(data?.profiles.map((p) => [p.id, p]));
-  const bidderGroups = (data?.bidderGroups || []).filter(
-    (group) => usesBidder === undefined || String(group.usesBidder) === usesBidder,
-  );
-  const chartMaximum = Math.max(
-    1,
-    ...bidderGroups.flatMap((group) => group.series.map((row) => row[metric] || 0)),
-  );
+  const chartMaximum = Math.max(1, ...(data?.series.map((row) => row[metric] || 0) || []));
   return (
     <section className="panel profile-analytics">
       <div className="panel-heading">
         <div>
           <h2>{dashboard ? 'Interviews & bids by profile' : 'Profile analytics'}</h2>
-          <p>Compare activity across the selected dates.</p>
+          <p>Review activity across the selected dates.</p>
         </div>
       </div>
       <div className="analytics-controls">
@@ -160,8 +154,7 @@ export function ProfileAnalyticsPanel({
         Interviews use their scheduled date in {timeZone}; cancelled interviews are excluded.
         Scheduling rate = interviews ÷ bids × 100. Bids / interview = bids ÷ interviews. Weeks start
         Monday. Rates compare activity in this period, including repeat interview rounds; they can
-        exceed 100%. A dash means the denominator is zero. Bidder groups use each profile’s current
-        Uses bidder setting.
+        exceed 100%. A dash means the denominator is zero.
       </p>
       {loading ? (
         <Loading />
@@ -182,29 +175,6 @@ export function ProfileAnalyticsPanel({
                   <strong>{value}</strong>
                 </div>
               ))}
-            </div>
-            <div className="table-scroll">
-              <table className="data-table bidder-comparison">
-                <caption>Bidder comparison</caption>
-                <thead>
-                  <tr>
-                    <th>Profile group</th>
-                    <th>Profiles</th>
-                    {columns}
-                  </tr>
-                </thead>
-                <tbody>
-                  {bidderGroups.map((group) => (
-                    <tr key={String(group.usesBidder)} data-bidder-use={String(group.usesBidder)}>
-                      <td>
-                        <BidderBadge usesBidder={group.usesBidder} />
-                      </td>
-                      <td>{group.profileCount}</td>
-                      <Cells row={group} />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
             {data.unlinkedInterviews > 0 && (
               <p className="analytics-explanation">
@@ -240,41 +210,24 @@ export function ProfileAnalyticsPanel({
                         </select>
                       </Field>
                     </div>
-                    <div className="bidder-chart-legend">
-                      {bidderGroups.map((group) => (
-                        <BidderBadge key={String(group.usesBidder)} usesBidder={group.usesBidder} />
-                      ))}
-                    </div>
                     <div
                       className="analytics-chart"
                       role="img"
-                      aria-label={`${chartMetrics[metric]} by ${period}, comparing profiles using a bidder with profiles not using a bidder. Exact values are in the period totals table below.`}
+                      aria-label={`${chartMetrics[metric]} by ${period} for the selected profiles. Exact values are in the period totals table below.`}
                     >
-                      {data.series.map((row, index) => (
+                      {data.series.map((row) => (
                         <div
                           className="analytics-column"
                           key={row.period}
                           title={`${row.period}: ${number(row[metric], metric === 'schedulingRate')}`}
                         >
-                          <div className="bidder-chart-bars">
-                            {bidderGroups.map((group) => (
-                              <div
-                                className={bidderClass(group.usesBidder)}
-                                key={String(group.usesBidder)}
-                                title={`${row.period} · ${bidderLabel(group.usesBidder)}: ${number(group.series[index][metric], metric === 'schedulingRate')}`}
-                              >
-                                <span className="analytics-bar-value">
-                                  {number(group.series[index][metric], metric === 'schedulingRate')}
-                                </span>
-                                <div className="analytics-bar-track">
-                                  <span
-                                    style={{
-                                      height: `${((group.series[index][metric] || 0) / chartMaximum) * 100}%`,
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            ))}
+                          <span className="analytics-bar-value">
+                            {number(row[metric], metric === 'schedulingRate')}
+                          </span>
+                          <div className="analytics-bar-track">
+                            <span
+                              style={{ height: `${((row[metric] || 0) / chartMaximum) * 100}%` }}
+                            />
                           </div>
                           <small>{row.period.slice(5)}</small>
                         </div>
@@ -326,28 +279,15 @@ export function ProfileAnalyticsPanel({
                                   ? 'Date'
                                   : `${period === 'week' ? 'Week' : 'Month'} starting`}
                               </th>
-                              <th>Profile group</th>
                               {columns}
                             </tr>
                           </thead>
                           <tbody>
-                            {data.series.map((row, index) => (
-                              <Fragment key={row.period}>
-                                <tr>
-                                  <td>{row.period}</td>
-                                  <td>All selected profiles</td>
-                                  <Cells row={row} />
-                                </tr>
-                                {bidderGroups.map((group) => (
-                                  <tr key={String(group.usesBidder)}>
-                                    <td>{row.period}</td>
-                                    <td>
-                                      <BidderBadge usesBidder={group.usesBidder} />
-                                    </td>
-                                    <Cells row={group.series[index]} />
-                                  </tr>
-                                ))}
-                              </Fragment>
+                            {data.series.map((row) => (
+                              <tr key={row.period}>
+                                <td>{row.period}</td>
+                                <Cells row={row} />
+                              </tr>
                             ))}
                           </tbody>
                         </table>

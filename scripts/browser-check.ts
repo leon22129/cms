@@ -184,14 +184,16 @@ export async function runBrowserCheck() {
       await expect(page.locator('.analytics-totals > div').first()).toContainText('25');
     }
     await page.getByLabel('Profile', { exact: true }).selectOption('');
-    await expect(
-      page.locator('.bidder-comparison tr[data-bidder-use="true"] td').nth(2),
-    ).toHaveText('25');
-    await expect(
-      page.locator('.bidder-comparison tr[data-bidder-use="false"] td').nth(2),
-    ).toHaveText('10');
+    await expect(page.locator('.analytics-bar-value')).toHaveText('35');
+    await expect(page.getByText('Bidder comparison', { exact: true })).toHaveCount(0);
+    await page.getByText('Period totals', { exact: true }).click();
+    const periodRows = page.locator('.analytics-details').first().locator('tbody tr');
+    await expect(periodRows).toHaveCount(1);
+    await expect(periodRows.locator('td').nth(1)).toHaveText('35');
+    await page.getByText('Period totals', { exact: true }).click();
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
     await expect(page.locator('.analytics-totals > div').first()).toContainText('10');
+    await expect(page.locator('.analytics-bar-value')).toHaveText('10');
     await expect(page.locator('.profile-metrics tbody')).not.toContainText('Alex Browser Profile');
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
     await expect(page.locator('.analytics-totals > div').first()).toContainText('35');

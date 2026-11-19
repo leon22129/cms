@@ -25,11 +25,6 @@ export interface ProfileAnalytics {
   series: (ProfileMetrics & { period: string })[];
   breakdown: (ProfileMetrics & { period: string; profileId: string })[];
   unlinkedInterviews: number;
-  bidderGroups: (ProfileMetrics & {
-    usesBidder: boolean;
-    profileCount: number;
-    series: (ProfileMetrics & { period: string })[];
-  })[];
 }
 export function metrics(bids: number, interviews: number): ProfileMetrics {
   return {
@@ -57,12 +52,6 @@ export function buildProfileAnalytics(
     ]),
   );
   const byPeriod = new Map<string, { bids: number; interviews: number }>();
-  const groupPeriods = new Map(
-    [true, false].map((usesBidder) => [
-      usesBidder,
-      new Map<string, { bids: number; interviews: number }>(),
-    ]),
-  );
   const breakdown = new Map<
     string,
     { period: string; profileId: string; bids: number; interviews: number }
@@ -73,7 +62,6 @@ export function buildProfileAnalytics(
     date = period === 'month' ? addMonths(date, 1) : addDays(date, period === 'week' ? 7 : 1)
   ) {
     byPeriod.set(date, { bids: 0, interviews: 0 });
-    for (const periods of groupPeriods.values()) periods.set(date, { bids: 0, interviews: 0 });
   }
   for (const fact of facts) {
     const profile = byProfile.get(fact.profileId);
@@ -87,12 +75,7 @@ export function buildProfileAnalytics(
       bids: 0,
       interviews: 0,
     };
-    for (const row of [
-      profile,
-      bucket,
-      detail,
-      groupPeriods.get(profile.usesBidder)!.get(start)!,
-    ]) {
+    for (const row of [profile, bucket, detail]) {
       row.bids += Number(fact.bids);
       row.interviews += Number(fact.interviews);
     }
@@ -110,20 +93,5 @@ export function buildProfileAnalytics(
       .sort((a, b) => a.period.localeCompare(b.period))
       .map((p) => ({ ...p, ...metrics(p.bids, p.interviews) })),
     unlinkedInterviews: 0,
-    bidderGroups: [true, false].map((usesBidder) => {
-      const members = summary.filter((p) => p.usesBidder === usesBidder);
-      return {
-        usesBidder,
-        profileCount: members.length,
-        ...metrics(
-          members.reduce((n, p) => n + p.bids, 0),
-          members.reduce((n, p) => n + p.interviews, 0),
-        ),
-        series: [...groupPeriods.get(usesBidder)!].map(([period, p]) => ({
-          period,
-          ...metrics(p.bids, p.interviews),
-        })),
-      };
-    }),
   };
 }

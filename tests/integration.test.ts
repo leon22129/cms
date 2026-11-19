@@ -269,15 +269,16 @@ check(
         });
         assert.equal(result.body.profiles[0].name, 'Renamed profile');
         assert.equal(result.body.profiles[0].usesBidder, true);
-        assert.equal(result.body.bidderGroups[0].bids, 20);
-        assert.equal(result.body.bidderGroups[1].bids, 0);
+        assert.equal(result.body.profiles[0].bids, 20);
+        assert.equal('bidderGroups' in result.body, false);
       }
       for (const period of ['day', 'week', 'month']) {
         const combined = (await analytics(root, { profileId: '', ownerId: ids.userA, period }))
           .body;
         assert.equal(combined.totals.bids, 32);
-        assert.equal(combined.bidderGroups[0].interviews, 2);
-        assert.equal(combined.bidderGroups[1].bids, 12);
+        assert.equal(combined.totals.interviews, 2);
+        assert.equal(combined.series[0].bids, 32);
+        assert.equal(combined.series[0].schedulingRate, 6.25);
         const filtered = (
           await analytics(root, { profileId: '', ownerId: ids.userA, period, usesBidder: 'false' })
         ).body;
@@ -292,7 +293,7 @@ check(
         name: 'Renamed profile',
         usesBidder: false,
       }).expect(200);
-      assert.equal((await analytics(userA)).body.bidderGroups[1].bids, 20);
+      assert.equal((await analytics(userA)).body.totals.bids, 20);
       await put(userA, `/api/profiles/${profileId}`, {
         ...input,
         name: 'Renamed profile',

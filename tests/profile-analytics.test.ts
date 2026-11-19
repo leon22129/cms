@@ -44,33 +44,21 @@ test('weekly and monthly buckets cross years, clip partial ranges, and preserve 
   assert.equal(monthly.profiles[0].bids, 0);
 });
 
-test('bidder comparisons use summed counts for rates and preserve empty periods and groups', () => {
+test('profile analytics combine activity across bidder settings without changing rates or periods', () => {
   for (const period of ['day', 'week', 'month'] as const) {
     const result = buildProfileAnalytics(profiles, facts, '2026-12-31', '2027-01-04', period);
-    const yes = result.bidderGroups.find((g) => g.usesBidder)!;
-    const no = result.bidderGroups.find((g) => !g.usesBidder)!;
-    assert.equal(yes.profileCount, 1);
-    assert.equal(no.profileCount, 2);
-    assert.equal(yes.bids, 10);
-    assert.equal(yes.interviews, 3);
-    assert.equal(yes.schedulingRate, 30);
-    assert.equal(no.bids, 30);
-    assert.equal(no.interviews, 1);
-    assert.equal(no.bidsPerInterview, 30);
-    for (const [i, row] of result.series.entries()) {
-      assert.equal(yes.series[i].bids + no.series[i].bids, row.bids);
-      assert.equal(yes.series[i].interviews + no.series[i].interviews, row.interviews);
-      assert.equal(yes.series[i].period, row.period);
-    }
+    const changed = buildProfileAnalytics(
+      profiles.map((p) => ({ ...p, usesBidder: false })),
+      facts,
+      '2026-12-31',
+      '2027-01-04',
+      period,
+    );
+    assert.deepEqual(result.totals, metrics(40, 4));
+    assert.deepEqual(changed.totals, result.totals);
+    assert.deepEqual(changed.series, result.series);
+    assert.deepEqual(changed.breakdown, result.breakdown);
+    assert.equal(result.profiles[0].usesBidder, true);
+    assert.equal(changed.profiles[0].usesBidder, false);
   }
-  const changed = buildProfileAnalytics(
-    profiles.map((p) => ({ ...p, usesBidder: false })),
-    facts,
-    '2026-12-31',
-    '2027-01-04',
-    'day',
-  );
-  assert.equal(changed.bidderGroups[0].bids, 0);
-  assert.equal(changed.bidderGroups[0].schedulingRate, null);
-  assert.equal(changed.bidderGroups[1].bids, 40);
 });

@@ -127,6 +127,7 @@
   display: block;
   height: 24px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .analytics-bar-track {
   height: 130px;
@@ -212,43 +213,6 @@
 }
 .bidder-group-heading.without-bidder {
   background: var(--theme-blue-soft, #f3f7fc);
-}
-.bidder-comparison {
-  margin-bottom: 22px;
-}
-.bidder-comparison caption {
-  text-align: left;
-  padding: 0 24px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.bidder-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0 24px 20px;
-}
-.bidder-chart-bars {
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-}
-.bidder-chart-bars > div {
-  min-width: 30px;
-  flex: 1;
-}
-.bidder-chart-bars .with-bidder .analytics-bar-track > span {
-  background: var(--theme-purple-text, #8e67ac);
-}
-.bidder-chart-bars .without-bidder .analytics-bar-track > span {
-  background: var(--theme-blue-text, #5283b0);
-}
-.bidder-chart-bars .analytics-bar-value {
-  font-variant-numeric: tabular-nums;
-}
-.analytics-column {
-  min-width: 76px;
 }
 @media (max-width: 760px) {
   .profile-details dl,
