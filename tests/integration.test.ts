@@ -479,6 +479,17 @@ check(
         await put(login, '/api/auth/preferences', invalid).expect(400);
       }
       assert.equal((await login.agent.get('/api/auth/session')).body.user.theme, 'light');
+      for (const theme of ['slate', 'black']) {
+        await put(login, '/api/auth/preferences', { theme }).expect(200);
+        const savedSession = await signIn(light.email);
+        const saved = (await savedSession.agent.get('/api/auth/session')).body.user;
+        assert.equal(saved.theme, theme);
+        assert.equal(saved.timeZone, null);
+        assert.equal(
+          (await db.query('SELECT theme FROM users WHERE id=$1', [light.id])).rows[0].theme,
+          theme,
+        );
+      }
       await put(login, '/api/auth/preferences', { theme: 'system' }).expect(200);
     }
     assert.equal((await userA2.agent.get('/api/auth/session')).body.user.theme, 'system');

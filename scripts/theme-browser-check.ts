@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { checkDarkTextContrast } from './theme-contrast-check';
+import { themeLabels } from '../shared/theme';
 
 async function checkDarkBackgrounds(page: Page) {
   const lightSurfaces = await page.evaluate(() => {
@@ -35,7 +36,13 @@ export async function checkAppearance(page: Page) {
   await page.goto(`${origin}/settings`);
   const setting = page.getByLabel('Appearance', { exact: true });
   await expect(setting).toHaveValue('system');
-  await expect(setting.locator('option')).toHaveText(['System default', 'Light', 'Dark']);
+  await expect(setting.locator('option')).toHaveText([
+    'System default',
+    'Light',
+    'Dark',
+    'Slate',
+    'Black',
+  ]);
   await expect(root).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(root).toHaveAttribute('data-theme', 'dark');
@@ -51,158 +58,193 @@ export async function checkAppearance(page: Page) {
   await expect(page.getByRole('button', { name: 'Light', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await page.getByRole('button', { name: 'Dark', exact: true }).click();
-  await expect(setting).toHaveValue('dark');
-  await expect(setting).toBeEnabled();
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await page.reload();
-  await expect(setting).toHaveValue('dark');
-  await expect(root).toHaveAttribute('data-theme', 'dark');
+  for (const theme of ['dark', 'slate', 'black'] as const) {
+    const label = themeLabels[theme];
+    const colors = {
+      dark: {
+        page: 'rgb(19, 27, 24)',
+        surface: 'rgb(28, 38, 33)',
+        text: 'rgb(229, 236, 230)',
+        muted: 'rgb(192, 205, 194)',
+      },
+      slate: {
+        page: 'rgb(27, 37, 53)',
+        surface: 'rgb(37, 50, 71)',
+        text: 'rgb(244, 247, 252)',
+        muted: 'rgb(208, 219, 234)',
+      },
+      black: {
+        page: 'rgb(0, 0, 0)',
+        surface: 'rgb(17, 17, 17)',
+        text: 'rgb(245, 245, 245)',
+        muted: 'rgb(199, 199, 199)',
+      },
+    }[theme];
+    await page.getByRole('button', { name: /^Appearance:/ }).click();
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(setting).toHaveValue(theme);
+    await expect(setting).toBeEnabled();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(root).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('body')).toHaveCSS('background-color', colors.page);
+    await expect(page.locator('.app-shell')).toHaveCSS('background-color', colors.page);
+    await page.reload();
+    await expect(setting).toHaveValue(theme);
+    await expect(root).toHaveAttribute('data-theme', theme);
 
-  // Check the first paint while the session is still loading, then its saved value.
-  const fresh = await page.context().newPage();
-  await fresh.emulateMedia({ colorScheme: 'light' });
-  let release!: () => void;
-  const sessionGate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let releaseStyles!: () => void;
-  const styleGate = new Promise<void>((resolve) => {
-    releaseStyles = resolve;
-  });
-  await fresh.route('**/*.css', async (route) => {
-    await styleGate;
-    await route.continue();
-  });
-  await fresh.route('**/api/auth/session', async (route) => {
-    await sessionGate;
-    await route.continue();
-  });
-  try {
-    await fresh.goto(`${origin}/settings`, { waitUntil: 'commit' });
-    await expect(fresh.locator('html')).toHaveAttribute('data-theme', 'dark');
-    // The saved theme paints before the main styles and React arrive.
-    await expect(fresh.locator('html')).toHaveCSS('background-color', 'rgb(19, 27, 24)');
-    releaseStyles();
-    release();
-    await expect(fresh.getByLabel('Appearance', { exact: true })).toHaveValue('dark');
-  } finally {
-    releaseStyles();
-    release();
-    await fresh.close();
-  }
-
-  // A dark system preference also paints while the initialization script is still loading.
-  const startupContext = await page.context().browser()!.newContext({ colorScheme: 'dark' });
-  const startup = await startupContext.newPage();
-  let releaseInit!: () => void;
-  const initGate = new Promise<void>((resolve) => {
-    releaseInit = resolve;
-  });
-  await startup.route('**/theme-init.js', async (route) => {
-    await initGate;
-    await route.continue();
-  });
-  try {
-    await startup.goto(origin, { waitUntil: 'commit' });
-    await expect(startup.locator('html')).toHaveCSS('background-color', 'rgb(19, 27, 24)');
-    releaseInit();
-    await expect(startup.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
-    await checkDarkBackgrounds(startup);
-  } finally {
-    releaseInit();
-    await startupContext.close();
-  }
-
-  for (const path of [
-    '',
-    'candidates',
-    'interviews',
-    'calendar',
-    'jobs',
-    'users',
-    'interview-steps',
-    'settings',
-  ]) {
-    await page.goto(`${origin}/${path}`);
-    await expect(page.locator('.app-shell')).toBeVisible();
-    await expect(page.locator('.loading')).toHaveCount(0);
-    await expect(root).toHaveAttribute('data-theme', 'dark');
-    await checkDarkBackgrounds(page);
-    for (const select of await page.locator('select').all()) {
-      await expect(select).toHaveCSS('color-scheme', 'dark');
-      const textColor = (await select.isDisabled()) ? 'rgb(192, 205, 194)' : 'rgb(229, 236, 230)';
-      await expect(select).toHaveCSS('color', textColor);
-      await expect(select).toHaveCSS('-webkit-text-fill-color', textColor);
-      await expect(select.locator('option').first()).toHaveCSS(
-        'background-color',
-        'rgb(28, 38, 33)',
-      );
-    }
-    await page.screenshot({
-      path: `.tmp/browser/theme/${path || 'overview'}-dark.png`,
-      fullPage: true,
+    // Check the first paint while the session is still loading, then its saved value.
+    const fresh = await page.context().newPage();
+    await fresh.emulateMedia({ colorScheme: 'light' });
+    let release!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    if (path === 'candidates') {
-      await page.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(28, 38, 33)');
-      await checkDarkBackgrounds(page);
-      await page.screenshot({ path: '.tmp/browser/theme/candidate-dialog-dark.png' });
-      await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    let releaseStyles!: () => void;
+    const styleGate = new Promise<void>((resolve) => {
+      releaseStyles = resolve;
+    });
+    await fresh.route('**/*.css', async (route) => {
+      await styleGate;
+      await route.continue();
+    });
+    await fresh.route('**/api/auth/session', async (route) => {
+      await sessionGate;
+      await route.continue();
+    });
+    try {
+      await fresh.goto(`${origin}/settings`, { waitUntil: 'commit' });
+      await expect(fresh.locator('html')).toHaveAttribute('data-theme', theme);
+      // The saved theme paints before the main styles and React arrive.
+      await expect(fresh.locator('html')).toHaveCSS('background-color', colors.page);
+      releaseStyles();
+      release();
+      await expect(fresh.getByLabel('Appearance', { exact: true })).toHaveValue(theme);
+    } finally {
+      releaseStyles();
+      release();
+      await fresh.close();
     }
-    if (path === 'calendar') {
-      await page.locator('.week-event').first().click();
-      await expect(page.locator('.interview-details')).toBeVisible();
-      await checkDarkTextContrast(page);
-      await page.screenshot({ path: '.tmp/browser/theme/calendar-details-dark.png' });
-      await page.keyboard.press('Escape');
-      for (const view of ['Month', 'Agenda']) {
-        await page.getByRole('button', { name: view, exact: true }).click();
-        await expect(page.locator('.loading')).toHaveCount(0);
-        await checkDarkBackgrounds(page);
+
+    // A dark system preference also paints while the initialization script is still loading.
+    if (theme === 'dark') {
+      const startupContext = await page.context().browser()!.newContext({ colorScheme: 'dark' });
+      const startup = await startupContext.newPage();
+      let releaseInit!: () => void;
+      const initGate = new Promise<void>((resolve) => {
+        releaseInit = resolve;
+      });
+      await startup.route('**/theme-init.js', async (route) => {
+        await initGate;
+        await route.continue();
+      });
+      try {
+        await startup.goto(origin, { waitUntil: 'commit' });
+        await expect(startup.locator('html')).toHaveCSS('background-color', 'rgb(19, 27, 24)');
+        releaseInit();
+        await expect(startup.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+        await checkDarkBackgrounds(startup);
+      } finally {
+        releaseInit();
+        await startupContext.close();
       }
     }
-    if (path === 'jobs' || path === 'users' || path === 'interview-steps') {
-      const label =
-        path === 'jobs' ? 'Add job' : path === 'users' ? 'Add team member' : 'Add interview step';
-      await page.getByRole('button', { name: label, exact: true }).first().click();
-      await expect(page.getByRole('dialog')).toBeVisible();
+
+    for (const path of [
+      '',
+      'candidates',
+      'interviews',
+      'calendar',
+      'jobs',
+      'profiles',
+      'bids',
+      'analytics',
+      'users',
+      'interview-steps',
+      'settings',
+    ]) {
+      await page.goto(`${origin}/${path}`);
+      await expect(page.locator('.app-shell')).toBeVisible();
+      await expect(page.locator('.loading')).toHaveCount(0);
+      await expect(root).toHaveAttribute('data-theme', theme);
       await checkDarkBackgrounds(page);
-      await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      for (const select of await page.locator('select').all()) {
+        await expect(select).toHaveCSS('color-scheme', 'dark');
+        const textColor = (await select.isDisabled()) ? colors.muted : colors.text;
+        await expect(select).toHaveCSS('color', textColor);
+        await expect(select).toHaveCSS('-webkit-text-fill-color', textColor);
+        await expect(select.locator('option').first()).toHaveCSS(
+          'background-color',
+          colors.surface,
+        );
+      }
+      await page.screenshot({
+        path: `.tmp/browser/theme/${path || 'overview'}-${theme}.png`,
+        fullPage: true,
+      });
+      if (path === 'candidates') {
+        await page.getByRole('button', { name: 'Add candidate', exact: true }).first().click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCSS('background-color', colors.surface);
+        await checkDarkBackgrounds(page);
+        await page.screenshot({ path: `.tmp/browser/theme/candidate-dialog-${theme}.png` });
+        await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      }
+      if (path === 'calendar') {
+        await page.locator('.week-event').first().click();
+        await expect(page.locator('.interview-details')).toBeVisible();
+        await checkDarkTextContrast(page);
+        await page.screenshot({ path: `.tmp/browser/theme/calendar-details-${theme}.png` });
+        await page.keyboard.press('Escape');
+        for (const view of ['Month', 'Agenda']) {
+          await page.getByRole('button', { name: view, exact: true }).click();
+          await expect(page.locator('.loading')).toHaveCount(0);
+          await checkDarkBackgrounds(page);
+        }
+      }
+      if (path === 'jobs' || path === 'users' || path === 'interview-steps') {
+        const label =
+          path === 'jobs' ? 'Add job' : path === 'users' ? 'Add team member' : 'Add interview step';
+        await page.getByRole('button', { name: label, exact: true }).first().click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await checkDarkBackgrounds(page);
+        await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      }
     }
-  }
 
-  for (const width of [800, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('button', { name: 'Appearance: Dark', exact: true })).toBeVisible();
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await page.getByRole('button', { name: 'Appearance: Dark', exact: true }).click();
-    const menu = page.getByRole('group', { name: 'Appearance', exact: true });
-    await expect(menu).toBeVisible();
-    await checkDarkTextContrast(page);
-    const bounds = await menu.boundingBox();
-    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
-    await page.screenshot({
-      path: `.tmp/browser/theme/settings-dark-${width}.png`,
-      fullPage: true,
+    for (const width of [800, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(
+        page.getByRole('button', { name: `Appearance: ${label}`, exact: true }),
+      ).toBeVisible();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.getByRole('button', { name: `Appearance: ${label}`, exact: true }).click();
+      const menu = page.getByRole('group', { name: 'Appearance', exact: true });
+      await expect(menu).toBeVisible();
+      await checkDarkTextContrast(page);
+      const bounds = await menu.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+      await page.screenshot({
+        path: `.tmp/browser/theme/settings-${theme}-${width}.png`,
+        fullPage: true,
+      });
+      await page.keyboard.press('Escape');
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+
+    // A failed save rolls back both controls and the rendered theme.
+    await page.route('**/api/auth/preferences', async (route) => {
+      await route.fulfill({
+        status: 500,
+        json: { error: 'Appearance save failed for this check.' },
+      });
     });
-    await page.keyboard.press('Escape');
+    await setting.selectOption('light');
+    await expect(page.getByRole('status')).toContainText('Appearance save failed');
+    await expect(setting).toHaveValue(theme);
+    await expect(root).toHaveAttribute('data-theme', theme);
+    await page.unroute('**/api/auth/preferences');
+    await page.getByRole('button', { name: 'Dismiss notification' }).click();
   }
-  await page.setViewportSize({ width: 1440, height: 1000 });
-
-  // A failed save rolls back both controls and the rendered theme.
-  await page.route('**/api/auth/preferences', async (route) => {
-    await route.fulfill({ status: 500, json: { error: 'Appearance save failed for this check.' } });
-  });
-  await setting.selectOption('light');
-  await expect(page.getByRole('status')).toContainText('Appearance save failed');
-  await expect(setting).toHaveValue('dark');
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await page.unroute('**/api/auth/preferences');
-  await page.getByRole('button', { name: 'Dismiss notification' }).click();
 
   await setting.selectOption('system');
   await expect(setting).toBeEnabled();

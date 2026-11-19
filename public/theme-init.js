@@ -3,7 +3,8 @@
   let preference = 'system';
   try {
     const saved = localStorage.getItem('workspace.appearance');
-    if (saved === 'light' || saved === 'dark') preference = saved;
+    if (saved === 'light' || saved === 'dark' || saved === 'slate' || saved === 'black')
+      preference = saved;
   } catch {
     // Appearance still works when browser storage is unavailable.
   }
@@ -14,5 +15,5 @@
         : 'light'
       : preference;
   document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
+  document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
 })();

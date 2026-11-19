@@ -8,13 +8,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Circle, Contrast, Monitor, Moon, Sun } from 'lucide-react';
 import { themeLabels, themePreferences, type ThemePreference } from '../shared/theme';
 import { api } from './api';
 import { useAuth, useToast } from './hooks';
 
 const storageKey = 'workspace.appearance';
-const icons = { system: Monitor, light: Sun, dark: Moon };
+const icons = { system: Monitor, light: Sun, dark: Moon, slate: Contrast, black: Circle };
+const pageColors = { light: '#f6f7f4', dark: '#131b18', slate: '#1b2535', black: '#000000' };
 const ThemeContext = createContext<{
   preference: ThemePreference;
   saving: boolean;
@@ -24,7 +25,8 @@ const ThemeContext = createContext<{
 function cachedPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(storageKey);
-    if (value === 'light' || value === 'dark') return value;
+    if (value === 'light' || value === 'dark' || value === 'slate' || value === 'black')
+      return value;
   } catch {
     // The account preference does not depend on local storage.
   }
@@ -57,10 +59,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolved;
-    document.documentElement.style.colorScheme = resolved;
+    document.documentElement.style.colorScheme = resolved === 'light' ? 'light' : 'dark';
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', resolved === 'dark' ? '#131b18' : '#f6f7f4');
+      ?.setAttribute('content', pageColors[resolved]);
   }, [resolved]);
 
   useEffect(() => {
@@ -121,7 +123,10 @@ export function AppearanceSetting() {
           </option>
         ))}
       </select>
-      <p>System default follows your device’s appearance. Changes save automatically.</p>
+      <p>
+        Slate offers brighter surfaces. Black uses black backgrounds with clear text and borders.
+        System default follows your device’s appearance. Changes save automatically.
+      </p>
       {saving && <span role="status">Saving appearance…</span>}
     </div>
   );

@@ -3,7 +3,6 @@
   color-scheme: light;
 }
 :root[data-theme='dark'] {
-  color-scheme: dark;
   --theme-page: #131b18;
   --theme-surface: #1c2621;
   --theme-surface-subtle: #202c25;
@@ -29,6 +28,70 @@
   --theme-scrim: #00000080;
   --green: #32654d;
   --green-dark: #28553f;
+}
+
+/* Brighter surfaces and stronger boundaries make dense screens easier to scan. */
+:root[data-theme='slate'] {
+  --theme-page: #1b2535;
+  --theme-surface: #253247;
+  --theme-surface-subtle: #2b3a50;
+  --theme-surface-tint: #354b65;
+  --theme-text: #f4f7fc;
+  --theme-muted: #d0dbea;
+  --theme-border: #8294ad;
+  --theme-accent: #acd5ff;
+  --theme-green-text: #b8edcf;
+  --theme-amber-text: #ffdda1;
+  --theme-amber-soft: #493b28;
+  --theme-amber-border: #b5986b;
+  --theme-blue-text: #c1dfff;
+  --theme-blue-soft: #2c4564;
+  --theme-blue-border: #8cafd8;
+  --theme-purple-text: #e0ceff;
+  --theme-purple-soft: #443754;
+  --theme-purple-border: #aa92c7;
+  --theme-danger-text: #ffc8c1;
+  --theme-danger-soft: #503538;
+  --theme-danger-border: #d59b98;
+  --theme-shadow: #00000050;
+  --theme-scrim: #080f1b99;
+  --theme-primary-hover: #3368b8;
+  --theme-brand-secondary: #7aa3d4;
+  --green: #2857a3;
+  --green-dark: #204785;
+}
+/* Neutral black surfaces retain clear boundaries and readable secondary text. */
+:root[data-theme='black'] {
+  --theme-page: #000000;
+  --theme-surface: #111111;
+  --theme-surface-subtle: #1a1a1a;
+  --theme-surface-tint: #242424;
+  --theme-text: #f5f5f5;
+  --theme-muted: #c7c7c7;
+  --theme-border: #737373;
+  --theme-accent: #e5e5e5;
+  --theme-green-text: #b7e4c7;
+  --theme-amber-text: #f3d298;
+  --theme-amber-soft: #302819;
+  --theme-amber-border: #a68b52;
+  --theme-blue-text: #b8d4ff;
+  --theme-blue-soft: #1a2638;
+  --theme-blue-border: #7291bd;
+  --theme-purple-text: #dbc3f5;
+  --theme-purple-soft: #2b2235;
+  --theme-purple-border: #9b7dbb;
+  --theme-danger-text: #ffbfb7;
+  --theme-danger-soft: #321f1f;
+  --theme-danger-border: #bb8079;
+  --theme-shadow: #00000080;
+  --theme-scrim: #000000b3;
+  --theme-primary-hover: #454545;
+  --theme-brand-secondary: #969696;
+  --green: #333333;
+  --green-dark: #262626;
+}
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) {
+  color-scheme: dark;
   --ink: var(--theme-text);
   --muted: var(--theme-muted);
   --border: var(--theme-border);
@@ -36,25 +99,29 @@
 }
 
 /* Give content and native controls their own foreground, including disabled values. */
-:root[data-theme='dark'] :where(#root, .app-shell, .main-shell, .modal-body) {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  :where(#root, .app-shell, .main-shell, .modal-body) {
   color: var(--theme-text);
 }
-:root[data-theme='dark'] :is(input, select, textarea, option, optgroup) {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  :is(input, select, textarea, option, optgroup) {
   color: var(--theme-text);
   -webkit-text-fill-color: var(--theme-text);
   caret-color: var(--theme-text);
 }
-:root[data-theme='dark'] :is(input, textarea)::placeholder {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  :is(input, textarea)::placeholder {
   color: var(--theme-muted);
   -webkit-text-fill-color: var(--theme-muted);
   opacity: 1;
 }
-:root[data-theme='dark'] :is(input, select, textarea):disabled {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  :is(input, select, textarea):disabled {
   color: var(--theme-muted);
   -webkit-text-fill-color: var(--theme-muted);
   opacity: 1;
 }
-:root[data-theme='dark'] button:disabled {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) button:disabled {
   opacity: 0.8;
 }
 
@@ -137,43 +204,71 @@
 }
 
 /* Account colors keep their assigned hue in every calendar view. */
-:root[data-theme='dark']
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
   :is(.calendar-owned-event, .has-calendar-color, .calendar-color-legend li) {
-  --calendar-event-background: color-mix(in srgb, var(--event-accent) 23%, #1c2621);
+  --calendar-event-background: color-mix(in srgb, var(--event-accent) 23%, var(--theme-surface));
   --calendar-event-text: color-mix(in srgb, var(--event-accent) 28%, #fff);
   --calendar-event-accent: color-mix(in srgb, var(--event-accent) 70%, #fff);
 }
-:root[data-theme='dark'] .event-failed .calendar-failed-badge {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .event-failed
+  .calendar-failed-badge {
   background: #a8231a;
   color: #fff;
 }
-:root[data-theme='dark'] .payday-alert-item.payday-rejected,
-:root[data-theme='dark'] .jobs-table tbody tr.payday-rejected {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .payday-alert-item.payday-rejected,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .jobs-table
+  tbody
+  tr.payday-rejected {
   background: #502c29;
 }
-:root[data-theme='dark'] .payday-alert-item.payday-today,
-:root[data-theme='dark'] .jobs-table tbody tr.payday-today {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .payday-alert-item.payday-today,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .jobs-table
+  tbody
+  tr.payday-today {
   background: #472b28;
 }
-:root[data-theme='dark'] .confirmed-payments,
-:root[data-theme='dark'] .payday-alert-item.payday-confirmed {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .confirmed-payments,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .payday-alert-item.payday-confirmed {
   background: #223b2c;
 }
-:root[data-theme='dark'] .brand-icon i {
-  background: #b7d293;
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .brand-icon i {
+  background: var(--theme-accent);
 }
-:root[data-theme='dark'] .brand-icon i:nth-child(2),
-:root[data-theme='dark'] .brand-icon i:nth-child(3) {
-  background: #698b59;
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .brand-icon
+  i:nth-child(2),
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'])
+  .brand-icon
+  i:nth-child(3) {
+  background: var(--theme-brand-secondary, #698b59);
 }
-:root[data-theme='dark'] .btn-primary:hover {
-  background: #3e785b;
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) .btn-primary:hover {
+  background: var(--theme-primary-hover, #3e785b);
 }
 /* Browser autofill paints over normal input backgrounds. */
-:root[data-theme='dark'] input:-webkit-autofill {
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black']) input:-webkit-autofill {
   -webkit-text-fill-color: var(--theme-text);
   caret-color: var(--theme-text);
   box-shadow: inset 0 0 0 1000px var(--theme-surface);
+}
+
+:root:is([data-theme='slate'], [data-theme='black']) .sidebar nav a.active {
+  box-shadow: inset 3px 0 var(--theme-accent);
+}
+:root:is([data-theme='slate'], [data-theme='black']) .nav-dot {
+  background: var(--theme-accent);
+}
+:root[data-theme='black']
+  :is(.calendar-view-switch button.active, .day-number.today, .week-day-heading.today > strong) {
+  background: #454545;
+  color: var(--theme-text);
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
 }
 @media (max-width: 760px) {
   .theme-menu {
