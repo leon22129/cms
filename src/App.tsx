@@ -19,6 +19,7 @@ import {
   ContactRound,
   ChartNoAxesCombined,
   ListPlus,
+  Wallet,
 } from 'lucide-react';
 import { formatInZone } from '../shared/time';
 import { api } from './api';
@@ -32,9 +33,11 @@ import { InterviewsPage } from './pages/Interviews';
 import { JobsPage } from './pages/Jobs';
 import { ProfilesPage, ProfileDetailPage } from './pages/Profiles';
 import { BidsPage, AnalyticsPage } from './pages/Bids';
+import { FinancialPage } from './pages/Financial';
 import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
 import { ThemeControl } from './Theme';
+import { Notifications } from './Notifications';
 
 import { Login } from './pages/Login';
 
@@ -46,6 +49,7 @@ const nav = [
   { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
   { to: '/profiles', label: 'Profiles', icon: ContactRound },
   { to: '/bids', label: 'Bids', icon: ListPlus },
+  { to: '/financial', label: 'Financial', icon: Wallet },
 ];
 function Shell() {
   const { user, reload } = useAuth();
@@ -232,6 +236,7 @@ function Shell() {
                 })}
               </span>
               <ThemeControl />
+              <Notifications key={user!.id} />
               <Link to="/settings" className="topbar-account" aria-label="Account settings">
                 <Avatar name={user!.name} photo={user!.avatar} size="small" />
               </Link>
@@ -263,6 +268,7 @@ function Shell() {
             <Route path="/profiles" element={<ProfilesPage />} />
             <Route path="/profiles/:id" element={<ProfileDetailPage />} />
             <Route path="/bids" element={<BidsPage />} />
+            <Route path="/financial" element={<FinancialPage />} />
             <Route
               path="/analytics"
               element={

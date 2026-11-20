@@ -211,21 +211,13 @@ export async function runBrowserCheck() {
     await expect(dailyBids).toHaveCount(0);
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
     await expect(bidReport).not.toContainText('Alex Browser Profile');
-    await expect(bidReport).toContainText('Blake Browser Profile');
+    await expect(bidReport).not.toContainText('Blake Browser Profile');
+    await expect(bidReport.getByText('No profiles to show', { exact: true })).toBeVisible();
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
     await page.reload();
-    await expect(
-      bidReport.locator('.profile-branch').filter({ hasText: 'Alex Browser Profile' }),
-    ).toContainText('25');
-    await expect(
-      bidReport.getByRole('list', { name: 'Bid and interview counts by owner', exact: true }),
-    ).toBeVisible();
-    await expect(bidReport.locator('.profile-branch .profile-value-negative')).toHaveCount(2);
-    await bidReport.getByRole('button', { name: 'Collapse all', exact: true }).click();
-    await expect(bidReport.locator('.profile-branch:visible')).toHaveCount(0);
+    await expect(bidReport.getByText('No profiles to show', { exact: true })).toBeVisible();
+    await expect(bidReport.getByLabel('Filter by owner', { exact: true })).toHaveCount(0);
     await expect(dailyBids).toHaveCount(0);
-    await bidReport.getByRole('button', { name: 'Expand all', exact: true }).click();
-    await expect(bidReport.locator('.profile-branch:visible')).toHaveCount(2);
     await page.screenshot({ path: '.tmp/browser/bids-tree-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect
@@ -341,7 +333,7 @@ export async function runBrowserCheck() {
     await page.screenshot({ path: '.tmp/browser/member-avatars-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Overview', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Bids & interviews by user', exact: true }),
+      page.getByRole('heading', { name: 'Interviews by user', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole('heading', {

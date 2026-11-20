@@ -20,16 +20,21 @@ model User {
   theme         String    @default("system") @db.VarChar(10)
   calendarColor Int       @default(autoincrement()) @map("calendar_color")
 
-  admin          User?        @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
-  members        User[]       @relation("AdminUsers")
-  reviewer       User?        @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
-  reviews        User[]       @relation("AccountReviews")
-  candidates     Candidate[]
-  interviews     Interview[]
-  jobs           Job[]
-  paymentUpdates JobPayment[]
-  profiles       Profile[]
-  bidUpdates     ProfileBid[]
+  admin                  User?                   @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
+  members                User[]                  @relation("AdminUsers")
+  reviewer               User?                   @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
+  reviews                User[]                  @relation("AccountReviews")
+  candidates             Candidate[]
+  interviews             Interview[]
+  jobs                   Job[]
+  paymentUpdates         JobPayment[]
+  profiles               Profile[]
+  bidUpdates             ProfileBid[]
+  financialAssignment    FinancialSettings?
+  bidPaymentRequests     BidPaymentRequest[]
+  bidPaymentTransactions BidPaymentTransaction[]
+  bidPaymentRejections   BidPaymentRejection[]
+  notifications          UserNotification[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -174,18 +179,96 @@ model ProfileBid {
 }
 
 model JobPayment {
-  jobId     String   @map("job_id") @db.Uuid
-  payDate   DateTime @map("pay_date") @db.Date
-  status    String
-  updatedBy String?  @map("updated_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  jobId            String   @map("job_id") @db.Uuid
+  payDate          DateTime @map("pay_date") @db.Date
+  status           String
+  rejectionComment String?  @map("rejection_comment") @db.VarChar(2000)
+  updatedBy        String?  @map("updated_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  job      Job   @relation(fields: [jobId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "job_payments_job_id_fkey")
-  reviewer User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "job_payments_updated_by_fkey")
+  job           Job                @relation(fields: [jobId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "job_payments_job_id_fkey")
+  reviewer      User?              @relation(fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "job_payments_updated_by_fkey")
+  notifications UserNotification[]
 
   @@id([jobId, payDate], map: "job_payments_pkey")
   @@map("job_payments")
+}
+
+// A singleton row designates the member responsible for bid payments.
+model FinancialSettings {
+  id        Int      @id @default(1)
+  memberId  String?  @unique @map("member_id") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  member    User?    @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@map("financial_settings")
+}
+
+model BidPaymentRequest {
+  id             String                 @id @db.Uuid
+  requesterId    String?                @map("requester_id") @db.Uuid
+  requesterName  String                 @map("requester_name") @db.VarChar(120)
+  requesterEmail String                 @map("requester_email") @db.VarChar(254)
+  reason         String                 @db.VarChar(2000)
+  walletAddress  String                 @map("wallet_address") @db.VarChar(500)
+  amount         Decimal                @db.Decimal(36, 18)
+  currency       String                 @db.VarChar(12)
+  network        String                 @db.VarChar(80)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  requester      User?                  @relation(fields: [requesterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  transaction    BidPaymentTransaction?
+  rejection      BidPaymentRejection?
+  notification   UserNotification?
+
+  @@index([requesterId, createdAt], map: "bid_payment_requests_requester_idx")
+  @@map("bid_payment_requests")
+}
+
+model BidPaymentTransaction {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId            String            @unique @map("request_id") @db.Uuid
+  processedById        String?           @map("processed_by_id") @db.Uuid
+  processedByName      String            @map("processed_by_name") @db.VarChar(120)
+  transactionReference String            @default("") @map("transaction_reference") @db.VarChar(250)
+  processedAt          DateTime          @default(now()) @map("processed_at") @db.Timestamptz(6)
+  request              BidPaymentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  processor            User?             @relation(fields: [processedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([processedAt], map: "bid_payment_transactions_date_idx")
+  @@map("bid_payment_transactions")
+}
+
+model BidPaymentRejection {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId    String            @unique @map("request_id") @db.Uuid
+  deniedById   String?           @map("denied_by_id") @db.Uuid
+  deniedByName String            @map("denied_by_name") @db.VarChar(120)
+  note         String            @db.VarChar(2000)
+  deniedAt     DateTime          @default(now()) @map("denied_at") @db.Timestamptz(6)
+  request      BidPaymentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer     User?             @relation(fields: [deniedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@map("bid_payment_rejections")
+}
+
+model UserNotification {
+  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String             @map("user_id") @db.Uuid
+  requestId  String?            @unique @map("request_id") @db.Uuid
+  jobId      String?            @map("job_id") @db.Uuid
+  jobPayDate DateTime?          @map("job_pay_date") @db.Date
+  title      String             @db.VarChar(120)
+  message    String
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt     DateTime?          @map("read_at") @db.Timestamptz(6)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  request    BidPaymentRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  jobPayment JobPayment?        @relation(fields: [jobId, jobPayDate], references: [jobId, payDate], onDelete: Cascade, onUpdate: NoAction, map: "user_notifications_job_payment_fkey")
+
+  @@index([userId, createdAt], map: "user_notifications_user_date_idx")
+  @@index([jobId, jobPayDate], map: "user_notifications_job_payment_idx")
+  @@map("user_notifications")
 }
 
 model Session {

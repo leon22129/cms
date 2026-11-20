@@ -96,6 +96,7 @@ test(
         const url = new URL(route.request().url());
         let body: unknown;
         if (url.pathname === '/api/auth/session') body = { user, csrfToken: 'test-token' };
+        else if (url.pathname === '/api/notifications') body = { items: [], unreadCount: 0 };
         else if (url.pathname === '/api/options')
           body = { users: [], admins: [], profiles: [], candidates: [], interviewSteps: [] };
         else if (url.pathname === '/api/jobs') body = [job];

@@ -2171,6 +2171,15 @@ svg {
 .payment-reject:hover {
   background: var(--theme-danger-soft, #ffe1db);
 }
+.job-payment-rejection-modal .form-footer button[type='submit'] {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+.job-payment-rejection-modal .form-footer button[type='submit']:hover:not(:disabled) {
+  background: #8f201a;
+  border-color: #8f201a;
+}
 .payday-alert-item.payday-rejected {
   background: var(--theme-danger-soft, #ffd6ce);
   border: 1px solid var(--theme-danger-border, #d3493a);

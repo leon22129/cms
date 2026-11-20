@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleDashed, ContactRound, Pencil, Plus } from 'lucide-react';
-import type { BidEntry, Options } from '../../shared/types';
+import type { BidEntry } from '../../shared/types';
 import { dateInZone, formatDate, validDateKey } from '../../shared/time';
 import { api, queryString, refreshData } from '../api';
 import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
@@ -13,7 +13,6 @@ import {
   Loading,
   Modal,
   PageHeader,
-  ScopeFilters,
   submitHandler,
 } from '../components';
 import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
@@ -191,7 +190,7 @@ function DailyBidTree({
                   ) : (
                     <CheckCircle2 size={12} aria-hidden="true" />
                   )}
-                  {entry.count === null ? 'Not entered' : 'Entered'}
+                  {entry.count === null ? '0' : 'Entered'}
                 </span>
               </dd>
             </div>
@@ -249,16 +248,17 @@ function DailyBidTree({
 }
 
 function DailyBidsSection() {
+  const { user } = useAuth();
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
   const [selectedDate, setDate] = useState<string | null>(null);
   const date = selectedDate ?? today;
   const [params] = useSearchParams();
   const usesBidder = params.get('usesBidder') || undefined;
-  const { data: options } = useData<Options>('/options');
   const { data, loading, error, retry } = useData<BidEntry[]>(
-    `/bids${queryString({ date, usesBidder, adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
+    `/bids${queryString({ date, usesBidder, ownerId: user!.id })}`,
   );
+  const entries = data?.filter((item) => item.ownerId === user!.id);
   const [entry, setEntry] = useState<BidEntry | null>(null);
   return (
     <>
@@ -269,7 +269,7 @@ function DailyBidsSection() {
             <p>
               {formatDate(date, { month: 'long', day: 'numeric', year: 'numeric' })} · {timeZone}
             </p>
-            <p>Each profile shows its saved daily total and whether an entry has been recorded.</p>
+            <p>Enter daily bids for profiles assigned to you.</p>
           </div>
         </div>
         <div className="table-toolbar">
@@ -287,17 +287,16 @@ function DailyBidsSection() {
           <button type="button" className="date-shortcut" onClick={() => setDate(null)}>
             Today
           </button>
-          <ScopeFilters options={options} />
           <BidderFilter />
         </div>
         {loading ? (
           <Loading />
         ) : error ? (
           <ErrorState message={error} retry={retry} />
-        ) : !data?.length ? (
+        ) : !entries?.length ? (
           <Empty
-            title="No active profiles"
-            description="Create or activate a profile to record daily bids."
+            title="No assigned profiles available"
+            description="An active profile must be assigned to you before you can add bids."
             action={
               <Link className="btn btn-primary" to="/profiles">
                 Open profiles
@@ -306,8 +305,8 @@ function DailyBidsSection() {
           />
         ) : (
           <DailyBidTree
-            key={JSON.stringify([date, params.toString()])}
-            entries={data}
+            key={JSON.stringify([date, user!.id, usesBidder])}
+            entries={entries}
             date={date}
             usesBidder={usesBidder}
             onEdit={setEntry}
@@ -331,19 +330,21 @@ function DailyBidsSection() {
 export function BidsPage() {
   const { user } = useAuth();
   const reportOnly = user?.role === 'SUPER_ADMIN';
+  const canEnterBids = user?.role === 'ADMIN' || user?.role === 'USER';
   return (
     <>
       <PageHeader
         title="Bids"
         description={
           reportOnly
-            ? "Review today's bid and interview counts across profiles and teams."
+            ? 'Review bid and interview counts for profiles owned by admins.'
             : "Check today's saved counts and enter bids for your own active profiles."
         }
       />
-      {!reportOnly && <DailyBidsSection />}
+      {canEnterBids && <DailyBidsSection key={user.id} />}
       <ProfileAnalyticsPanel
-        showScope={reportOnly}
+        adminOwnedOnly={reportOnly}
+        showScope={reportOnly || user?.role === 'ADMIN'}
         showBidderFilter={reportOnly}
         initialPeriod="day"
         title="Bid & interview counts"

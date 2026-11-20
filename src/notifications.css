@@ -1,0 +1,103 @@
+.notifications {
+  position: relative;
+  flex-shrink: 0;
+}
+.topbar .notification-trigger {
+  position: relative;
+  width: var(--header-control-height);
+  height: var(--header-control-height);
+}
+.notification-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: var(--theme-danger-text, #a32d3b);
+  color: var(--theme-surface, #fff);
+  font-size: 10px;
+  line-height: 18px;
+  font-weight: 700;
+}
+.notifications-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(600px, calc(100dvh - var(--header-height) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-text, #284f3e);
+  box-shadow: 0 12px 40px #0002;
+}
+.notifications-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+}
+.notifications-heading h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.notifications-heading small,
+.notification-item small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.notifications-read-all {
+  margin: 0 20px 16px;
+}
+.notifications-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.notification-item {
+  width: 100%;
+  display: block;
+  padding: 16px 20px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.notification-item.is-unread,
+.notification-item:hover {
+  background: var(--theme-surface-tint, #f0f4e8);
+}
+.notification-item p {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  font-size: 12px;
+}
+.notification-unread {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--theme-text, #284f3e);
+  font-size: 10px;
+}
+.notification-open {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  text-decoration: underline;
+}
+@media (max-width: 760px) {
+  .notifications-panel {
+    position: fixed;
+    top: calc(var(--header-height) + 8px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}

@@ -14,7 +14,7 @@ import { addDays, addMonths, dayBoundary } from '../shared/time';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
-export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", COALESCE(u.id=(SELECT member_id FROM financial_settings WHERE id=1),false) AS "isFinancial", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId", c.discord_id AS "discordId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", a.id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"
@@ -33,7 +33,7 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
   to_char(j.payment_tracking_start_date, 'YYYY-MM-DD') AS "paymentTrackingStartDate",
   COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'payDate', to_char(p.pay_date, 'YYYY-MM-DD'), 'status', p.status,
-    'updatedAt', p.updated_at, 'updatedByName', reviewer.name
+    'updatedAt', p.updated_at, 'updatedByName', reviewer.name, 'rejectionComment', p.rejection_comment
   ) ORDER BY p.pay_date DESC) FROM job_payments p LEFT JOIN users reviewer ON reviewer.id=p.updated_by
     WHERE p.job_id=j.id), '[]'::jsonb) AS payments
   FROM jobs j LEFT JOIN profiles p ON p.id=j.profile_id LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;

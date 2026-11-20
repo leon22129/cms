@@ -24,8 +24,10 @@ let adminA: Login;
 let userA: Login;
 let userA2: Login;
 let userB: Login;
-async function signIn(email: string, password = pass, targetApp = app) {
-  const agent = supertest.agent(targetApp);
+async function signIn(email: string, password = pass, targetApp?: Express) {
+  // Independent login fixtures need independent rate-limit windows. They still
+  // share the same database-backed sessions and exercise the real auth endpoint.
+  const agent = supertest.agent(targetApp ?? (await import('../server/app')).createApp());
   const session = await agent.get('/api/auth/session').expect(200);
   const login = await agent
     .post('/api/auth/login')
@@ -115,6 +117,388 @@ after(async () => {
   }
 });
 const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
+
+check(
+  'bid payments restrict finance access, preserve history and process each request once',
+  async () => {
+    const requestIds: string[] = [];
+    const input = (overrides: object = {}) => {
+      const requestId = crypto.randomUUID();
+      requestIds.push(requestId);
+      return {
+        requestId,
+        amount: '25.123456789123456789',
+        currency: 'USDT',
+        network: 'TRC20',
+        walletAddress: 'TExampleWalletAddressForTest123',
+        reason: 'Weekly bid payment',
+        ...overrides,
+      };
+    };
+    const assign = (login: Login, memberId: string | null, expectedMemberId: string | null) =>
+      put(login, '/api/financial-member', { memberId, expectedMemberId });
+    try {
+      for (const login of [adminA, userA, userA2, userB]) {
+        await login.agent.get('/api/financial/bid-payment-requests').expect(403);
+        await login.agent.get('/api/financial/bid-payment-transactions').expect(403);
+        await assign(login, ids.userB, null).expect(403);
+      }
+      await assign(root, ids.root, null).expect(400);
+      await assign(root, crypto.randomUUID(), null).expect(400);
+      await assign(root, ids.userA, null).expect(200);
+      await put(adminA, `/api/users/${ids.userA}/password`, {
+        password: 'Cannot-take-finance-access!',
+      }).expect(403);
+      await put(adminA, `/api/users/${ids.userA}`, {
+        name: 'Changed finance name',
+        email: 'changed.finance@example.com',
+      }).expect(403);
+      await adminA.agent
+        .delete(`/api/users/${ids.userA}`)
+        .set('X-CSRF-Token', adminA.csrf)
+        .expect(403);
+      await assign(root, ids.userB, ids.userA).expect(200);
+      assert.equal((await userB.agent.get('/api/auth/session')).body.user.isFinancial, true);
+      assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, false);
+      const members = (await root.agent.get('/api/users').expect(200)).body;
+      assert.deepEqual(
+        members
+          .filter((member: { isFinancial: boolean }) => member.isFinancial)
+          .map((member: { id: string }) => member.id),
+        [ids.userB],
+      );
+      await put(adminA, `/api/users/${ids.userA}`, {
+        name: 'Nora Williams',
+        email: 'nora@workspace.local',
+        isFinancial: true,
+      }).expect(200);
+      assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, false);
+      for (const amount of ['0', '-1', '1e3', 'NaN', '0.0000000000000000001', 25]) {
+        await post(userA, '/api/bid-payment-requests', input({ amount })).expect(400);
+      }
+      for (const overrides of [
+        { walletAddress: 'contains spaces' },
+        { reason: ' ' },
+        { network: '' },
+        { currency: '??' },
+        { requesterId: ids.userB },
+      ]) {
+        await post(userA, '/api/bid-payment-requests', input(overrides)).expect(400);
+      }
+      await post(root, '/api/bid-payment-requests', input()).expect(403);
+      const first = input();
+      const retries = await Promise.all([
+        post(userA, '/api/bid-payment-requests', first),
+        post(userA, '/api/bid-payment-requests', first),
+      ]);
+      assert.deepEqual(retries.map((response) => response.status).sort(), [200, 201]);
+      assert.equal(retries[0].body.requesterId, ids.userA);
+      assert.equal(retries[0].body.requesterName, 'Nora Williams');
+      assert.equal(retries[0].body.amount, first.amount);
+      await post(userA, '/api/bid-payment-requests', { ...first, amount: '100' }).expect(409);
+      await post(userA2, '/api/bid-payment-requests', first).expect(409);
+      const second = input({ amount: '10.50', reason: 'Admin bids' });
+      await post(adminA, '/api/bid-payment-requests', second).expect(201);
+      const own = (
+        await userA.agent.get(`/api/bid-payment-requests?ownerId=${ids.adminA}`).expect(200)
+      ).body;
+      assert.deepEqual(
+        own.map((payment: { id: string }) => payment.id),
+        [first.requestId],
+      );
+      assert.deepEqual((await userA2.agent.get('/api/bid-payment-requests')).body, []);
+      await root.agent.get('/api/financial/bid-payment-requests').expect(403);
+      const pending = (await userB.agent.get('/api/financial/bid-payment-requests').expect(200))
+        .body;
+      assert.deepEqual(
+        new Set(pending.map((payment: { id: string }) => payment.id)),
+        new Set([first.requestId, second.requestId]),
+      );
+      const processUrl = `/api/financial/bid-payment-requests/${first.requestId}/process`;
+      for (const login of [root, adminA, userA, userA2])
+        await post(login, processUrl, {}).expect(403);
+      await post(
+        userB,
+        `/api/financial/bid-payment-requests/${crypto.randomUUID()}/process`,
+        {},
+      ).expect(404);
+      await post(userB, processUrl, { transactionReference: 'x'.repeat(251) }).expect(400);
+      const processed = await Promise.all([
+        post(userB, processUrl, { transactionReference: 'tx-first' }),
+        post(userB, processUrl, { transactionReference: 'tx-first' }),
+      ]);
+      assert.deepEqual(processed.map((response) => response.status).sort(), [200, 201]);
+      assert.equal(processed[0].body.id, processed[1].body.id);
+      await post(userB, processUrl, { transactionReference: 'different-reference' }).expect(409);
+      assert.equal(
+        (
+          await db.query(
+            'SELECT count(*)::integer AS count FROM bid_payment_transactions WHERE request_id=$1',
+            [first.requestId],
+          )
+        ).rows[0].count,
+        1,
+      );
+      const saved = (await root.agent.get('/api/financial/bid-payment-transactions').expect(200))
+        .body[0];
+      assert.equal(saved.status, 'PROCESSED');
+      assert.equal(saved.amount, first.amount);
+      assert.equal(saved.walletAddress, first.walletAddress);
+      assert.equal(saved.reason, first.reason);
+      assert.equal(saved.transactionReference, 'tx-first');
+      assert.equal(saved.processedByName, 'Sofia Patel');
+      assert.ok(saved.processedAt && saved.transactionId);
+      assert.equal(
+        (await userA.agent.get('/api/bid-payment-requests')).body[0].status,
+        'PROCESSED',
+      );
+      assert.deepEqual(
+        (await userB.agent.get('/api/financial/bid-payment-requests')).body.map(
+          (payment: { id: string }) => payment.id,
+        ),
+        [second.requestId],
+      );
+      await assign(root, ids.adminA, ids.userB).expect(200);
+      await assign(root, ids.userA, ids.userB).expect(409);
+      assert.equal((await userB.agent.get('/api/auth/session')).body.user.isFinancial, false);
+      await userB.agent.get('/api/financial/bid-payment-transactions').expect(403);
+      await post(
+        userB,
+        `/api/financial/bid-payment-requests/${second.requestId}/process`,
+        {},
+      ).expect(403);
+      const secondUrl = `/api/financial/bid-payment-requests/${second.requestId}/process`;
+      const conflicts = await Promise.all([
+        post(adminA, secondUrl, { transactionReference: 'tx-a' }),
+        post(adminA, secondUrl, { transactionReference: 'tx-b' }),
+      ]);
+      assert.deepEqual(conflicts.map((response) => response.status).sort(), [201, 409]);
+      assert.equal(
+        (await adminA.agent.get('/api/financial/bid-payment-transactions')).body.length,
+        2,
+      );
+      await assign(root, null, ids.adminA).expect(200);
+      await adminA.agent.get('/api/financial/bid-payment-requests').expect(403);
+      await adminA.agent.get('/api/financial/bid-payment-transactions').expect(403);
+      assert.equal(
+        (await root.agent.get('/api/financial/bid-payment-transactions')).body.length,
+        2,
+      );
+    } finally {
+      await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
+      await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
+        requestIds,
+      ]);
+      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
+    }
+  },
+);
+
+check(
+  'bid payments require rejection notes and notify only the requester for each final decision',
+  async () => {
+    const requestIds: string[] = [];
+    const create = async (login: Login, reason: string) => {
+      const requestId = crypto.randomUUID();
+      requestIds.push(requestId);
+      await post(login, '/api/bid-payment-requests', {
+        requestId,
+        reason,
+        amount: '12.50',
+        currency: 'USDT',
+        network: 'TRC20',
+        walletAddress: 'TestWallet123',
+      }).expect(201);
+      return requestId;
+    };
+    const inbox = async (login: Login) =>
+      (await login.agent.get('/api/notifications').expect(200)).body;
+    try {
+      await supertest(app).get('/api/notifications').expect(401);
+      await put(root, '/api/financial-member', {
+        memberId: ids.userB,
+        expectedMemberId: null,
+      }).expect(200);
+      const deniedId = await create(userA, 'Denied request for bid credits');
+      const rejectUrl = `/api/financial/bid-payment-requests/${deniedId}/reject`;
+      const note =
+        'Please correct the wallet network before requesting again.\nUse the agreed network.';
+      for (const login of [root, adminA, userA, userA2]) {
+        await post(login, rejectUrl, { note }).expect(403);
+      }
+      await userB.agent.post(rejectUrl).send({ note }).expect(403);
+      for (const body of [
+        {},
+        { note: '' },
+        { note: '   ' },
+        { note: 'x'.repeat(2001) },
+        { note, deniedById: ids.root },
+      ]) {
+        await post(userB, rejectUrl, body).expect(400);
+      }
+      await post(userB, `/api/financial/bid-payment-requests/${crypto.randomUUID()}/reject`, {
+        note,
+      }).expect(404);
+      const denied = await Promise.all([
+        post(userB, rejectUrl, { note }),
+        post(userB, rejectUrl, { note }),
+      ]);
+      assert.deepEqual(denied.map((response) => response.status).sort(), [200, 201]);
+      assert.equal(denied[0].body.id, denied[1].body.id);
+      await post(userB, rejectUrl, { note: 'A different decision' }).expect(409);
+      await post(userB, `/api/financial/bid-payment-requests/${deniedId}/process`, {}).expect(409);
+      const own = (await userA.agent.get('/api/bid-payment-requests')).body[0];
+      assert.equal(own.status, 'DENIED');
+      assert.equal(own.denialNote, note);
+      assert.equal(own.deniedByName, 'Sofia Patel');
+      assert.ok(own.deniedAt);
+      assert.equal(own.transactionId, null);
+      assert.deepEqual((await userB.agent.get('/api/financial/bid-payment-requests')).body, []);
+      assert.deepEqual((await root.agent.get('/api/financial/bid-payment-transactions')).body, []);
+      const firstInbox = await inbox(userA);
+      assert.equal(firstInbox.items.length, 1);
+      assert.equal(firstInbox.unreadCount, 1);
+      const notification = firstInbox.items[0];
+      assert.equal(notification.requestId, deniedId);
+      assert.equal(notification.title, 'Bid payment denied');
+      assert.ok(notification.message.includes(note));
+      assert.ok(notification.message.includes('12.5 USDT'));
+      for (const login of [root, adminA, userA2, userB]) {
+        assert.deepEqual((await login.agent.get(`/api/notifications?userId=${ids.userA}`)).body, {
+          items: [],
+          unreadCount: 0,
+        });
+        await post(login, `/api/notifications/${notification.id}/read`, {}).expect(404);
+      }
+      assert.equal((await inbox(userA)).unreadCount, 1);
+      await userA.agent.post(`/api/notifications/${notification.id}/read`).send({}).expect(403);
+      await post(userA, `/api/notifications/${notification.id}/read`, {
+        userId: ids.userA2,
+      }).expect(400);
+      await post(userA, `/api/notifications/${notification.id}/read`, {}).expect(200);
+      const readAt = (await inbox(userA)).items[0].readAt;
+      assert.ok(readAt);
+      await post(userA, `/api/notifications/${notification.id}/read`, {}).expect(200);
+      assert.equal((await inbox(userA)).items[0].readAt, readAt);
+
+      const processedId = await create(userA, 'Approved bid credits');
+      const processedUrl = `/api/financial/bid-payment-requests/${processedId}/process`;
+      const processed = await Promise.all([
+        post(userB, processedUrl, { transactionReference: 'notify-tx' }),
+        post(userB, processedUrl, { transactionReference: 'notify-tx' }),
+      ]);
+      assert.deepEqual(processed.map((response) => response.status).sort(), [200, 201]);
+      await post(userB, `/api/financial/bid-payment-requests/${processedId}/reject`, {
+        note,
+      }).expect(409);
+      const processedInbox = await inbox(userA);
+      assert.equal(processedInbox.items.length, 2);
+      assert.equal(processedInbox.unreadCount, 1);
+      assert.equal(processedInbox.items[0].title, 'Bid payment processed');
+      assert.equal(processedInbox.items[0].requestId, processedId);
+
+      // Racing opposite decisions must persist one outcome and one notification.
+      const racingId = await create(userA2, 'Concurrent decision');
+      const race = await Promise.all([
+        post(userB, `/api/financial/bid-payment-requests/${racingId}/process`, {}),
+        post(userB, `/api/financial/bid-payment-requests/${racingId}/reject`, { note }),
+      ]);
+      assert.deepEqual(race.map((response) => response.status).sort(), [201, 409]);
+      const decisions = await db.query(
+        `SELECT
+      (SELECT count(*) FROM bid_payment_transactions WHERE request_id=$1) +
+      (SELECT count(*) FROM bid_payment_rejections WHERE request_id=$1) AS count`,
+        [racingId],
+      );
+      assert.equal(Number(decisions.rows[0].count), 1);
+      assert.equal((await inbox(userA2)).items.length, 1);
+      await post(userA, '/api/notifications/read-all', {}).expect(200);
+      assert.equal((await inbox(userA)).unreadCount, 0);
+      assert.equal((await inbox(userA)).items.length, 2);
+      assert.equal((await inbox(userA2)).unreadCount, 1);
+      await put(root, '/api/financial-member', {
+        memberId: null,
+        expectedMemberId: ids.userB,
+      }).expect(200);
+      await post(userB, rejectUrl, { note }).expect(403);
+    } finally {
+      await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
+      await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
+        requestIds,
+      ]);
+      await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
+        requestIds,
+      ]);
+      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
+    }
+  },
+);
+
+check(
+  'daily bid entry lists only assigned profiles, independently of team report filters',
+  async () => {
+    const profileIds: string[] = [];
+    try {
+      for (const ownerId of [ids.adminA, ids.userA, ids.userA2, ids.userB]) {
+        const profile = await post(root, '/api/profiles', {
+          name: `Assigned bid profile ${ownerId}`,
+          ownerId,
+        }).expect(201);
+        profileIds.push(profile.body.id);
+      }
+      const date = '2026-11-20';
+      for (const [login, ownerId, profileId] of [
+        [adminA, ids.adminA, profileIds[0]],
+        [userA, ids.userA, profileIds[1]],
+      ] as const) {
+        for (const filters of ['', `&ownerId=${ids.userA2}`, `&adminId=${ids.adminB}`]) {
+          const response = await login.agent.get(`/api/bids?date=${date}${filters}`).expect(200);
+          assert.deepEqual(
+            response.body.map((entry: { profileId: string }) => entry.profileId),
+            [profileId],
+          );
+          assert.ok(response.body.every((entry: { ownerId: string }) => entry.ownerId === ownerId));
+        }
+        await put(login, '/api/bids', { profileId, date, count: 7, expectedCount: null }).expect(
+          200,
+        );
+        const response = await login.agent.get(`/api/bids?date=${date}`).expect(200);
+        assert.equal(response.body[0].count, 7);
+      }
+      await put(adminA, '/api/bids', {
+        profileId: profileIds[1],
+        date,
+        count: 99,
+        expectedCount: 7,
+      }).expect(403);
+      for (const filters of ['', `&ownerId=${ids.adminA}`, `&adminId=${ids.adminA}`]) {
+        assert.deepEqual(
+          (await root.agent.get(`/api/bids?date=${date}${filters}`).expect(200)).body,
+          [],
+        );
+      }
+      const report = await adminA.agent
+        .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC`)
+        .expect(200);
+      assert.deepEqual(
+        new Set(report.body.profiles.map((p: { id: string }) => p.id)),
+        new Set(profileIds.slice(0, 3)),
+      );
+      assert.equal(report.body.totals.bids, 14);
+      const adminReport = await root.agent
+        .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC&ownerRole=ADMIN`)
+        .expect(200);
+      assert.deepEqual(
+        adminReport.body.profiles.map((p: { id: string }) => p.id),
+        [profileIds[0]],
+      );
+      assert.equal(adminReport.body.totals.bids, 7);
+    } finally {
+      await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
+    }
+  },
+);
 
 check(
   'profiles, daily bids and analytics preserve ownership, dates, rates and linked names',
@@ -1817,6 +2201,7 @@ check(
       await put(root, `/api/jobs/${created[0]}/payments/2026-11-19`, {
         status: 'REJECTED',
         expectedStatus: 'PENDING',
+        rejectionComment: 'The bank transfer has not arrived.',
       }).expect(200);
       await put(userA, `/api/jobs/${created[0]}`, { ...input, status: 'ENDED' }).expect(200);
       for (const login of [root, userA]) {
@@ -1855,15 +2240,23 @@ check(
       (await login.agent.get('/api/jobs').expect(200)).body.find(
         (job: { id: string }) => job.id === id,
       );
+    const inbox = async (login = userA) =>
+      (await login.agent.get('/api/notifications').expect(200)).body.items.filter(
+        (notification: { jobId: string | null }) => notification.jobId === id,
+      );
     try {
-      const reject = { status: 'REJECTED', expectedStatus: 'PENDING' };
+      const rejectionComment =
+        'The bank details are incorrect.\nPlease send the corrected account number.';
+      const reject = { status: 'REJECTED', expectedStatus: 'PENDING', rejectionComment };
       await supertest(app).put(route()).send(reject).expect(403);
       await userA.agent.put(route()).send(reject).expect(403);
       for (const login of [userA, userA2, userB, adminA]) {
         for (const status of ['CONFIRMED', 'REJECTED']) {
-          const denied = await put(login, route(), { status, expectedStatus: 'PENDING' }).expect(
-            403,
-          );
+          const denied = await put(login, route(), {
+            status,
+            expectedStatus: 'PENDING',
+            rejectionComment,
+          }).expect(403);
           assert.match(denied.body.error, /Only super admins/);
         }
       }
@@ -1871,7 +2264,11 @@ check(
       await put(root, route('2026-11-14'), reject).expect(400);
       await put(root, route(), { ...reject, status: 'PAID' }).expect(400);
       await put(root, route(), { status: 'CONFIRMED' }).expect(400);
+      for (const comment of [undefined, null, '', '  \n ', 'x'.repeat(2001)]) {
+        await put(root, route(), { ...reject, rejectionComment: comment }).expect(400);
+      }
       assert.deepEqual((await read()).payments, []);
+      assert.deepEqual(await inbox(), []);
       const results = await Promise.all([
         put(root, route(), reject),
         put(root, route(), { status: 'CONFIRMED', expectedStatus: 'PENDING' }),
@@ -1879,17 +2276,51 @@ check(
       assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
       const first = (await read()).payments[0];
       assert.equal((await read()).payments.length, 1);
-      await put(root, route(), { status: first.status, expectedStatus: 'PENDING' }).expect(200);
+      assert.equal((await inbox()).length, 1);
+      for (const login of [root, adminA, userA2, userB]) assert.deepEqual(await inbox(login), []);
+      await put(root, route(), {
+        status: first.status,
+        expectedStatus: 'PENDING',
+        rejectionComment,
+      }).expect(200);
       assert.equal((await read()).payments[0].updatedAt, first.updatedAt);
-      await put(root, route(), { status: 'REJECTED', expectedStatus: first.status }).expect(200);
+      assert.equal((await inbox()).length, 1);
+      await put(root, route(), { ...reject, expectedStatus: first.status }).expect(200);
+      const rejectedInbox = await inbox();
+      const rejectionNotice = rejectedInbox[0];
+      assert.equal(rejectionNotice.title, 'Job payment rejected');
+      assert.equal(rejectionNotice.jobPayDate, '2026-11-13');
+      assert.equal(rejectionNotice.requestId, null);
+      assert.equal(rejectionNotice.readAt, null);
+      assert.ok(rejectionNotice.message.includes(rejectionComment));
+      assert.ok(rejectionNotice.message.includes(input.company));
+      assert.equal((await read()).payments[0].rejectionComment, rejectionComment);
+      await put(root, route(), { ...reject, rejectionComment: 'Different reason' }).expect(409);
+      assert.deepEqual(await inbox(), rejectedInbox);
+      await post(userA2, `/api/notifications/${rejectionNotice.id}/read`, {}).expect(404);
+      await post(userA, `/api/notifications/${rejectionNotice.id}/read`, {}).expect(200);
+      assert.ok((await inbox())[0].readAt);
       for (const login of [userA, adminA])
         await put(login, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(403);
       assert.equal((await read()).payments[0].status, 'REJECTED');
       await put(root, route(), { status: 'CONFIRMED', expectedStatus: 'REJECTED' }).expect(200);
+      const confirmedInbox = await inbox();
+      assert.equal(confirmedInbox.length, rejectedInbox.length + 1);
+      assert.equal(confirmedInbox[0].title, 'Job payment confirmed');
+      assert.equal(confirmedInbox[0].jobPayDate, '2026-11-13');
+      assert.ok(confirmedInbox[0].message.includes(input.company));
+      assert.ok(confirmedInbox[0].message.includes('2026-11-13'));
+      assert.ok(!confirmedInbox[0].message.includes(rejectionComment));
+      assert.ok(
+        confirmedInbox
+          .find((item: { id: string }) => item.id === rejectionNotice.id)
+          .message.includes(rejectionComment),
+      );
       for (const login of [userA, adminA, root]) {
         const payment = (await read(login)).payments[0];
         assert.equal(payment.payDate, '2026-11-13');
         assert.equal(payment.status, 'CONFIRMED');
+        assert.equal(payment.rejectionComment, null);
         assert.equal(
           payment.updatedByName,
           (await root.agent.get('/api/auth/session')).body.user.name,
@@ -1899,10 +2330,15 @@ check(
       for (const login of [userA, adminA]) {
         // Neither corrections nor repeated confirmations are allowed for read-only reviewers.
         for (const status of ['CONFIRMED', 'REJECTED'])
-          await put(login, route(), { status, expectedStatus: 'CONFIRMED' }).expect(403);
+          await put(login, route(), {
+            status,
+            expectedStatus: 'CONFIRMED',
+            rejectionComment,
+          }).expect(403);
       }
       assert.deepEqual((await read()).payments, confirmed);
       await put(root, route(), reject).expect(409);
+      assert.deepEqual(await inbox(), confirmedInbox);
       await put(root, route('2026-11-06'), reject).expect(200);
       await assert.rejects(
         db.query("UPDATE job_payments SET status='INVALID' WHERE job_id=$1", [id]),
@@ -1922,8 +2358,13 @@ check(
         expectedStatus: 'REJECTED',
       }).expect(200);
       await put(adminA, `/api/jobs/${id}`, { ...input, ownerId: ids.userA2 }).expect(200);
-      await put(userA, route(), { status: 'REJECTED', expectedStatus: 'CONFIRMED' }).expect(403);
+      await put(userA, route(), { ...reject, expectedStatus: 'CONFIRMED' }).expect(403);
       assert.equal((await read(userA2)).payments.length, 2);
+      const previousOwnerInbox = await inbox();
+      await put(root, route(), { ...reject, expectedStatus: 'CONFIRMED' }).expect(200);
+      assert.deepEqual(await inbox(), previousOwnerInbox);
+      assert.equal((await inbox(userA2)).length, 1);
+      assert.ok((await inbox(userA2))[0].message.includes(rejectionComment));
     } finally {
       await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
     }

@@ -45,6 +45,11 @@
 .dashboard-stats .stat-value .badge {
   font-size: inherit;
 }
+@media (min-width: 1101px) {
+  .dashboard-stats-without-bids {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 540px) {
   .dashboard-activity-table thead {
     position: absolute;

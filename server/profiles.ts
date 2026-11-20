@@ -133,7 +133,14 @@ for (const method of ['post', 'put'] as const) {
 }
 profileRoutes.get('/bids', async (req, res) => {
   const filters = bidFiltersSchema.parse(req.query);
-  const s = scope(req.actor!, filters);
+  const actor = req.actor!;
+  if (actor.role === 'SUPER_ADMIN') {
+    res.json([]);
+    return;
+  }
+  // Daily entry is personal. Team filters belong to the analytics report and must
+  // never expand this list to profiles assigned to another owner.
+  const s = scope(actor, { ownerId: actor.id });
   res.json(
     (
       await pool.query<BidEntry>(
@@ -190,6 +197,7 @@ profileRoutes.put('/bids', async (req, res) => {
 profileRoutes.get('/profile-analytics', async (req, res) => {
   const filters = analyticsFiltersSchema.parse(req.query);
   const s = scope(req.actor!, filters);
+  if (filters.ownerRole === 'ADMIN') s.where += " AND o.role='ADMIN'";
   const visible = (
     await pool.query<AnalyticsProfile>(
       `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",p.uses_bidder AS "usesBidder" FROM profiles p JOIN users o ON o.id=p.owner_id

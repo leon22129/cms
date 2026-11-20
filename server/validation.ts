@@ -176,8 +176,13 @@ export const jobPaymentSchema = z
     payDate: date,
     status: z.enum(['CONFIRMED', 'REJECTED']),
     expectedStatus: z.enum(['PENDING', 'CONFIRMED', 'REJECTED']),
+    rejectionComment: z.string().trim().max(2000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => data.status !== 'REJECTED' || Boolean(data.rejectionComment), {
+    path: ['rejectionComment'],
+    message: 'Add a comment explaining why this payment was rejected.',
+  });
 export const filtersSchema = z.object({
   profileId: uuid.optional(),
   adminId: uuid.optional(),
@@ -230,9 +235,46 @@ export const bidFiltersSchema = z.object({
   ownerId: uuid.optional(),
   date,
 });
+export const financialMemberSchema = z
+  .object({
+    memberId: uuid.nullable(),
+    expectedMemberId: uuid.nullable(),
+  })
+  .strict();
+export const bidPaymentRequestSchema = z
+  .object({
+    requestId: uuid,
+    reason: required(2000),
+    walletAddress: required(500).refine(
+      (value) => !/\s/.test(value),
+      'Wallet addresses cannot contain spaces.',
+    ),
+    amount: z
+      .string()
+      .trim()
+      .regex(
+        /^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/,
+        'Enter a positive amount with up to 18 decimal places.',
+      )
+      .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero.'),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z][A-Z0-9]{1,11}$/, 'Enter a currency such as USDT or BTC.'),
+    network: required(80),
+  })
+  .strict();
+export const processBidPaymentSchema = z
+  .object({
+    transactionReference: short(250).default(''),
+  })
+  .strict();
+export const rejectBidPaymentSchema = z.object({ note: required(2000) }).strict();
 export const analyticsFiltersSchema = z
   .object({
     usesBidder: z.enum(['true', 'false']).optional(),
+    ownerRole: z.literal('ADMIN').optional(),
     adminId: uuid.optional(),
     ownerId: uuid.optional(),
     profileId: uuid.optional(),

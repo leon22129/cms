@@ -8,6 +8,7 @@ export interface User {
   avatar: string;
   role: Role;
   isDefaultSuperAdmin: boolean;
+  isFinancial?: boolean;
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
   timeZone: string | null;
@@ -90,6 +91,7 @@ export type PaymentStatus = 'CONFIRMED' | 'REJECTED';
 export interface JobPayment {
   payDate: string;
   status: PaymentStatus;
+  rejectionComment?: string | null;
   updatedAt: string;
   updatedByName: string | null;
 }
@@ -164,6 +166,40 @@ export interface BidEntry {
   usesBidder: boolean;
   date: string;
   count: number | null;
+}
+export interface BidPaymentRequest {
+  id: string;
+  requesterId: string | null;
+  requesterName: string;
+  requesterEmail: string;
+  reason: string;
+  walletAddress: string;
+  amount: string;
+  currency: string;
+  network: string;
+  createdAt: string;
+  status: 'PENDING' | 'PROCESSED' | 'DENIED';
+  transactionId: string | null;
+  processedByName: string | null;
+  processedAt: string | null;
+  transactionReference: string | null;
+  deniedByName: string | null;
+  deniedAt: string | null;
+  denialNote: string | null;
+}
+export interface UserNotification {
+  id: string;
+  requestId: string | null;
+  jobId: string | null;
+  jobPayDate: string | null;
+  title: string;
+  message: string;
+  createdAt: string;
+  readAt: string | null;
+}
+export interface NotificationsResponse {
+  items: UserNotification[];
+  unreadCount: number;
 }
 export type UserOption = Pick<
   User,

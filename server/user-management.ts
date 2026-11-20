@@ -10,6 +10,9 @@ type Account = Pick<User, 'id' | 'role' | 'adminId' | 'accountStatus'>;
 const accountColumns = 'id, role, admin_id AS "adminId", account_status AS "accountStatus"';
 
 async function lockEditableAccount(client: PoolClient, actorId: string, id: string) {
+  const financial = (
+    await client.query('SELECT member_id FROM financial_settings WHERE id=1 FOR SHARE')
+  ).rows[0];
   const accounts = (
     await client.query<Account>(
       `SELECT ${accountColumns} FROM users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
@@ -24,11 +27,32 @@ async function lockEditableAccount(client: PoolClient, actorId: string, id: stri
     me.role === 'USER' ||
     !target ||
     target.role === 'SUPER_ADMIN' ||
+    (me.role !== 'SUPER_ADMIN' && target.id === financial.member_id) ||
     (me.role === 'ADMIN' && (target.role !== 'USER' || target.adminId !== me.id))
   ) {
     throw new HttpError(403, 'You cannot edit this account.');
   }
   return { me, target };
+}
+
+export async function deleteUser(actorId: string, id: string) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Deletion may clear the designation through its foreign key. Lock it in the
+    // same order as assignment before checking account access.
+    await client.query('SELECT id FROM financial_settings WHERE id=1 FOR UPDATE');
+    await lockEditableAccount(client, actorId, id);
+    await client.query('DELETE FROM users WHERE id=$1', [id]);
+    await client.query("DELETE FROM sessions WHERE sess->>'userId'=$1", [id]);
+    await client.query('COMMIT');
+    return { ok: true };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /** Keep role changes, dependent ownership, account edits, and session revocation atomic. */

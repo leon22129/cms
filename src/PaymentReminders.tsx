@@ -8,6 +8,7 @@ import { comparePaymentReminders, confirmedPaymentsForDay, paymentReminders } fr
 import { formatDate, formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
 import { useAuth, useToast } from './hooks';
+import { Field, FormFooter, Modal, submitHandler } from './components';
 
 const payDateLabel = (date: string) =>
   formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -60,6 +61,12 @@ export function PaymentReminders({
   const canDecide = user?.role === 'SUPER_ADMIN';
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [rejection, setRejection] = useState<{
+    job: Job;
+    payDate: string;
+    expectedStatus: PaymentStatus | 'PENDING';
+  } | null>(null);
+  const [comment, setComment] = useState('');
   const busy = useRef(false);
   const toast = useToast();
   if (!user) return null;
@@ -88,32 +95,47 @@ export function PaymentReminders({
     payDate: string,
     status: PaymentStatus,
     expectedStatus: PaymentStatus | 'PENDING',
+    rejectionComment?: string,
   ) {
-    if (!canDecide || busy.current) return;
+    if (!canDecide || busy.current) return false;
     busy.current = true;
     setSaving(`${job.id}:${payDate}`);
     setError('');
     try {
       await api(`/jobs/${job.id}/payments/${payDate}`, {
         method: 'PUT',
-        body: JSON.stringify({ status, expectedStatus }),
+        body: JSON.stringify({ status, expectedStatus, rejectionComment }),
       });
       toast(status === 'CONFIRMED' ? 'Payment confirmed.' : 'Payment marked as rejected.');
       refreshData();
+      return true;
     } catch (e) {
       setError((e as Error).message);
       // Refresh after a conflict or uncertain network result before another decision.
       refreshData();
+      return false;
     } finally {
       busy.current = false;
       setSaving(null);
     }
   }
 
+  function requestRejection(job: Job, payDate: string, expectedStatus: PaymentStatus | 'PENDING') {
+    setComment('');
+    setError('');
+    setRejection({ job, payDate, expectedStatus });
+  }
+  function closeRejection() {
+    if (!busy.current) {
+      setRejection(null);
+      setError('');
+    }
+  }
+
   if (!alerts.length && !confirmed.length) return null;
   return (
     <div className="payment-sections">
-      {error && (
+      {error && !rejection && (
         <p className="form-error" role="alert">
           {error}
         </p>
@@ -161,7 +183,7 @@ export function PaymentReminders({
                           className="btn payment-reject"
                           disabled={saving !== null}
                           aria-label={`Reject payment for ${job.company} on ${payDateLabel(payDate)}`}
-                          onClick={() => void decide(job, payDate, 'REJECTED', status)}
+                          onClick={() => requestRejection(job, payDate, status)}
                         >
                           <XCircle size={15} aria-hidden="true" /> Rejected
                         </button>
@@ -220,7 +242,7 @@ export function PaymentReminders({
                         className="payment-correction"
                         disabled={saving !== null}
                         aria-label={`Mark payment for ${job.company} on ${payDateLabel(payDate)} as rejected`}
-                        onClick={() => void decide(job, payDate, 'REJECTED', 'CONFIRMED')}
+                        onClick={() => requestRejection(job, payDate, 'CONFIRMED')}
                       >
                         Mark rejected
                       </button>
@@ -231,6 +253,55 @@ export function PaymentReminders({
             })}
           </ul>
         </section>
+      )}
+      {rejection && (
+        <Modal
+          title="Reject job payment"
+          className="job-payment-rejection-modal"
+          subtitle={`${rejection.job.ownerName} will receive your comment in their notification.`}
+          onClose={closeRejection}
+        >
+          <form
+            onSubmit={submitHandler(async () => {
+              if (!comment.trim()) return;
+              const saved = await decide(
+                rejection.job,
+                rejection.payDate,
+                'REJECTED',
+                rejection.expectedStatus,
+                comment.trim(),
+              );
+              if (saved) setRejection(null);
+            })}
+          >
+            <div className="modal-body">
+              <p>
+                {rejection.job.company} · {rejection.job.role} · {payDateLabel(rejection.payDate)}
+              </p>
+              <Field label="Rejection comment *" hint="Explain why this job payment was rejected.">
+                <textarea
+                  required
+                  maxLength={2000}
+                  rows={4}
+                  value={comment}
+                  disabled={saving !== null}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+              </Field>
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+            <FormFooter
+              saving={saving !== null}
+              disabled={!comment.trim()}
+              onClose={closeRejection}
+              label="Reject payment"
+            />
+          </form>
+        </Modal>
       )}
     </div>
   );

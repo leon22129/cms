@@ -278,15 +278,17 @@ export function FormFooter({
 export function ScopeFilters({
   options,
   ownerLabel = 'owner',
+  showOwner = true,
 }: {
   options: Options | null;
   ownerLabel?: 'owner' | 'user';
+  showOwner?: boolean;
 }) {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   if (user?.role === 'USER' || !options) return null;
   const adminId = params.get('adminId') || '';
-  const ownerId = params.get('ownerId') || '';
+  const ownerId = showOwner ? params.get('ownerId') || '' : '';
   const users = [...options.admins, ...options.users].filter(
     (u) => !adminId || adminTeamId(u) === adminId,
   );
@@ -314,19 +316,21 @@ export function ScopeFilters({
           ))}
         </select>
       )}
-      <select
-        aria-label={`Filter by ${ownerLabel}`}
-        value={ownerId}
-        onChange={(e) => change('ownerId', e.target.value)}
-      >
-        <option value="">All {ownerLabel}s</option>
-        {users.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-            {u.role === 'ADMIN' && ' · Admin'}
-          </option>
-        ))}
-      </select>
+      {showOwner && (
+        <select
+          aria-label={`Filter by ${ownerLabel}`}
+          value={ownerId}
+          onChange={(e) => change('ownerId', e.target.value)}
+        >
+          <option value="">All {ownerLabel}s</option>
+          {users.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+              {u.role === 'ADMIN' && ' · Admin'}
+            </option>
+          ))}
+        </select>
+      )}
       {(adminId || ownerId) && (
         <button
           className="text-button"

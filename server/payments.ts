@@ -27,11 +27,21 @@ export async function saveJobPayment(
     if (!job) throw new HttpError(404, 'Record not found.');
     // Read after acquiring the lock so a waiting request sees the preceding decision.
     const previous = (
-      await db.query('SELECT status FROM job_payments WHERE job_id=$1 AND pay_date=$2', [
-        jobId,
-        input.payDate,
-      ])
+      await db.query(
+        'SELECT status,rejection_comment FROM job_payments WHERE job_id=$1 AND pay_date=$2',
+        [jobId, input.payDate],
+      )
     ).rows[0];
+    const rejectionComment = input.status === 'REJECTED' ? input.rejectionComment! : null;
+    if (
+      previous?.status === 'REJECTED' &&
+      input.status === 'REJECTED' &&
+      previous.rejection_comment !== rejectionComment
+    )
+      throw new HttpError(
+        409,
+        'This payment was already rejected with a different comment. Refresh to see the decision.',
+      );
     if (!previous && nextPayDate(job, input.payDate) !== input.payDate)
       throw new HttpError(400, 'Choose a payday from this job’s pay schedule.');
     if (previous?.status !== input.status) {
@@ -41,10 +51,22 @@ export async function saveJobPayment(
           'This payment was updated by another member. Refresh and try again.',
         );
       await db.query(
-        `INSERT INTO job_payments(job_id,pay_date,status,updated_by)
-        VALUES($1,$2,$3,$4)
-        ON CONFLICT(job_id,pay_date) DO UPDATE SET status=EXCLUDED.status, updated_by=EXCLUDED.updated_by, updated_at=now()`,
-        [jobId, input.payDate, input.status, actor.id],
+        `INSERT INTO job_payments(job_id,pay_date,status,updated_by,rejection_comment)
+        VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(job_id,pay_date) DO UPDATE SET status=EXCLUDED.status, updated_by=EXCLUDED.updated_by,
+          rejection_comment=EXCLUDED.rejection_comment, updated_at=now()`,
+        [jobId, input.payDate, input.status, actor.id, rejectionComment],
+      );
+      const outcome = input.status === 'CONFIRMED' ? 'confirmed' : 'rejected';
+      await db.query(
+        `INSERT INTO user_notifications(user_id,job_id,job_pay_date,title,message) VALUES($1,$2,$3,$4,$5)`,
+        [
+          job.ownerId,
+          jobId,
+          input.payDate,
+          `Job payment ${outcome}`,
+          `Payment for ${job.company} (${job.role}) on ${input.payDate} was ${outcome} by ${actor.name}.${rejectionComment === null ? '' : `\nRejection comment: ${rejectionComment}`}`,
+        ],
       );
     }
     await db.query('COMMIT');

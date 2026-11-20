@@ -13,6 +13,7 @@ import { PaymentReminders } from '../PaymentReminders';
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const showBids = user?.role === 'ADMIN' || user?.role === 'USER';
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
   const [period, setPeriod] = useState<keyof typeof interviewPeriods>('day');
@@ -28,13 +29,17 @@ export function DashboardPage() {
   const [add, setAdd] = useState<'candidate' | 'interview' | null>(null);
   const activity = data?.activity.users || [];
   const stats = [
-    {
-      label: "Today's bids",
-      value: activity.reduce((sum, row) => sum + row.bidsToday, 0),
-      icon: Send,
-      color: 'green',
-      note: 'Total bids entered for today',
-    },
+    ...(showBids
+      ? [
+          {
+            label: "Today's bids",
+            value: activity.reduce((sum, row) => sum + row.bidsToday, 0),
+            icon: Send,
+            color: 'green',
+            note: 'Total bids entered for today',
+          },
+        ]
+      : []),
     {
       label: interviewPeriods[period].label,
       value: activity.reduce((sum, row) => sum + row[interviewPeriods[period].key], 0),
@@ -62,7 +67,11 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="YOUR WORKSPACE, AT A GLANCE"
         title={`Welcome back, ${user!.name.split(' ')[0]}.`}
-        description="Today's bids, interview activity, and payment reminders for your team."
+        description={
+          showBids
+            ? "Today's bids, interview activity, and payment reminders for your team."
+            : 'Interview activity and payment reminders for your teams.'
+        }
         actions={
           <>
             <button className="btn btn-secondary" onClick={() => setAdd('interview')}>
@@ -90,7 +99,9 @@ export function DashboardPage() {
       ) : (
         data && (
           <>
-            <div className="stat-grid dashboard-stats">
+            <div
+              className={`stat-grid dashboard-stats${showBids ? '' : ' dashboard-stats-without-bids'}`}
+            >
               {stats.map(({ label, value, icon: Icon, color, note }) => (
                 <div className="stat-card" key={label}>
                   <div className="stat-top">
@@ -108,6 +119,7 @@ export function DashboardPage() {
             </div>
             <DashboardActivity
               activity={data.activity}
+              showBids={showBids}
               period={period}
               onPeriodChange={setPeriod}
             />

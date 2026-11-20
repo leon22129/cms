@@ -28,10 +28,12 @@ export const interviewPeriods = {
 
 export function DashboardActivity({
   activity,
+  showBids,
   period,
   onPeriodChange,
 }: {
   activity: Activity;
+  showBids: boolean;
   period: keyof typeof interviewPeriods;
   onPeriodChange: (period: keyof typeof interviewPeriods) => void;
 }) {
@@ -41,9 +43,12 @@ export function DashboardActivity({
     <section className="panel dashboard-activity" aria-labelledby="dashboard-activity-title">
       <div className="panel-heading">
         <div>
-          <h2 id="dashboard-activity-title">Bids & interviews by user</h2>
+          <h2 id="dashboard-activity-title">
+            {showBids ? 'Bids & interviews by user' : 'Interviews by user'}
+          </h2>
           <p>
-            Bids: {dateLabel(activity.date)}. Interviews:{' '}
+            {showBids && <>Bids: {dateLabel(activity.date)}. </>}
+            Interviews:{' '}
             {period === 'day'
               ? dateLabel(activity.date)
               : period === 'week'
@@ -72,12 +77,12 @@ export function DashboardActivity({
         <div className="table-scroll">
           <table
             className="data-table dashboard-activity-table"
-            aria-label="Bid and interview counts by user"
+            aria-label={showBids ? 'Bid and interview counts by user' : 'Interview counts by user'}
           >
             <thead>
               <tr>
                 <th scope="col">User</th>
-                <th scope="col">Today's bids</th>
+                {showBids && <th scope="col">Today's bids</th>}
                 <th scope="col">{interviewLabel}</th>
               </tr>
             </thead>
@@ -95,9 +100,11 @@ export function DashboardActivity({
                       </div>
                     </div>
                   </th>
-                  <td data-label="Today's bids">
-                    <ProfileValueBadge value={row.bidsToday} />
-                  </td>
+                  {showBids && (
+                    <td data-label="Today's bids">
+                      <ProfileValueBadge value={row.bidsToday} />
+                    </td>
+                  )}
                   <td data-label={interviewLabel}>
                     <ProfileValueBadge value={row[interviewKey]} />
                   </td>
@@ -107,11 +114,13 @@ export function DashboardActivity({
             <tfoot>
               <tr>
                 <th scope="row">Total</th>
-                <td data-label="Today's bids">
-                  <ProfileValueBadge
-                    value={activity.users.reduce((sum, row) => sum + row.bidsToday, 0)}
-                  />
-                </td>
+                {showBids && (
+                  <td data-label="Today's bids">
+                    <ProfileValueBadge
+                      value={activity.users.reduce((sum, row) => sum + row.bidsToday, 0)}
+                    />
+                  </td>
+                )}
                 <td data-label={interviewLabel}>
                   <ProfileValueBadge
                     value={activity.users.reduce((sum, row) => sum + row[interviewKey], 0)}

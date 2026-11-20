@@ -14,14 +14,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (background = false) => {
     try {
       setSession(await api<Session>('/auth/session'));
       setError('');
     } catch (e) {
-      setError((e as Error).message);
+      if (!background) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -31,7 +31,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void reload();
     };
     window.addEventListener('workspace:unauthorized', logout);
-    return () => window.removeEventListener('workspace:unauthorized', logout);
+    const refreshSession = () => {
+      void reload(true);
+    };
+    window.addEventListener('focus', refreshSession);
+    return () => {
+      window.removeEventListener('workspace:unauthorized', logout);
+      window.removeEventListener('focus', refreshSession);
+    };
   }, [reload]);
   return (
     <AuthContext.Provider

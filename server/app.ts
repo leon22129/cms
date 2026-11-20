@@ -14,8 +14,10 @@ import { dateInZone, isTimeZone, resolveTimeZone } from '../shared/time';
 import { themePreferences } from '../shared/theme';
 import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
-import { resetUserPassword, updateUser, updateUserAvatar } from './user-management';
+import { deleteUser, resetUserPassword, updateUser, updateUserAvatar } from './user-management';
 import { saveJobPayment } from './payments';
+import { financialRoutes } from './financial';
+import { notificationRoutes } from './notifications';
 import { dashboardActivity } from './dashboard';
 import { profileRoutes, profileOptions, assertProfileOwner, resolveJobProfile } from './profiles';
 import { trustedOrigins } from './network';
@@ -466,19 +468,7 @@ export function createApp() {
     res.json(await resetUserPassword(actor(req).id, recordId(req), data.password));
   });
   app.delete('/api/users/:id', async (req, res) => {
-    const id = recordId(req);
-    const me = actor(req);
-    const target = (await visibleUsers(me)).find((u) => u.id === id);
-    if (
-      !target ||
-      me.role === 'USER' ||
-      target.role === 'SUPER_ADMIN' ||
-      (me.role === 'ADMIN' && target.adminId !== me.id)
-    )
-      throw new HttpError(403, 'You cannot delete this account.');
-    await pool.query('DELETE FROM users WHERE id=$1', [id]);
-    await pool.query(`DELETE FROM sessions WHERE sess->>'userId'=$1`, [id]);
-    res.json({ ok: true });
+    res.json(await deleteUser(actor(req).id, recordId(req)));
   });
   app.get('/api/candidates', async (req, res) => {
     const me = actor(req);
@@ -688,6 +678,8 @@ export function createApp() {
     });
   }
   app.use('/api', profileRoutes);
+  app.use('/api', financialRoutes);
+  app.use('/api', notificationRoutes);
   app.use('/api', (_req, _res) => {
     throw new HttpError(404, 'API route not found.');
   });

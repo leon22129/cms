@@ -19,6 +19,7 @@ export function ProfileAnalyticsPanel({
   layout = 'table',
   initialPeriod = 'month',
   showBidderFilter = false,
+  adminOwnedOnly = false,
 }: {
   profileId?: string;
   showScope?: boolean;
@@ -26,6 +27,7 @@ export function ProfileAnalyticsPanel({
   layout?: 'table' | 'tree';
   initialPeriod?: AnalyticsPeriod;
   showBidderFilter?: boolean;
+  adminOwnedOnly?: boolean;
 }) {
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
@@ -41,10 +43,11 @@ export function ProfileAnalyticsPanel({
   const to = range?.to ?? (initialPeriod === 'week' ? addDays(weekStart(today), 6) : today);
   const { data: options } = useData<Options>('/options');
   const adminId = profileId ? undefined : params.get('adminId') || undefined;
-  const ownerId = profileId ? undefined : params.get('ownerId') || undefined;
+  const ownerId = profileId || adminOwnedOnly ? undefined : params.get('ownerId') || undefined;
+  const ownerRole = adminOwnedOnly ? 'ADMIN' : undefined;
   const usesBidder = profileId ? undefined : params.get('usesBidder') || undefined;
   const { data, loading, error, retry } = useData<ProfileAnalytics>(
-    `/profile-analytics${queryString({ from, to, timeZone, profileId, adminId, ownerId, usesBidder })}`,
+    `/profile-analytics${queryString({ from, to, timeZone, profileId, adminId, ownerId, ownerRole, usesBidder })}`,
   );
   const preset = (value: AnalyticsPeriod) => {
     setRange(
@@ -95,7 +98,9 @@ export function ProfileAnalyticsPanel({
             onChange={(e) => setRange({ from, to: e.target.value })}
           />
         </Field>
-        {!profileId && showScope && <ScopeFilters options={options} />}
+        {!profileId && showScope && (
+          <ScopeFilters options={options} showOwner={!adminOwnedOnly} />
+        )}
         {showBidderFilter && <BidderFilter />}
       </div>
       <div className="analytics-presets" role="group" aria-label="Date range shortcuts">
@@ -114,7 +119,7 @@ export function ProfileAnalyticsPanel({
       ) : layout === 'tree' ? (
         <div className="profile-analytics-tree">
           <ProfileOwnerTree
-            key={JSON.stringify([from, to, profileId, adminId, ownerId, usesBidder])}
+            key={JSON.stringify([from, to, profileId, adminId, ownerId, ownerRole, usesBidder])}
             profiles={data.profiles}
             label="Bid and interview counts by owner"
             ownerDetail={(owned) => (
