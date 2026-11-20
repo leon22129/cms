@@ -10,6 +10,7 @@ export interface ProfileMetrics {
 export interface AnalyticsProfile {
   id: string;
   name: string;
+  ownerId: string;
   ownerName: string;
   usesBidder: boolean;
 }
@@ -46,9 +47,9 @@ export function buildProfileAnalytics(
   period: AnalyticsPeriod,
 ): ProfileAnalytics {
   const byProfile = new Map(
-    profiles.map(({ id, name, ownerName, usesBidder }) => [
+    profiles.map(({ id, name, ownerId, ownerName, usesBidder }) => [
       id,
-      { id, name, ownerName, usesBidder, bids: 0, interviews: 0 },
+      { id, name, ownerId, ownerName, usesBidder, bids: 0, interviews: 0 },
     ]),
   );
   const byPeriod = new Map<string, { bids: number; interviews: number }>();

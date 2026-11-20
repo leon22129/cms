@@ -120,6 +120,7 @@ export interface Job {
   nextPayDate: string | null;
   payments: JobPayment[];
   startDate: string;
+  paymentTrackingStartDate: string;
   note: string;
 }
 export interface Options {
@@ -157,6 +158,7 @@ export type ProfileOption = Pick<Profile, 'id' | 'name' | 'ownerId' | 'status' |
 export interface BidEntry {
   profileId: string;
   profileName: string;
+  ownerId: string;
   ownerName: string;
   status: string;
   usesBidder: boolean;
@@ -176,7 +178,27 @@ export interface InterviewStep {
   name: string;
   interviewCount: number;
 }
+export interface UserActivity {
+  ownerId: string;
+  ownerName: string;
+  adminName: string;
+  role: Role;
+  bidsToday: number;
+  interviewsToday: number;
+  interviewsWeek: number;
+  interviewsMonth: number;
+}
+export interface DashboardActivity {
+  date: string;
+  timeZone: string;
+  weekFrom: string;
+  weekTo: string;
+  monthFrom: string;
+  monthTo: string;
+  users: UserActivity[];
+}
 export interface Dashboard {
+  activity: DashboardActivity;
   stats: {
     candidates: number;
     verified: number;
@@ -187,7 +209,7 @@ export interface Dashboard {
   pipeline: { inInterview: number; hired: number };
   recentCandidates: Candidate[];
   upcomingInterviews: Interview[];
-  upcomingPay: Job[];
+  paymentJobs: Job[];
 }
 export const labels: Record<string, string> = {
   SUPER_ADMIN: 'Super admin',

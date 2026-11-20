@@ -27,7 +27,7 @@ export async function checkInterviewPerformance(page: Page, origin: string) {
   await page.route(matches, respond);
   try {
     await page.goto(`${origin}/interviews`);
-    const rows = page.locator('.interview-progress-table tbody tr');
+    const rows = page.locator('.interview-opportunity');
     const pages = page.getByRole('navigation', { name: 'Interview pages' });
     await expect(rows).toHaveCount(50);
     await expect(pages).toContainText('Page 1 of 3');

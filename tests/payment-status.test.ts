@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { confirmedPaymentsForDay, nextUnconfirmedPayDate, paymentReminders } from '../shared/pay';
+import {
+  comparePaymentReminders,
+  confirmedPaymentsForDay,
+  nextUnconfirmedPayDate,
+  paymentReminders,
+  primaryPaymentReminder,
+} from '../shared/pay';
 import type { JobPayment } from '../shared/types';
 import { dateInZone } from '../shared/time';
 
@@ -17,6 +23,92 @@ const decision = (payDate: string, status: JobPayment['status']): JobPayment => 
   status,
   updatedAt: '2026-11-13T15:00:00Z',
   updatedByName: 'Team member',
+});
+
+test('the saved tracking start treats earlier weeks as received and carries unpaid dates forward', () => {
+  const job = {
+    ...weekly,
+    payAnchor: '2026-11-09',
+    paymentTrackingStartDate: '2026-11-16',
+    payments: [decision('2026-11-09', 'REJECTED')],
+  };
+  assert.deepEqual(
+    paymentReminders(job, '2026-11-20').map((p) => p.payDate),
+    ['2026-11-16', '2026-11-23'],
+  );
+  assert.deepEqual(
+    paymentReminders(job, '2026-11-30').map((p) => p.payDate),
+    ['2026-11-16', '2026-11-23', '2026-11-30'],
+  );
+  job.payments.push(decision('2026-11-16', 'CONFIRMED'));
+  assert.deepEqual(
+    paymentReminders(job, '2026-11-30').map((p) => p.payDate),
+    ['2026-11-23', '2026-11-30'],
+  );
+  assert.equal(nextUnconfirmedPayDate(job, '2026-11-01'), '2026-11-23');
+  assert.equal(job.paymentTrackingStartDate, '2026-11-16');
+});
+
+test('the tracking baseline applies to every schedule without moving the recurrence or job start', () => {
+  for (const schedule of [
+    { ...weekly, payAnchor: '2026-10-22' },
+    { ...weekly, payFrequency: 'BI_WEEKLY' as const, payAnchor: '2026-10-22' },
+    { ...weekly, payFrequency: 'MONTHLY' as const, payDay1: 19, payAnchor: null },
+    { ...weekly, payFrequency: 'SEMI_MONTHLY' as const, payDay1: 5, payDay2: 19, payAnchor: null },
+  ]) {
+    const job = {
+      ...schedule,
+      startDate: '2026-10-01',
+      paymentTrackingStartDate: '2026-11-16',
+      payments: [],
+    };
+    const reminders = paymentReminders(job, '2026-11-20');
+    assert.equal(reminders[0].payDate, '2026-11-19');
+    assert.ok(reminders.every((p) => p.payDate >= '2026-11-16'));
+    assert.ok(
+      paymentReminders({ ...job, startDate: '2026-11-20' }, '2026-11-20').every(
+        (p) => p.payDate > '2026-11-20',
+      ),
+    );
+  }
+});
+
+test('settled history stays out of the confirmation display even when reviewed today', () => {
+  const payments = [
+    { ...decision('2026-11-13', 'CONFIRMED'), updatedAt: '2026-11-20T15:00:00Z' },
+    { ...decision('2026-11-19', 'CONFIRMED'), updatedAt: '2026-11-20T15:00:00Z' },
+  ];
+  assert.deepEqual(
+    confirmedPaymentsForDay(payments, '2026-11-20', 'America/New_York', '2026-11-16'),
+    [payments[1]],
+  );
+});
+
+test('recent unconfirmed dates stay ahead of a large historical backlog without removing it', () => {
+  const job = { ...weekly, startDate: '2023-01-01', payAnchor: '2023-01-05', payments: [] };
+  const reminders = paymentReminders(job, '2026-11-20');
+  assert.ok(reminders.length > 199);
+  const ordered = [...reminders].sort((a, b) => comparePaymentReminders(a, b, '2026-11-20'));
+  assert.equal(ordered[0].payDate, '2026-11-19');
+  assert.equal(ordered[0].label, 'Payment overdue by 1 day');
+  assert.equal(ordered[1].payDate, '2026-11-26');
+  assert.equal(ordered.at(-1)?.payDate, '2023-01-05');
+  assert.equal(ordered.length, reminders.length);
+  assert.equal(reminders[0].payDate, '2023-01-05');
+});
+
+test('failures stay first and job summaries show a due payment even when the next payday is closer', () => {
+  const job = { ...weekly, payments: [decision('2026-11-06', 'REJECTED')] };
+  const reminders = paymentReminders(job, '2026-11-19');
+  assert.equal(primaryPaymentReminder(reminders, '2026-11-19')?.status, 'REJECTED');
+  const pending = reminders.filter((payment) => payment.status === 'PENDING');
+  assert.equal(primaryPaymentReminder(pending, '2026-11-19')?.payDate, '2026-11-13');
+  const ordered = [...reminders].sort((a, b) => comparePaymentReminders(a, b, '2026-11-19'));
+  assert.deepEqual(
+    ordered.map((payment) => payment.payDate),
+    ['2026-11-06', '2026-11-20', '2026-11-13'],
+  );
+  assert.equal(primaryPaymentReminder([], '2026-11-19'), undefined);
 });
 
 test('confirmed payments are shown only on their confirmation day, even when paid early or late', () => {

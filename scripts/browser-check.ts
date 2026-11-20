@@ -148,6 +148,35 @@ export async function runBrowserCheck() {
     await profileDialog.getByRole('button', { name: 'Add profile', exact: true }).click();
     await expect(profileDialog).not.toBeVisible();
     await page.getByRole('link', { name: 'Bids', exact: true }).click();
+    const dailyBids = page.locator('.daily-bids');
+    const bidReport = page.locator('.profile-analytics');
+    await expect(dailyBids).toHaveCount(0);
+    await expect(bidReport.getByLabel('Filter by bidder use', { exact: true })).toBeVisible();
+    await expect(
+      bidReport.getByText("Today's bid and interview counts.", { exact: true }),
+    ).toBeVisible();
+    await page.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
+    await page.getByLabel('Email address').fill('nora@workspace.local');
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('link', { name: 'Bids', exact: true }).click();
+    await expect(
+      dailyBids.getByRole('heading', { name: "Today's bids", exact: true }),
+    ).toBeVisible();
+    await expect(dailyBids.locator('.profile-owner')).toHaveCount(1);
+    await expect(dailyBids.locator('.profile-branch .profile-value-negative')).toHaveText([
+      '0',
+      '0',
+    ]);
+    await expect(dailyBids.locator('.bid-not-entered')).toHaveCount(2);
+    await expect(dailyBids.locator('.profile-tree-name .bidder-badge.with-bidder')).toHaveText(
+      'Uses bidder',
+    );
+    await dailyBids.getByRole('button', { name: 'Collapse all', exact: true }).click();
+    await expect(dailyBids.locator('.profile-branch:visible')).toHaveCount(0);
+    await dailyBids.locator('.profile-owner-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(dailyBids.locator('.profile-branch:visible')).toHaveCount(2);
     await page
       .getByRole('button', { name: 'Add bids for Alex Browser Profile', exact: true })
       .click();
@@ -155,28 +184,55 @@ export async function runBrowserCheck() {
     await page.getByRole('dialog').getByRole('button', { name: 'Save bids', exact: true }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(
-      page.locator('.bids-table tbody tr').filter({ hasText: 'Alex Browser Profile' }),
+      dailyBids
+        .locator('.profile-branch')
+        .filter({ hasText: 'Alex Browser Profile' })
+        .locator('.profile-value-positive'),
     ).toContainText('25');
+    await expect(
+      dailyBids
+        .locator('.profile-branch')
+        .filter({ hasText: 'Alex Browser Profile' })
+        .locator('.bid-entered'),
+    ).toHaveText('Entered');
     await page
       .getByRole('button', { name: 'Add bids for Blake Browser Profile', exact: true })
       .click();
     await page.getByRole('dialog').getByLabel('Bid count', { exact: true }).fill('10');
     await page.getByRole('dialog').getByRole('button', { name: 'Save bids', exact: true }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
-    await expect(page.locator('.bids-table tbody[data-bidder-use="true"]')).toContainText(
-      '25 bids',
-    );
-    await expect(page.locator('.bids-table tbody[data-bidder-use="false"]')).toContainText(
-      '10 bids',
-    );
+    await expect(dailyBids.locator('[data-bidder-use="true"]')).toContainText('25 bids');
+    await expect(dailyBids.locator('[data-bidder-use="false"]')).toContainText('10 bids');
+    await page.locator('.sidebar').getByRole('button', { name: 'Log out', exact: true }).click();
+    await page.getByLabel('Email address').fill('superadmin@workspace.local');
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('link', { name: 'Bids', exact: true }).click();
+    await expect(dailyBids).toHaveCount(0);
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('false');
-    await expect(page.locator('.bids-table')).not.toContainText('Alex Browser Profile');
-    await expect(page.locator('.bids-table')).toContainText('Blake Browser Profile');
+    await expect(bidReport).not.toContainText('Alex Browser Profile');
+    await expect(bidReport).toContainText('Blake Browser Profile');
     await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
     await page.reload();
     await expect(
-      page.locator('.profile-metrics tbody tr').filter({ hasText: 'Alex Browser Profile' }),
+      bidReport.locator('.profile-branch').filter({ hasText: 'Alex Browser Profile' }),
     ).toContainText('25');
+    await expect(
+      bidReport.getByRole('list', { name: 'Bid and interview counts by owner', exact: true }),
+    ).toBeVisible();
+    await expect(bidReport.locator('.profile-branch .profile-value-negative')).toHaveCount(2);
+    await bidReport.getByRole('button', { name: 'Collapse all', exact: true }).click();
+    await expect(bidReport.locator('.profile-branch:visible')).toHaveCount(0);
+    await expect(dailyBids).toHaveCount(0);
+    await bidReport.getByRole('button', { name: 'Expand all', exact: true }).click();
+    await expect(bidReport.locator('.profile-branch:visible')).toHaveCount(2);
+    await page.screenshot({ path: '.tmp/browser/bids-tree-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    await page.screenshot({ path: '.tmp/browser/bids-tree-mobile.png', fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('link', { name: 'Analytics', exact: true }).click();
     await expect(page.locator('.profile-metrics thead th')).toHaveText([
       'Profile',
@@ -284,7 +340,14 @@ export async function runBrowserCheck() {
     ).toBeVisible();
     await page.screenshot({ path: '.tmp/browser/member-avatars-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Overview', exact: true }).click();
-    await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Bids & interviews by user', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: /^(Candidate pipeline|Recent candidates|Up next|Bids & interviews by profile)$/,
+      }),
+    ).toHaveCount(0);
     await page.screenshot({ path: '.tmp/browser/overview-desktop.png', fullPage: true });
     await page.getByRole('link', { name: 'Candidates', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your next great connection.' })).toBeVisible();

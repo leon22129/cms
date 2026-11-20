@@ -102,27 +102,28 @@ model InterviewStep {
 }
 
 model Job {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  company         String    @db.VarChar(160)
-  photo           String    @default("")
-  role            String    @db.VarChar(160)
-  profileName     String    @default("") @map("profile_name") @db.VarChar(160)
-  profileId       String?   @map("profile_id") @db.Uuid
-  employmentType  String?   @map("employment_type")
-  candidateId     String?   @map("candidate_id") @db.Uuid
-  ownerId         String    @map("owner_id") @db.Uuid
-  status          String    @default("ACTIVE")
-  backgroundCheck String    @default("PENDING") @map("background_check")
-  laptopStatus    String    @default("NOT_REQUESTED") @map("laptop_status")
-  laptopAddress   String    @default("") @map("laptop_address")
-  bankName        String    @default("") @map("bank_name") @db.VarChar(160)
-  payFrequency    String    @map("pay_frequency")
-  payDay1         Int?      @map("pay_day_1")
-  payDay2         Int?      @map("pay_day_2")
-  payAnchor       DateTime? @map("pay_anchor") @db.Date
-  startDate       DateTime  @map("start_date") @db.Date
-  note            String    @default("")
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company                  String    @db.VarChar(160)
+  photo                    String    @default("")
+  role                     String    @db.VarChar(160)
+  profileName              String    @default("") @map("profile_name") @db.VarChar(160)
+  profileId                String?   @map("profile_id") @db.Uuid
+  employmentType           String?   @map("employment_type")
+  candidateId              String?   @map("candidate_id") @db.Uuid
+  ownerId                  String    @map("owner_id") @db.Uuid
+  status                   String    @default("ACTIVE")
+  backgroundCheck          String    @default("PENDING") @map("background_check")
+  laptopStatus             String    @default("NOT_REQUESTED") @map("laptop_status")
+  laptopAddress            String    @default("") @map("laptop_address")
+  bankName                 String    @default("") @map("bank_name") @db.VarChar(160)
+  payFrequency             String    @map("pay_frequency")
+  payDay1                  Int?      @map("pay_day_1")
+  payDay2                  Int?      @map("pay_day_2")
+  payAnchor                DateTime? @map("pay_anchor") @db.Date
+  startDate                DateTime  @map("start_date") @db.Date
+  paymentTrackingStartDate DateTime  @default(dbgenerated("'2026-11-16'::date")) @map("payment_tracking_start_date") @db.Date
+  note                     String    @default("")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   candidate Candidate?   @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
   owner     User         @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")

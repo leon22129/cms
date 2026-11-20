@@ -4,7 +4,7 @@ import { BellRing, CheckCircle2, XCircle } from 'lucide-react';
 import type { Job, PaymentStatus } from '../shared/types';
 import { labels } from '../shared/types';
 import { paymentReminderJobs } from '../shared/ownership';
-import { confirmedPaymentsForDay, paymentReminders } from '../shared/pay';
+import { comparePaymentReminders, confirmedPaymentsForDay, paymentReminders } from '../shared/pay';
 import { formatDate, formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
 import { useAuth, useToast } from './hooks';
@@ -68,17 +68,16 @@ export function PaymentReminders({
   const alerts = ownJobs
     .flatMap((job) => paymentReminders(job, today).map((reminder) => ({ job, ...reminder })))
     .sort(
-      (a, b) =>
-        Number(b.status === 'REJECTED') - Number(a.status === 'REJECTED') ||
-        a.payDate.localeCompare(b.payDate) ||
-        a.job.company.localeCompare(b.job.company),
+      (a, b) => comparePaymentReminders(a, b, today) || a.job.company.localeCompare(b.job.company),
     );
   const confirmed = ownJobs
     .flatMap((job) =>
-      confirmedPaymentsForDay(job.payments, today, timeZone).map((payment) => ({
-        job,
-        ...payment,
-      })),
+      confirmedPaymentsForDay(job.payments, today, timeZone, job.paymentTrackingStartDate).map(
+        (payment) => ({
+          job,
+          ...payment,
+        }),
+      ),
     )
     .sort(
       (a, b) => b.payDate.localeCompare(a.payDate) || a.job.company.localeCompare(b.job.company),
@@ -126,7 +125,7 @@ export function PaymentReminders({
             <h2 id="payday-alert-title">
               Payday reminders <span>{alerts.length}</span>
             </h2>
-            <p>Overdue, upcoming, and rejected payments that need attention · {timeZone}</p>
+            <p>Unconfirmed payments · Rejected first, then dates closest to today · {timeZone}</p>
           </div>
         </div>
         <div className="visually-hidden" role="status">

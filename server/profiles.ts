@@ -137,7 +137,7 @@ profileRoutes.get('/bids', async (req, res) => {
   res.json(
     (
       await pool.query<BidEntry>(
-        `SELECT p.id AS "profileId",p.name AS "profileName",o.name AS "ownerName",p.status,p.uses_bidder AS "usesBidder",
+        `SELECT p.id AS "profileId",p.name AS "profileName",p.owner_id AS "ownerId",o.name AS "ownerName",p.status,p.uses_bidder AS "usesBidder",
     $${s.values.length + 1}::text AS date,b.count FROM profiles p JOIN users o ON o.id=p.owner_id
     LEFT JOIN profile_bids b ON b.profile_id=p.id AND b.bid_date=$${s.values.length + 1}::date
     WHERE ${s.where} AND (lower(p.status)='active' OR b.profile_id IS NOT NULL)
@@ -155,13 +155,15 @@ profileRoutes.put('/bids', async (req, res) => {
     const s = scope(req.actor!);
     const profile = (
       await client.query(
-        `SELECT p.status FROM profiles p JOIN users o ON o.id=p.owner_id
+        `SELECT p.status,p.owner_id AS "ownerId" FROM profiles p JOIN users o ON o.id=p.owner_id
       WHERE ${s.where} AND p.id=$${s.values.length + 1} FOR UPDATE OF p`,
         [...s.values, data.profileId],
       )
     ).rows[0];
     if (!profile) throw new HttpError(404, 'Profile not found.');
-    if (profile.status.toLowerCase() !== 'active')
+    if (profile.ownerId !== req.actor!.id)
+      throw new HttpError(403, 'Only the profile owner can add or edit bids.');
+    if (profile.status.trim().toLowerCase() !== 'active')
       throw new HttpError(400, 'Only active profiles accept bid entries.');
     const previous = (
       await client.query('SELECT count FROM profile_bids WHERE profile_id=$1 AND bid_date=$2', [
@@ -190,7 +192,7 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
   const s = scope(req.actor!, filters);
   const visible = (
     await pool.query<AnalyticsProfile>(
-      `SELECT p.id,p.name,o.name AS "ownerName",p.uses_bidder AS "usesBidder" FROM profiles p JOIN users o ON o.id=p.owner_id
+      `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",p.uses_bidder AS "usesBidder" FROM profiles p JOIN users o ON o.id=p.owner_id
      WHERE ${s.where} AND lower(p.status)<>'deprecated'
        AND ($${s.values.length + 1}::uuid IS NULL OR p.id=$${s.values.length + 1}::uuid)
        AND ($${s.values.length + 2}::boolean IS NULL OR p.uses_bidder=$${s.values.length + 2}::boolean) ORDER BY p.name,p.id`,

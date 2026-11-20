@@ -3,16 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, CalendarDays, MessagesSquare, Pencil, Plus } from 'lucide-react';
 import type { Interview, Options } from '../../shared/types';
 import { interviewHandlerName } from '../../shared/interviews';
-import {
-  interviewProgress,
-  interviewProgressLabels,
-  type InterviewProgress,
-} from '../../shared/interview-progress';
+import { interviewProgress, type InterviewProgress } from '../../shared/interview-progress';
 import { dateInZone, formatInZone } from '../../shared/time';
 import { queryString } from '../api';
 import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
-  Avatar,
   Badge,
   Empty,
   ErrorState,
@@ -25,6 +20,7 @@ import {
 } from '../components';
 import { InterviewForm } from '../forms';
 import { ProfileScope } from '../ProfilePicker';
+import { InterviewTree, ProgressBadge } from '../InterviewTree';
 import '../interview-progress.css';
 
 const views = [
@@ -44,14 +40,6 @@ const meetingDate = (interview: Interview, timeZone: string) =>
     hour: 'numeric',
     minute: '2-digit',
   });
-
-function ProgressBadge({ row }: { row: InterviewProgress }) {
-  return (
-    <span className={`interview-progress-status progress-${row.status.toLowerCase()}`}>
-      {interviewProgressLabels[row.status]}
-    </span>
-  );
-}
 
 export function InterviewsPage() {
   const [params, setParams] = useSearchParams();
@@ -110,7 +98,7 @@ export function InterviewsPage() {
       <PageHeader
         eyebrow="COMPANIES, ROLES & CONVERSATIONS"
         title="Interviews in progress."
-        description="See where each opportunity stands, with the last meeting and the next conversation."
+        description="Browse interviews by user and profile, with the last meeting and the next conversation."
         actions={
           <button className="btn btn-primary" onClick={() => setEditor('new')}>
             <Plus size={17} /> Schedule interview
@@ -128,7 +116,6 @@ export function InterviewsPage() {
           <strong>{ready ? companies : '—'}</strong>
           <span>companies</span>
         </div>
-        <ScopeFilters options={options} />
         <ProfileScope options={options} />
       </div>
       <section className="panel interview-progress-panel">
@@ -155,6 +142,7 @@ export function InterviewsPage() {
             onChange={(value) => change('q', value)}
             placeholder="Search companies, roles, or people…"
           />
+          <ScopeFilters options={options} ownerLabel="user" />
           <span className="toolbar-note">
             One opportunity per profile, user, company, and role · {timeZone}
           </span>
@@ -182,115 +170,13 @@ export function InterviewsPage() {
           />
         ) : (
           <>
-            <div className="table-scroll">
-              <table
-                className="data-table interview-progress-table"
-                aria-label="Interview opportunities"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Company & role</th>
-                    <th scope="col">User</th>
-                    <th scope="col">Progress</th>
-                    <th scope="col">Last meeting</th>
-                    <th scope="col">Next / current meeting</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageRows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <button
-                          className="interview-opportunity-name"
-                          aria-haspopup="dialog"
-                          aria-label={`View interviews for ${row.company || 'Company not added'}, ${row.role || 'Role not added'}, ${row.ownerName}`}
-                          onClick={() => openHistory(row)}
-                        >
-                          <strong>{row.company || 'Company not added'}</strong>
-                          <span>{row.role || 'Role not added'}</span>
-                        </button>
-                        {row.latestMeeting.profileId && (
-                          <Link
-                            className="text-link"
-                            to={`/profiles/${row.latestMeeting.profileId}`}
-                          >
-                            {row.latestMeeting.profileName}
-                          </Link>
-                        )}
-                        <button
-                          className="text-button interview-history-link"
-                          onClick={() => openHistory(row)}
-                          aria-haspopup="dialog"
-                        >
-                          {row.meetings.length} meeting{row.meetings.length === 1 ? '' : 's'} · View
-                          history
-                        </button>
-                      </td>
-                      <td data-label="User">
-                        <div className="person-cell">
-                          <Avatar name={row.ownerName} photo={row.ownerAvatar} size="small" />
-                          <div>
-                            <strong>{row.ownerName}</strong>
-                            <small>Admin: {row.adminName}</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label="Progress">
-                        <ProgressBadge row={row} />
-                        <p className="interview-progress-step">
-                          {(row.nextMeeting || row.latestMeeting).step}
-                        </p>
-                      </td>
-                      <td data-label="Last meeting">
-                        {row.lastMeeting ? (
-                          <div className="interview-meeting-summary">
-                            <button onClick={() => openHistory(row)} aria-haspopup="dialog">
-                              {row.lastMeeting.name}
-                            </button>
-                            <time dateTime={row.lastMeeting.startsAt}>
-                              {meetingDate(row.lastMeeting, timeZone)}
-                            </time>
-                            <div className="interview-meeting-status">
-                              <span>{row.lastMeeting.step}</span>
-                              <Badge value={row.lastMeeting.status} />
-                            </div>
-                            <span>
-                              {interviewHandlerName(row.lastMeeting)} ·{' '}
-                              {row.lastMeeting.durationMinutes} min
-                            </span>
-                            {row.lastMeeting.note && (
-                              <p className="interview-last-note" title={row.lastMeeting.note}>
-                                {row.lastMeeting.note}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="muted">No previous meeting</span>
-                        )}
-                      </td>
-                      <td data-label="Next / current meeting">
-                        {row.nextMeeting ? (
-                          <div className="interview-meeting-summary">
-                            <button onClick={() => openHistory(row)} aria-haspopup="dialog">
-                              {row.nextMeeting.name}
-                            </button>
-                            <time dateTime={row.nextMeeting.startsAt}>
-                              {meetingDate(row.nextMeeting, timeZone)}
-                            </time>
-                            <span>
-                              {row.nextMeeting.step} · {interviewHandlerName(row.nextMeeting)}
-                            </span>
-                            <MeetingLink url={row.nextMeeting.meetingUrl} />
-                          </div>
-                        ) : (
-                          <span className="muted">No next meeting scheduled</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <InterviewTree
+              key={JSON.stringify([filters, search, view, page])}
+              rows={pageRows}
+              paginated={pageCount > 1}
+              meetingDate={(meeting) => meetingDate(meeting, timeZone)}
+              openHistory={openHistory}
+            />
             <div className="table-footer">
               <span>
                 {rows.length} opportunit{rows.length === 1 ? 'y' : 'ies'}

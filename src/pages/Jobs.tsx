@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { Job, Options } from '../../shared/types';
 import { labels } from '../../shared/types';
-import { nextUnconfirmedPayDate, paymentReminders } from '../../shared/pay';
+import { nextUnconfirmedPayDate, paymentReminders, primaryPaymentReminder } from '../../shared/pay';
 import { dateInZone, formatDate } from '../../shared/time';
 import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
 import { queryString } from '../api';
@@ -48,7 +48,10 @@ export function JobsPage() {
     () =>
       (data || []).map((job) => {
         const dated = { ...job, nextPayDate: nextUnconfirmedPayDate(job, today) };
-        return { ...dated, paydayAlert: paymentReminders(dated, today)[0] };
+        return {
+          ...dated,
+          paydayAlert: primaryPaymentReminder(paymentReminders(dated, today), today),
+        };
       }),
     [data, today],
   );
@@ -298,9 +301,17 @@ export function JobsPage() {
                           {j.nextPayDate ? `Next: ${payDate(j.nextPayDate)}` : 'Set pay dates'}
                         </small>
                         {j.paydayAlert && (
-                          <span className={`payday-badge ${j.paydayAlert.tone}`}>
-                            {j.paydayAlert.label}
-                          </span>
+                          <>
+                            <small className="next-pay">
+                              Unconfirmed:{' '}
+                              <time dateTime={j.paydayAlert.payDate}>
+                                {payDate(j.paydayAlert.payDate)}
+                              </time>
+                            </small>
+                            <span className={`payday-badge ${j.paydayAlert.tone}`}>
+                              {j.paydayAlert.label}
+                            </span>
+                          </>
                         )}
                       </td>
                       <td>

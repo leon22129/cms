@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, ContactRound, Pencil, Plus } from 'lucide-react';
 import { profileStatuses, type Options, type Profile } from '../../shared/types';
 import { dateInZone, formatDate } from '../../shared/time';
 import { useAuth, useData, useTimeZone } from '../hooks';
@@ -20,8 +20,79 @@ import {
 } from '../components';
 import { FormError, OwnerField, useSave } from '../forms';
 import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
+import { ProfileValueBadge } from '../ProfileValueBadge';
+import { ProfileOwnerTree } from '../ProfileOwnerTree';
 import { BidderBadge } from '../BidderStatus';
 import '../profiles.css';
+
+const currentProfileStatuses = new Set(['active', 'linkedin issue', 'phone issue']);
+
+function ProfileTree({
+  profiles,
+  onEdit,
+}: {
+  profiles: Profile[];
+  onEdit: (profile: Profile) => void;
+}) {
+  return (
+    <ProfileOwnerTree
+      profiles={profiles}
+      ownerDetail={(owned) => `Team: ${owned[0].adminName}`}
+      renderProfile={(profile) => (
+        <div className="profile-tree-row">
+          <div className="profile-tree-name">
+            <ContactRound size={18} aria-hidden="true" />
+            <div>
+              <Link className="text-link" to={`/profiles/${profile.id}`}>
+                {profile.name}
+              </Link>
+              <ProfileStatus status={profile.status} />
+            </div>
+          </div>
+          <dl className="profile-tree-facts">
+            <div>
+              <dt>Origin DL</dt>
+              <dd>
+                <ProfileValueBadge value={profile.originDl} />
+              </dd>
+            </div>
+            <div>
+              <dt>Hired</dt>
+              <dd>
+                <ProfileValueBadge value={profile.hired} />
+              </dd>
+            </div>
+            <div>
+              <dt>Bidder use</dt>
+              <dd>
+                <BidderBadge usesBidder={profile.usesBidder} />
+              </dd>
+            </div>
+            <div>
+              <dt>Jobs</dt>
+              <dd>
+                <Link
+                  className="text-link"
+                  to={`/jobs?profileId=${profile.id}`}
+                  aria-label={`${profile.jobCount} jobs for ${profile.name}`}
+                >
+                  <ProfileValueBadge value={profile.jobCount} />
+                </Link>
+              </dd>
+            </div>
+          </dl>
+          <button
+            className="icon-button profile-tree-edit"
+            aria-label={`Edit ${profile.name} profile`}
+            onClick={() => onEdit(profile)}
+          >
+            <Pencil size={16} />
+          </button>
+        </div>
+      )}
+    />
+  );
+}
 
 function ProfileForm({ profile, onClose }: { profile?: Profile; onClose: () => void }) {
   const { user } = useAuth();
@@ -173,7 +244,7 @@ function ProfileForm({ profile, onClose }: { profile?: Profile; onClose: () => v
 }
 
 export function ProfilesPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { data: options } = useData<Options>('/options');
   const { data, loading, error, retry } = useData<Profile[]>(
     `/profiles${queryString({ adminId: params.get('adminId') || undefined, ownerId: params.get('ownerId') || undefined })}`,
@@ -181,16 +252,26 @@ export function ProfilesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [editor, setEditor] = useState<Profile | 'new' | null>(null);
-  const rows = (data || []).filter(
+  const showOther = ['other', 'deprecated'].includes(params.get('tab') || '');
+  const currentProfiles: Profile[] = [];
+  const otherProfiles: Profile[] = [];
+  for (const profile of data || []) {
+    const list = currentProfileStatuses.has(profile.status.trim().toLowerCase())
+      ? currentProfiles
+      : otherProfiles;
+    list.push(profile);
+  }
+  const tabProfiles = showOther ? otherProfiles : currentProfiles;
+  const rows = tabProfiles.filter(
     (p) =>
-      (!status || p.status === status) &&
+      (showOther || !status || p.status === status) &&
       `${p.name} ${p.ownerName} ${p.address}`.toLowerCase().includes(search.toLowerCase()),
   );
   return (
     <>
       <PageHeader
         title="Profiles"
-        description="Manage the profiles you use for bids, interviews, and jobs."
+        description="Browse each user's profiles for bids, interviews, and jobs."
         actions={
           <button className="btn btn-primary" onClick={() => setEditor('new')}>
             <Plus size={17} />
@@ -199,18 +280,43 @@ export function ProfilesPage() {
         }
       />
       <section className="panel">
+        <div className="tabs-row">
+          <div className="tabs" role="group" aria-label="Profile lists">
+            {[
+              { other: false, label: 'Current profiles', count: currentProfiles.length },
+              { other: true, label: 'Other', count: otherProfiles.length },
+            ].map((tab) => (
+              <button
+                key={tab.label}
+                className={showOther === tab.other ? 'active' : ''}
+                aria-pressed={showOther === tab.other}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  tab.other ? next.set('tab', 'other') : next.delete('tab');
+                  setStatus('');
+                  setParams(next);
+                }}
+              >
+                {tab.label}
+                <span>{tab.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="table-toolbar">
           <SearchBox value={search} onChange={setSearch} placeholder="Search profiles…" />
-          <select
-            aria-label="Filter by profile status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">All statuses</option>
-            {[...new Set((data || []).map((p) => p.status))].sort().map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+          {!showOther && (
+            <select
+              aria-label="Filter by profile status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {[...new Set(currentProfiles.map((p) => p.status))].sort().map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          )}
           <ScopeFilters options={options} />
         </div>
         {loading ? (
@@ -219,61 +325,31 @@ export function ProfilesPage() {
           <ErrorState message={error} retry={retry} />
         ) : !rows.length ? (
           <Empty
-            title={data?.length ? 'No matching profiles' : 'No profiles yet'}
-            description="Add a profile to start linking your jobs and interviews."
+            title={
+              tabProfiles.length
+                ? 'No matching profiles'
+                : showOther
+                  ? 'No other profiles'
+                  : data?.length
+                    ? 'No current profiles'
+                    : 'No profiles yet'
+            }
+            description={
+              tabProfiles.length
+                ? 'Try another search or filter.'
+                : showOther
+                  ? 'Profiles with Deprecated, Hired, or other statuses appear here.'
+                  : data?.length
+                    ? 'Profiles with Active, Linkedin issue, or Phone issue status appear here.'
+                    : 'Add a profile to start linking your jobs and interviews.'
+            }
           />
         ) : (
-          <div className="table-scroll">
-            <table className="data-table profiles-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Owner</th>
-                  <th>Status</th>
-                  <th>Origin DL</th>
-                  <th>Hired</th>
-                  <th>Bidder use</th>
-                  <th>Interviews</th>
-                  <th>Jobs</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <Link className="text-link" to={`/profiles/${p.id}`}>
-                        {p.name}
-                      </Link>
-                    </td>
-                    <td>
-                      {p.ownerName}
-                      <small className="profile-subtext">{p.adminName}</small>
-                    </td>
-                    <td>
-                      <ProfileStatus status={p.status} />
-                    </td>
-                    <td>{p.originDl ? 'Yes' : 'No'}</td>
-                    <td>{p.hired ? 'Yes' : 'No'}</td>
-                    <td>
-                      <BidderBadge usesBidder={p.usesBidder} />
-                    </td>
-                    <td>{p.interviewCount}</td>
-                    <td>{p.jobCount}</td>
-                    <td>
-                      <button
-                        className="icon-button"
-                        aria-label={`Edit ${p.name} profile`}
-                        onClick={() => setEditor(p)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ProfileTree
+            key={JSON.stringify([search, status, params.toString()])}
+            profiles={rows}
+            onEdit={setEditor}
+          />
         )}
       </section>
       {editor && (
@@ -286,11 +362,17 @@ export function ProfilesPage() {
   );
 }
 export function ProfileStatus({ status }: { status: string }) {
-  return status.toLowerCase() === 'active' ? (
-    <Badge value="ACTIVE" />
-  ) : (
-    <span className="pill-muted">{status}</span>
-  );
+  const normalizedStatus = status.trim().toLowerCase();
+  if (normalizedStatus === 'active') return <Badge value="ACTIVE" />;
+  if (normalizedStatus === 'linkedin issue' || normalizedStatus === 'phone issue') {
+    return (
+      <span className={`badge profile-status-${normalizedStatus.replaceAll(' ', '-')}`}>
+        <i aria-hidden="true" />
+        {status}
+      </span>
+    );
+  }
+  return <span className="pill-muted">{status}</span>;
 }
 export function ProfileDetailPage() {
   const { id } = useParams();
@@ -325,7 +407,9 @@ export function ProfileDetailPage() {
           </div>
           <div>
             <dt>Hired</dt>
-            <dd>{p.hired ? 'Yes' : 'No'}</dd>
+            <dd>
+              <ProfileValueBadge value={p.hired} />
+            </dd>
           </div>
           <div>
             <dt>Uses bidder</dt>
@@ -335,7 +419,9 @@ export function ProfileDetailPage() {
           </div>
           <div>
             <dt>Origin DL</dt>
-            <dd>{p.originDl ? 'Yes' : 'No'}</dd>
+            <dd>
+              <ProfileValueBadge value={p.originDl} />
+            </dd>
           </div>
           <div>
             <dt>Date of birth</dt>
@@ -353,7 +439,7 @@ export function ProfileDetailPage() {
             <dt>Interviews</dt>
             <dd>
               <Link className="text-link" to={`/interviews?profileId=${p.id}&status=all`}>
-                {p.interviewCount} interviews
+                View interviews
               </Link>
               {' · '}
               <Link className="text-link" to={`/calendar?profileId=${p.id}`}>
@@ -365,7 +451,7 @@ export function ProfileDetailPage() {
             <dt>Jobs</dt>
             <dd>
               <Link className="text-link" to={`/jobs?profileId=${p.id}`}>
-                {p.jobCount} jobs
+                <ProfileValueBadge value={p.jobCount} /> jobs
               </Link>
             </dd>
           </div>

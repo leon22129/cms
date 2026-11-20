@@ -275,7 +275,13 @@ export function FormFooter({
     </div>
   );
 }
-export function ScopeFilters({ options }: { options: Options | null }) {
+export function ScopeFilters({
+  options,
+  ownerLabel = 'owner',
+}: {
+  options: Options | null;
+  ownerLabel?: 'owner' | 'user';
+}) {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   if (user?.role === 'USER' || !options) return null;
@@ -309,11 +315,11 @@ export function ScopeFilters({ options }: { options: Options | null }) {
         </select>
       )}
       <select
-        aria-label="Filter by owner"
+        aria-label={`Filter by ${ownerLabel}`}
         value={ownerId}
         onChange={(e) => change('ownerId', e.target.value)}
       >
-        <option value="">All owners</option>
+        <option value="">All {ownerLabel}s</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}

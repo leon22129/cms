@@ -16,6 +16,7 @@ import { checkAvailability } from '../shared/availability';
 import { pool } from './db';
 import { resetUserPassword, updateUser, updateUserAvatar } from './user-management';
 import { saveJobPayment } from './payments';
+import { dashboardActivity } from './dashboard';
 import { profileRoutes, profileOptions, assertProfileOwner, resolveJobProfile } from './profiles';
 import { trustedOrigins } from './network';
 import {
@@ -37,6 +38,7 @@ import {
 import {
   candidateSchema,
   candidateFiltersSchema,
+  dashboardFiltersSchema,
   interviewSchema,
   interviewStepSchema,
   jobSchema,
@@ -358,12 +360,15 @@ export function createApp() {
     });
   });
   app.get('/api/dashboard', async (req, res) => {
-    const filters = filtersSchema.parse(req.query);
-    const [c, i, j, u] = await Promise.all([
+    const filters = dashboardFiltersSchema.parse(req.query);
+    const timeZone = filters.timeZone || resolveTimeZone(actor(req).timeZone);
+    const date = filters.date || dateInZone(Date.now(), timeZone);
+    const [c, i, j, u, activity] = await Promise.all([
       candidates(actor(req), filters),
       interviews(actor(req), filters),
       jobs(actor(req), filters),
       visibleUsers(actor(req)),
+      dashboardActivity(actor(req), filters, date, timeZone),
     ]);
     const upcoming = i.filter(
       (x) =>
@@ -371,6 +376,7 @@ export function createApp() {
         new Date(x.startsAt).getTime() + x.durationMinutes * 60_000 >= Date.now(),
     );
     res.json({
+      activity,
       stats: {
         candidates: c.length,
         verified: c.filter((x) => x.status !== 'TESTING').length,
@@ -384,10 +390,9 @@ export function createApp() {
       },
       recentCandidates: c.slice(0, 5),
       upcomingInterviews: upcoming.slice(0, 4),
-      upcomingPay: paymentReminderJobs(j, actor(req))
-        .filter((x) => x.status === 'ACTIVE')
-        .sort((a, b) => (a.nextPayDate || '').localeCompare(b.nextPayDate || ''))
-        .slice(0, 4),
+      // The client needs every scoped schedule and decision to retain overdue
+      // payments and update reminders at midnight in the viewer's timezone.
+      paymentJobs: paymentReminderJobs(j, actor(req)),
     });
   });
   app.get('/api/users', async (req, res) => {

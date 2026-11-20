@@ -1,72 +1,57 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { format } from 'date-fns';
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BriefcaseBusiness,
-  CalendarDays,
-  Check,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-  UsersRound,
-} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { BriefcaseBusiness, CalendarDays, Plus, Send, UsersRound } from 'lucide-react';
 import type { Dashboard, Options } from '../../shared/types';
-import { labels } from '../../shared/types';
-import { interviewHandlerName } from '../../shared/interviews';
-import { useAuth, useData, useTimeZone } from '../hooks';
-import { dateInZone, formatInZone, formatTime } from '../../shared/time';
+import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
+import { dateInZone } from '../../shared/time';
 import { queryString } from '../api';
-import {
-  Avatar,
-  Badge,
-  Empty,
-  ErrorState,
-  Loading,
-  MeetingLink,
-  PageHeader,
-  ScopeFilters,
-} from '../components';
+import { ErrorState, Loading, PageHeader, ScopeFilters } from '../components';
 import { CandidateForm, InterviewForm } from '../forms';
-import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
+import { DashboardActivity, interviewPeriods } from '../DashboardActivity';
+import { ProfileValueBadge } from '../ProfileValueBadge';
+import { PaymentReminders } from '../PaymentReminders';
 
 export function DashboardPage() {
   const { user } = useAuth();
   const timeZone = useTimeZone();
+  const today = dateInZone(useCurrentTime(), timeZone);
+  const [period, setPeriod] = useState<keyof typeof interviewPeriods>('day');
   const [params] = useSearchParams();
   const filters = queryString({
     adminId: params.get('adminId') || undefined,
     ownerId: params.get('ownerId') || undefined,
+    date: today,
+    timeZone,
   });
   const { data, loading, error, retry } = useData<Dashboard>(`/dashboard${filters}`);
   const { data: options } = useData<Options>('/options');
   const [add, setAdd] = useState<'candidate' | 'interview' | null>(null);
+  const activity = data?.activity.users || [];
   const stats = [
     {
-      label: 'Total candidates',
-      value: data?.stats.candidates,
-      icon: UsersRound,
+      label: "Today's bids",
+      value: activity.reduce((sum, row) => sum + row.bidsToday, 0),
+      icon: Send,
       color: 'green',
-      note: 'People in your talent network',
+      note: 'Total bids entered for today',
     },
     {
-      label: 'Verified talent',
-      value: data?.stats.verified,
-      icon: ShieldCheck,
-      color: 'purple',
-      note: 'Ready for the next opportunity',
-    },
-    {
-      label: 'Upcoming interviews',
-      value: data?.stats.interviews,
+      label: interviewPeriods[period].label,
+      value: activity.reduce((sum, row) => sum + row[interviewPeriods[period].key], 0),
       icon: CalendarDays,
+      color: 'purple',
+      note: interviewPeriods[period].note,
+    },
+    {
+      label: 'Users in view',
+      value: activity.length,
+      icon: UsersRound,
       color: 'orange',
-      note: 'Conversations on the calendar',
+      note: 'Users included in the current filters',
     },
     {
       label: 'Active placements',
-      value: data?.stats.activeJobs,
+      value: data?.stats.activeJobs || 0,
       icon: BriefcaseBusiness,
       color: 'blue',
       note: 'Great people doing great work',
@@ -77,7 +62,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="YOUR WORKSPACE, AT A GLANCE"
         title={`Welcome back, ${user!.name.split(' ')[0]}.`}
-        description="A fresh look at your people, plans, and possibilities."
+        description="Today's bids, interview activity, and payment reminders for your team."
         actions={
           <>
             <button className="btn btn-secondary" onClick={() => setAdd('interview')}>
@@ -94,9 +79,9 @@ export function DashboardPage() {
       <div className="overview-filter-row">
         <span className="live-label">
           <span />
-          Your talent overview
+          Your activity overview
         </span>
-        <ScopeFilters options={options} />
+        <ScopeFilters options={options} ownerLabel="user" />
       </div>
       {loading ? (
         <Loading />
@@ -105,7 +90,7 @@ export function DashboardPage() {
       ) : (
         data && (
           <>
-            <div className="stat-grid">
+            <div className="stat-grid dashboard-stats">
               {stats.map(({ label, value, icon: Icon, color, note }) => (
                 <div className="stat-card" key={label}>
                   <div className="stat-top">
@@ -114,214 +99,19 @@ export function DashboardPage() {
                       <Icon size={19} />
                     </span>
                   </div>
-                  <strong className="stat-value">{value}</strong>
+                  <strong className="stat-value">
+                    <ProfileValueBadge value={value} />
+                  </strong>
                   <div className="stat-note">{note}</div>
                 </div>
               ))}
             </div>
-            <ProfileAnalyticsPanel dashboard />
-            <div className="overview-middle">
-              <section className="panel pipeline-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h2>Candidate pipeline</h2>
-                    <p>A little progress, every day.</p>
-                  </div>
-                  <span className="pill-muted">{data.stats.candidates} total</span>
-                </div>
-                <div className="pipeline-bar">
-                  {[
-                    { n: data.pipeline.inInterview, color: 'interview' },
-                    { n: data.pipeline.hired, color: 'hired' },
-                  ].map(({ n, color }) => (
-                    <span
-                      key={color}
-                      className={color}
-                      style={{ flex: n || (data.stats.candidates ? 0 : 1) }}
-                    />
-                  ))}
-                </div>
-                <div className="pipeline-legend">
-                  {[
-                    { label: 'In interview', n: data.pipeline.inInterview, color: 'interview' },
-                    { label: 'Hired', n: data.pipeline.hired, color: 'hired' },
-                  ].map(({ label, n, color }) => (
-                    <div key={label}>
-                      <span className={`legend-dot ${color}`} />
-                      <span>{label}</span>
-                      <strong>{n}</strong>
-                      <small>
-                        {data.stats.candidates ? Math.round((n / data.stats.candidates) * 100) : 0}%
-                      </small>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-            <div className="overview-bottom">
-              <section className="panel recent-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h2>
-                      Recent candidates{' '}
-                      <span className="count-bubble">{data.stats.candidates}</span>
-                    </h2>
-                    <p>New faces. Fresh potential.</p>
-                  </div>
-                  <Link to={`/candidates${filters}`} className="text-link">
-                    View all <ArrowRight size={14} />
-                  </Link>
-                </div>
-                {data.recentCandidates.length ? (
-                  <div className="table-scroll">
-                    <table className="data-table compact-table">
-                      <thead>
-                        <tr>
-                          <th>Candidate</th>
-                          <th>Verification</th>
-                          <th>Job status</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.recentCandidates.map((c) => (
-                          <tr key={c.id}>
-                            <td>
-                              <div className="person-cell">
-                                <Avatar name={c.name} photo={c.photo} />
-                                <div>
-                                  <strong>{c.name}</strong>
-                                  <small>{c.position}</small>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <Badge value={c.status} />
-                            </td>
-                            <td>
-                              <Badge value={c.jobStatus} />
-                            </td>
-                            <td>
-                              <Link
-                                className="icon-button"
-                                aria-label={`View ${c.name}`}
-                                to={`/candidates?q=${encodeURIComponent(c.name)}`}
-                              >
-                                <ArrowUpRight size={16} />
-                              </Link>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <Empty
-                    title="Your network starts here"
-                    description="Add your first candidate and open the door to new possibilities."
-                    action={
-                      <button
-                        className="btn btn-secondary btn-small"
-                        onClick={() => setAdd('candidate')}
-                      >
-                        <Plus size={14} />
-                        Add candidate
-                      </button>
-                    }
-                  />
-                )}
-              </section>
-              <section className="panel upcoming-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h2>Up next</h2>
-                    <p>Make every conversation count.</p>
-                  </div>
-                  <Link
-                    to={`/calendar${filters}`}
-                    className="icon-button"
-                    aria-label="Open calendar"
-                  >
-                    <ArrowUpRight size={18} />
-                  </Link>
-                </div>
-                {data.upcomingInterviews.length ? (
-                  <div className="upcoming-list">
-                    {data.upcomingInterviews.map((i) => (
-                      <div className="upcoming-item" key={i.id}>
-                        <div className="date-block">
-                          <span>{formatInZone(i.startsAt, timeZone, { month: 'short' })}</span>
-                          <strong>{formatInZone(i.startsAt, timeZone, { day: '2-digit' })}</strong>
-                        </div>
-                        <div className="upcoming-info">
-                          <Link
-                            to={`/calendar?${new URLSearchParams({ date: dateInZone(i.startsAt, timeZone), ownerId: i.ownerId })}`}
-                          >
-                            <strong>{i.name}</strong>
-                          </Link>
-                          <span>
-                            {interviewHandlerName(i)} <i>·</i> {formatTime(i.startsAt, timeZone)}
-                          </span>
-                          <MeetingLink url={i.meetingUrl} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <Empty
-                    title="A little breathing room"
-                    description="Your upcoming interviews will appear here."
-                    action={
-                      <button className="text-button" onClick={() => setAdd('interview')}>
-                        Schedule a conversation <ArrowRight size={14} />
-                      </button>
-                    }
-                  />
-                )}
-                <Link to={`/calendar${filters}`} className="panel-bottom-link">
-                  Open your calendar <ArrowRight size={15} />
-                </Link>
-              </section>
-            </div>
-            {data.upcomingPay.length > 0 && (
-              <section className="panel pay-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h2>Upcoming pay dates</h2>
-                    <p>
-                      Upcoming paydays for {user!.role === 'SUPER_ADMIN' ? 'all jobs' : 'your jobs'}
-                      .
-                    </p>
-                  </div>
-                  <Link to={`/jobs${filters}`} className="text-link">
-                    All jobs <ArrowRight size={14} />
-                  </Link>
-                </div>
-                <div className="pay-cards">
-                  {data.upcomingPay.map((j) => (
-                    <Link
-                      to={`/jobs?q=${encodeURIComponent(j.company)}`}
-                      className="pay-card"
-                      key={j.id}
-                    >
-                      <span className="company-monogram">{j.company.slice(0, 1)}</span>
-                      <div>
-                        <strong>{j.company}</strong>
-                        {j.profileName && <small>Profile: {j.profileName}</small>}
-                        <small>
-                          {j.ownerName} · {labels[j.payFrequency]}
-                        </small>
-                      </div>
-                      <span>
-                        {j.nextPayDate
-                          ? format(new Date(`${j.nextPayDate}T12:00:00`), 'MMM d')
-                          : '—'}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            )}
+            <DashboardActivity
+              activity={data.activity}
+              period={period}
+              onPeriodChange={setPeriod}
+            />
+            <PaymentReminders jobs={data.paymentJobs} today={today} timeZone={timeZone} />
           </>
         )
       )}

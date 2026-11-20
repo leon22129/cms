@@ -189,6 +189,10 @@ export const candidateFiltersSchema = filtersSchema.extend({
   countDate: date.optional(),
   timeZone: z.string().max(100).refine(isTimeZone, 'Choose a valid timezone.').optional(),
 });
+export const dashboardFiltersSchema = filtersSchema.extend({
+  date: date.optional(),
+  timeZone: z.string().max(100).refine(isTimeZone, 'Choose a valid timezone.').optional(),
+});
 export const interviewFiltersSchema = filtersSchema.extend({
   profileId: uuid.optional(),
   candidateId: uuid.optional(),

@@ -83,6 +83,20 @@ test(
       const withImage = (await db.query('SELECT * FROM jobs WHERE id=$1', [id])).rows[0];
       for (const key of Object.keys(weekly)) assert.deepEqual(withImage[key], weekly[key]);
       assert.equal(withImage.photo, '');
+      await db.query(
+        await readFile(
+          path.join(migrations, '20261120000000_payment_tracking_start', 'migration.sql'),
+          'utf8',
+        ),
+      );
+      const withTracking = (
+        await db.query(
+          "SELECT *, to_char(payment_tracking_start_date, 'YYYY-MM-DD') AS tracking_date FROM jobs WHERE id=$1",
+          [id],
+        )
+      ).rows[0];
+      for (const key of Object.keys(withImage)) assert.deepEqual(withTracking[key], withImage[key]);
+      assert.equal(withTracking.tracking_date, '2026-11-16');
     } finally {
       await db.query('ROLLBACK');
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

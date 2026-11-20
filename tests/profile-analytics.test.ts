@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProfileAnalytics, metrics } from '../shared/profile-analytics';
 const profiles = [
-  { id: 'a', name: 'Same name', ownerName: 'One', usesBidder: true },
-  { id: 'b', name: 'Same name', ownerName: 'Two', usesBidder: false },
-  { id: 'empty', name: 'No activity', ownerName: 'One', usesBidder: false },
+  { id: 'a', name: 'Same name', ownerId: 'owner-a', ownerName: 'One', usesBidder: true },
+  { id: 'b', name: 'Same name', ownerId: 'owner-b', ownerName: 'Two', usesBidder: false },
+  { id: 'empty', name: 'No activity', ownerId: 'owner-a', ownerName: 'One', usesBidder: false },
 ];
 const facts = [
   { profileId: 'a', date: '2026-12-31', bids: 10, interviews: 0 },
@@ -27,6 +27,10 @@ test('profile analytics aggregate counts before calculating rates and preserve z
     ],
   );
   assert.equal(result.totals.schedulingRate, 10);
+  assert.deepEqual(
+    result.profiles.map((profile) => profile.ownerId),
+    ['owner-a', 'owner-b', 'owner-a'],
+  );
   assert.equal(result.totals.bidsPerInterview, 10);
   assert.equal(metrics(0, 2).schedulingRate, null);
   assert.equal(metrics(10, 0).bidsPerInterview, null);

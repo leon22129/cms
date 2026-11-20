@@ -30,6 +30,7 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
   to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note,
+  to_char(j.payment_tracking_start_date, 'YYYY-MM-DD') AS "paymentTrackingStartDate",
   COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'payDate', to_char(p.pay_date, 'YYYY-MM-DD'), 'status', p.status,
     'updatedAt', p.updated_at, 'updatedByName', reviewer.name

@@ -39,6 +39,7 @@ type Schedule = {
   payDay2: number | null;
   payAnchor: string | null;
   startDate?: string;
+  paymentTrackingStartDate?: string;
 };
 const dayMs = 86_400_000;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
@@ -80,7 +81,8 @@ export function nextUnconfirmedPayDate(
   const confirmed = new Set(
     job.payments.filter((p) => p.status === 'CONFIRMED').map((p) => p.payDate),
   );
-  let next = nextPayDate(job, from);
+  const trackingFrom = job.paymentTrackingStartDate;
+  let next = nextPayDate(job, trackingFrom && trackingFrom > from ? trackingFrom : from);
   while (next && confirmed.has(next)) {
     next = nextPayDate(job, iso(new Date(Date.parse(`${next}T00:00:00Z`) + dayMs)));
   }
@@ -94,11 +96,40 @@ export type PaymentReminder = {
   tone: PaydayAlert['tone'] | 'rejected';
 };
 
+/** Keep failures first, then surface dates closest to today ahead of old backlogs. */
+export function comparePaymentReminders(a: PaymentReminder, b: PaymentReminder, today: string) {
+  const rejected = Number(b.status === 'REJECTED') - Number(a.status === 'REJECTED');
+  if (rejected) return rejected;
+  if (a.status === 'REJECTED') return a.payDate.localeCompare(b.payDate);
+  const current = Date.parse(`${today}T00:00:00Z`);
+  const distance = (date: string) => Math.abs(Date.parse(`${date}T00:00:00Z`) - current);
+  return distance(a.payDate) - distance(b.payDate) || a.payDate.localeCompare(b.payDate);
+}
+
+/** Summarize an unresolved due payment before the job's upcoming payment. */
+export function primaryPaymentReminder(
+  reminders: PaymentReminder[],
+  today: string,
+): PaymentReminder | undefined {
+  const ordered = [...reminders].sort((a, b) => comparePaymentReminders(a, b, today));
+  return (
+    ordered.find((payment) => payment.status === 'REJECTED' || payment.payDate <= today) ||
+    ordered[0]
+  );
+}
+
 /** Confirmations are visible for their review day; the saved decision still applies afterward. */
-export function confirmedPaymentsForDay(payments: JobPayment[], today: string, timeZone: string) {
+export function confirmedPaymentsForDay(
+  payments: JobPayment[],
+  today: string,
+  timeZone: string,
+  trackingFrom?: string,
+) {
   return payments.filter(
     (payment) =>
-      payment.status === 'CONFIRMED' && dateInZone(payment.updatedAt, timeZone) === today,
+      payment.status === 'CONFIRMED' &&
+      (!trackingFrom || payment.payDate >= trackingFrom) &&
+      dateInZone(payment.updatedAt, timeZone) === today,
   );
 }
 
@@ -106,9 +137,13 @@ export function paymentReminders(
   job: Schedule & Pick<Job, 'payments' | 'status' | 'startDate'>,
   today: string,
 ): PaymentReminder[] {
+  const trackingFrom = job.paymentTrackingStartDate;
   // Rejected payments remain actionable even after their due date or a schedule/status edit.
   const reminders: PaymentReminder[] = job.payments
-    .filter((payment) => payment.status === 'REJECTED')
+    .filter(
+      (payment) =>
+        payment.status === 'REJECTED' && (!trackingFrom || payment.payDate >= trackingFrom),
+    )
     .map((payment) => ({
       payDate: payment.payDate,
       status: 'REJECTED',
@@ -116,10 +151,11 @@ export function paymentReminders(
       tone: 'rejected',
     }));
   // Pending payments have no saved decision. Recover every missed payday from the
-  // schedule instead of dropping it when today's date advances past it.
+  // schedule starting at the saved tracking baseline. The baseline never moves
+  // with the current week, so an unpaid date stays due until confirmed.
   if (job.status === 'ACTIVE' && validDateKey(today) && validDateKey(job.startDate)) {
     const decided = new Set(job.payments.map((payment) => payment.payDate));
-    let due = nextPayDate(job, job.startDate);
+    let due = nextPayDate(job, trackingFrom || job.startDate);
     while (due && due < today) {
       const alert = paydayAlert({ status: job.status, nextPayDate: due }, today);
       if (alert && !decided.has(due))

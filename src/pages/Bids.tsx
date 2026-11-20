@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, CircleDashed, ContactRound, Pencil, Plus } from 'lucide-react';
 import type { BidEntry, Options } from '../../shared/types';
-import { dateInZone, validDateKey } from '../../shared/time';
+import { dateInZone, formatDate, validDateKey } from '../../shared/time';
 import { api, queryString, refreshData } from '../api';
-import { useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
+import { useAuth, useCurrentTime, useData, useTimeZone, useToast } from '../hooks';
 import {
   Empty,
   ErrorState,
@@ -17,8 +17,10 @@ import {
   submitHandler,
 } from '../components';
 import { ProfileAnalyticsPanel } from '../ProfileAnalytics';
+import { ProfileOwnerTree } from '../ProfileOwnerTree';
+import { ProfileValueBadge } from '../ProfileValueBadge';
 import { ProfileStatus } from './Profiles';
-import { BidderBadge, BidderFilter, bidderClass, bidderLabel } from '../BidderStatus';
+import { BidderBadge, BidderFilter } from '../BidderStatus';
 
 function BidForm({
   entry,
@@ -29,6 +31,7 @@ function BidForm({
   onClose: () => void;
   onSaved: (date: string) => void;
 }) {
+  const { user } = useAuth();
   const [date, setDate] = useState(entry.date);
   const [draft, setDraft] = useState<{ date: string; count: string } | null>(null);
   const {
@@ -42,7 +45,8 @@ function BidForm({
     !loading &&
     !loadError &&
     selectedEntry?.date === date &&
-    selectedEntry.status.toLowerCase() === 'active';
+    selectedEntry.ownerId === user?.id &&
+    selectedEntry.status.trim().toLowerCase() === 'active';
   const count = draft?.date === date ? draft.count : String(selectedEntry?.count ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -131,7 +135,120 @@ function BidForm({
     </Modal>
   );
 }
-export function BidsPage() {
+function DailyBidTree({
+  entries,
+  date,
+  usesBidder,
+  onEdit,
+}: {
+  entries: BidEntry[];
+  date: string;
+  usesBidder?: string;
+  onEdit: (entry: BidEntry) => void;
+}) {
+  const { user } = useAuth();
+  return (
+    <ProfileOwnerTree
+      profiles={entries.map((entry) => ({ ...entry, id: entry.profileId }))}
+      label="Daily bids by owner"
+      ownerDetail={(owned) => (
+        <span>
+          Bids{' '}
+          <ProfileValueBadge
+            value={owned.reduce((total, entry) => total + (entry.count ?? 0), 0)}
+          />
+        </span>
+      )}
+      renderProfile={(entry) => (
+        <div className="profile-tree-row bid-tree-row">
+          <div className="profile-tree-name">
+            <ContactRound size={18} aria-hidden="true" />
+            <div>
+              <Link className="text-link" to={`/profiles/${entry.profileId}`}>
+                {entry.profileName}
+              </Link>
+              <span className="profile-tree-badges">
+                <ProfileStatus status={entry.status} />
+                <BidderBadge usesBidder={entry.usesBidder} />
+              </span>
+            </div>
+          </div>
+          <dl className="profile-tree-facts bid-tree-facts">
+            <div>
+              <dt>Bid count</dt>
+              <dd>
+                <ProfileValueBadge value={entry.count ?? 0} />
+              </dd>
+            </div>
+            <div>
+              <dt>Entry status</dt>
+              <dd>
+                <span
+                  className={`badge bid-entry-status ${entry.count === null ? 'bid-not-entered' : 'bid-entered'}`}
+                >
+                  {entry.count === null ? (
+                    <CircleDashed size={12} aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                  )}
+                  {entry.count === null ? 'Not entered' : 'Entered'}
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <div className="bid-tree-action">
+            {entry.ownerId === user?.id && entry.status.trim().toLowerCase() === 'active' ? (
+              <button
+                className="btn btn-secondary btn-small"
+                aria-label={`${entry.count === null ? 'Add' : 'Edit'} bids for ${entry.profileName}`}
+                onClick={() => onEdit(entry)}
+              >
+                {entry.count === null ? <Plus size={16} /> : <Pencil size={16} />}{' '}
+                {entry.count === null ? 'Add bids' : 'Edit'}
+              </button>
+            ) : (
+              <span className="pill-muted">
+                {entry.status.trim().toLowerCase() === 'active' ? 'View only' : 'History'}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      footer={
+        <dl className="profile-tree-totals" aria-label="Daily bid totals">
+          <div>
+            <dt>Total for {date}</dt>
+            <dd>
+              <ProfileValueBadge
+                value={entries.reduce((total, entry) => total + (entry.count ?? 0), 0)}
+              />{' '}
+              bids
+            </dd>
+          </div>
+          {[true, false]
+            .filter((group) => usesBidder === undefined || String(group) === usesBidder)
+            .map((group) => (
+              <div key={String(group)} data-bidder-use={String(group)}>
+                <dt>
+                  <BidderBadge usesBidder={group} />
+                </dt>
+                <dd>
+                  <ProfileValueBadge
+                    value={entries
+                      .filter((entry) => entry.usesBidder === group)
+                      .reduce((total, entry) => total + (entry.count ?? 0), 0)}
+                  />{' '}
+                  bids
+                </dd>
+              </div>
+            ))}
+        </dl>
+      }
+    />
+  );
+}
+
+function DailyBidsSection() {
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
   const [selectedDate, setDate] = useState<string | null>(null);
@@ -145,16 +262,29 @@ export function BidsPage() {
   const [entry, setEntry] = useState<BidEntry | null>(null);
   return (
     <>
-      <PageHeader
-        title="Bids"
-        description="Record each active profile's daily bid count, then compare its interview activity."
-      />
       <section className="panel daily-bids">
+        <div className="panel-heading">
+          <div>
+            <h2>{date === today ? "Today's bids" : 'Daily bids'}</h2>
+            <p>
+              {formatDate(date, { month: 'long', day: 'numeric', year: 'numeric' })} · {timeZone}
+            </p>
+            <p>Each profile shows its saved daily total and whether an entry has been recorded.</p>
+          </div>
+        </div>
         <div className="table-toolbar">
           <Field label="Bid date">
-            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            <input
+              type="date"
+              required
+              value={date}
+              onChange={(e) => {
+                if (validDateKey(e.target.value))
+                  setDate(e.target.value === today ? null : e.target.value);
+              }}
+            />
           </Field>
-          <button type="button" className="date-shortcut" onClick={() => setDate(today)}>
+          <button type="button" className="date-shortcut" onClick={() => setDate(null)}>
             Today
           </button>
           <ScopeFilters options={options} />
@@ -175,98 +305,50 @@ export function BidsPage() {
             }
           />
         ) : (
-          <>
-            <div className="table-scroll">
-              <table className="data-table bids-table">
-                <thead>
-                  <tr>
-                    <th>Profile</th>
-                    <th>Owner</th>
-                    <th>Status</th>
-                    <th>Bid count</th>
-                    <th />
-                  </tr>
-                </thead>
-                {[true, false]
-                  .filter((value) => usesBidder === undefined || String(value) === usesBidder)
-                  .map((group) => (
-                    <tbody key={String(group)} data-bidder-use={String(group)}>
-                      <tr className={`bidder-group-heading ${bidderClass(group)}`}>
-                        <th colSpan={3}>
-                          <BidderBadge usesBidder={group} /> ·{' '}
-                          {data.filter((p) => p.usesBidder === group).length} profiles
-                        </th>
-                        <th colSpan={2}>
-                          {data
-                            .filter((p) => p.usesBidder === group)
-                            .reduce((n, p) => n + (p.count || 0), 0)
-                            .toLocaleString()}{' '}
-                          bids
-                        </th>
-                      </tr>
-                      {data
-                        .filter((p) => p.usesBidder === group)
-                        .map((p) => (
-                          <tr key={p.profileId}>
-                            <td>
-                              <Link className="text-link" to={`/profiles/${p.profileId}`}>
-                                {p.profileName}
-                              </Link>
-                            </td>
-                            <td>{p.ownerName}</td>
-                            <td>
-                              <ProfileStatus status={p.status} />
-                            </td>
-                            <td>{p.count === null ? 'Not entered' : p.count.toLocaleString()}</td>
-                            <td>
-                              {p.status.toLowerCase() === 'active' ? (
-                                <button
-                                  className="btn btn-secondary btn-small"
-                                  aria-label={`${p.count === null ? 'Add' : 'Edit'} bids for ${p.profileName}`}
-                                  onClick={() => setEntry(p)}
-                                >
-                                  {p.count === null ? <Plus size={16} /> : <Pencil size={16} />}{' '}
-                                  {p.count === null ? 'Add bids' : 'Edit'}
-                                </button>
-                              ) : (
-                                <span className="muted">History</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      {!data.some((p) => p.usesBidder === group) && (
-                        <tr>
-                          <td colSpan={5} className="muted">
-                            No profiles {group ? 'using a bidder' : 'without a bidder'} for this
-                            date.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  ))}
-                <tfoot>
-                  <tr>
-                    <th colSpan={3}>Total for {date}</th>
-                    <th>{data.reduce((n, p) => n + (p.count || 0), 0).toLocaleString()}</th>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </>
+          <DailyBidTree
+            key={JSON.stringify([date, params.toString()])}
+            entries={data}
+            date={date}
+            usesBidder={usesBidder}
+            onEdit={setEntry}
+          />
         )}
       </section>
-      <ProfileAnalyticsPanel showScope={false} />
       {entry && (
         <BidForm
           entry={entry}
           onClose={() => setEntry(null)}
           onSaved={(savedDate) => {
-            setDate(savedDate);
+            setDate(savedDate === today ? null : savedDate);
             setEntry(null);
           }}
         />
       )}
+    </>
+  );
+}
+
+export function BidsPage() {
+  const { user } = useAuth();
+  const reportOnly = user?.role === 'SUPER_ADMIN';
+  return (
+    <>
+      <PageHeader
+        title="Bids"
+        description={
+          reportOnly
+            ? "Review today's bid and interview counts across profiles and teams."
+            : "Check today's saved counts and enter bids for your own active profiles."
+        }
+      />
+      {!reportOnly && <DailyBidsSection />}
+      <ProfileAnalyticsPanel
+        showScope={reportOnly}
+        showBidderFilter={reportOnly}
+        initialPeriod="day"
+        title="Bid & interview counts"
+        layout="tree"
+      />
     </>
   );
 }

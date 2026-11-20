@@ -6,6 +6,7 @@ import pg from 'pg';
 import supertest from 'supertest';
 import type { Express } from 'express';
 import type { CandidateWithInterviewCounts } from '../shared/types';
+import { dateInZone } from '../shared/time';
 import type { seedDemo as seedType } from '../server/demo-data';
 import { gifData, largeSvgData } from './helpers/image-fixtures';
 
@@ -175,6 +176,8 @@ check(
       const bid = { profileId, date: '2026-11-18', count: 20, expectedCount: null };
       await put(userA2, '/api/bids', bid).expect(404);
       await put(userB, '/api/bids', bid).expect(404);
+      await put(adminA, '/api/bids', bid).expect(403);
+      await put(root, '/api/bids', bid).expect(403);
       for (const count of [-1, 1.5, 1000001])
         await put(userA, '/api/bids', { ...bid, count }).expect(400);
       await put(userA, '/api/bids', { ...bid, date: '2026-02-30' }).expect(400);
@@ -187,7 +190,9 @@ check(
       const saved = (await userA.agent.get('/api/bids?date=2026-11-18')).body.find(
         (b: { profileId: string }) => b.profileId === profileId,
       );
-      await put(adminA, '/api/bids', { ...bid, expectedCount: saved.count }).expect(200);
+      await put(adminA, '/api/bids', { ...bid, expectedCount: saved.count }).expect(403);
+      await put(root, '/api/bids', { ...bid, expectedCount: saved.count }).expect(403);
+      await put(userA, '/api/bids', { ...bid, expectedCount: saved.count }).expect(200);
       await put(userA, '/api/bids', { ...bid, date: '2026-11-19', count: 10 }).expect(200);
       await put(userA, '/api/bids', { ...bid, profileId: profileIds[1], count: 12 }).expect(200);
       for (const usesBidder of ['true', 'false']) {
@@ -199,6 +204,7 @@ check(
           [profileIds[usesBidder === 'true' ? 0 : 1]],
         );
         assert.equal(rows[0].usesBidder, usesBidder === 'true');
+        assert.equal(rows[0].ownerId, ids.userA);
       }
       await userA.agent.get('/api/bids?date=2026-11-18&usesBidder=invalid').expect(400);
       for (const [startsAt, status] of [
@@ -268,6 +274,7 @@ check(
           bidsPerInterview: 10,
         });
         assert.equal(result.body.profiles[0].name, 'Renamed profile');
+        assert.equal(result.body.profiles[0].ownerId, ids.userA);
         assert.equal(result.body.profiles[0].usesBidder, true);
         assert.equal(result.body.profiles[0].bids, 20);
         assert.equal('bidderGroups' in result.body, false);
@@ -287,6 +294,106 @@ check(
         assert.equal(filtered.profiles.length, 1);
       }
       assert.equal((await analytics(userA, { usesBidder: 'false' })).body.profiles.length, 0);
+      // Overview sums all profiles by owner and also includes unlinked interviews.
+      interviewIds.push(
+        (
+          await post(userA, '/api/interviews', {
+            ...interviewData(null, ids.userA),
+            profileId: null,
+            startsAt: '2026-11-18T16:00:00Z',
+          }).expect(201)
+        ).body.id,
+      );
+      const overviewPath = '/api/dashboard?date=2026-11-18&timeZone=America%2FNew_York';
+      for (const startsAt of [
+        '2026-11-01T03:59:59Z',
+        '2026-11-01T04:00:00Z',
+        '2026-12-01T04:59:59Z',
+        '2026-12-01T05:00:00Z',
+      ]) {
+        interviewIds.push(
+          (
+            await post(userA, '/api/interviews', {
+              ...interviewData(null, ids.userA),
+              profileId: null,
+              startsAt,
+            }).expect(201)
+          ).body.id,
+        );
+      }
+      for (const login of [userA, adminA, root]) {
+        const overview = (await login.agent.get(`${overviewPath}&ownerId=${ids.userA}`).expect(200))
+          .body.activity;
+        assert.equal(overview.date, '2026-11-18');
+        assert.equal(overview.weekFrom, '2026-11-16');
+        assert.equal(overview.weekTo, '2026-11-22');
+        assert.equal(overview.monthFrom, '2026-11-01');
+        assert.equal(overview.monthTo, '2026-11-30');
+        assert.equal(overview.timeZone, 'America/New_York');
+        assert.equal(overview.users.length, 1);
+        const row = overview.users[0];
+        assert.equal(row.ownerId, ids.userA);
+        assert.equal(row.bidsToday, 32);
+        const meetings = (
+          await login.agent.get(`/api/interviews?ownerId=${ids.userA}`).expect(200)
+        ).body.filter((i: { status: string }) => i.status !== 'CANCELLED');
+        const dates = meetings.map((i: { startsAt: string }) =>
+          dateInZone(i.startsAt, 'America/New_York'),
+        );
+        assert.equal(
+          row.interviewsToday,
+          dates.filter((date: string) => date === '2026-11-18').length,
+        );
+        assert.equal(
+          row.interviewsWeek,
+          dates.filter((date: string) => date >= '2026-11-16' && date <= '2026-11-22').length,
+        );
+        assert.ok(row.interviewsToday >= 3);
+        assert.equal(
+          row.interviewsMonth,
+          dates.filter((date: string) => date >= '2026-11-01' && date <= '2026-11-30').length,
+        );
+      }
+      // Calendar weeks can cross month boundaries; both ranges must stay complete.
+      for (const date of ['2026-11-01', '2026-11-30', '2026-12-01']) {
+        const overview = (
+          await userA.agent
+            .get(`/api/dashboard?date=${date}&timeZone=America%2FNew_York`)
+            .expect(200)
+        ).body.activity;
+        const dates = (await userA.agent.get('/api/interviews').expect(200)).body
+          .filter((i: { status: string }) => i.status !== 'CANCELLED')
+          .map((i: { startsAt: string }) => dateInZone(i.startsAt, 'America/New_York'));
+        assert.equal(
+          overview.users[0].interviewsWeek,
+          dates.filter((d: string) => d >= overview.weekFrom && d <= overview.weekTo).length,
+        );
+        assert.equal(
+          overview.users[0].interviewsMonth,
+          dates.filter((d: string) => d >= overview.monthFrom && d <= overview.monthTo).length,
+        );
+      }
+      for (const login of [userA2, userB]) {
+        assert.deepEqual(
+          (await login.agent.get(`${overviewPath}&ownerId=${ids.userA}`).expect(200)).body.activity
+            .users,
+          [],
+        );
+      }
+      assert.deepEqual(
+        (await adminA.agent.get(`${overviewPath}&adminId=${ids.adminB}`).expect(200)).body.activity
+          .users,
+        [],
+      );
+      const peerActivity = (await userA2.agent.get(overviewPath).expect(200)).body.activity.users;
+      assert.equal(peerActivity.length, 1);
+      assert.equal(peerActivity[0].ownerId, ids.userA2);
+      assert.equal(peerActivity[0].bidsToday, 0);
+      const adminActivity = (await adminA.agent.get(overviewPath).expect(200)).body.activity.users;
+      assert.ok(adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.adminA));
+      assert.ok(!adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.userB));
+      await root.agent.get('/api/dashboard?date=2026-02-30').expect(400);
+      await root.agent.get('/api/dashboard?timeZone=Invalid%2FZone').expect(400);
       await analytics(root, { usesBidder: 'invalid' }).expect(400);
       await put(userA, `/api/profiles/${profileId}`, {
         ...input,
@@ -735,13 +842,13 @@ check(
       jobIds.push(j);
       const adminOverview = (await adminA.agent.get('/api/dashboard').expect(200)).body;
       assert.deepEqual(
-        adminOverview.upcomingPay.map((job: { id: string }) => job.id),
+        adminOverview.paymentJobs.map((job: { id: string }) => job.id),
         [j],
       );
       assert.ok((await adminA.agent.get('/api/jobs').expect(200)).body.length > 1);
       assert.deepEqual(
         (await adminA.agent.get(`/api/dashboard?ownerId=${ids.userA}`).expect(200)).body
-          .upcomingPay,
+          .paymentJobs,
         [],
       );
       for (const login of [adminA, root]) {
@@ -766,7 +873,7 @@ check(
         ).body;
         assert.equal(dashboard.stats.candidates, 1);
         assert.equal(dashboard.stats.activeJobs, 1);
-        assert.equal(dashboard.upcomingPay[0].id, j);
+        assert.equal(dashboard.paymentJobs[0].id, j);
       }
       const options = (await adminA.agent.get('/api/options').expect(200)).body;
       assert.ok(options.admins.some((member: { id: string }) => member.id === ids.adminA));
@@ -1692,6 +1799,53 @@ check('jobs reject cross-team candidates and preserve validated payroll schedule
     .expect(200);
 });
 check(
+  'dashboard retains every payment schedule and unresolved rejection within the viewer scope',
+  async () => {
+    const created: string[] = [];
+    const input = {
+      ...jobData(null, ids.userA),
+      payFrequency: 'BI_WEEKLY',
+      payAnchor: '2026-11-19',
+    };
+    try {
+      for (let n = 0; n < 6; n++) {
+        created.push(
+          (await post(userA, '/api/jobs', { ...input, company: `Overdue ${n}` }).expect(201)).body
+            .id,
+        );
+      }
+      await put(root, `/api/jobs/${created[0]}/payments/2026-11-19`, {
+        status: 'REJECTED',
+        expectedStatus: 'PENDING',
+      }).expect(200);
+      await put(userA, `/api/jobs/${created[0]}`, { ...input, status: 'ENDED' }).expect(200);
+      for (const login of [root, userA]) {
+        const overview = (await login.agent.get(`/api/dashboard?ownerId=${ids.userA}`).expect(200))
+          .body;
+        const jobs = overview.paymentJobs.filter((job: { id: string }) => created.includes(job.id));
+        assert.equal(jobs.length, 6);
+        assert.ok(
+          jobs.every(
+            (job: { paymentTrackingStartDate: string }) =>
+              job.paymentTrackingStartDate === '2026-11-16',
+          ),
+        );
+        const rejected = jobs.find((job: { id: string }) => job.id === created[0]);
+        assert.equal(rejected.payments[0].status, 'REJECTED');
+        assert.equal(rejected.payments[0].payDate, '2026-11-19');
+      }
+      for (const login of [adminA, userB]) {
+        const overview = (await login.agent.get('/api/dashboard').expect(200)).body;
+        assert.ok(overview.paymentJobs.every((job: { id: string }) => !created.includes(job.id)));
+      }
+    } finally {
+      for (const id of created)
+        await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
+    }
+  },
+);
+
+check(
   'only super admins can decide payments; reads stay scoped and conflicting updates are rejected',
   async () => {
     const input = { ...jobData(null, ids.userA), payFrequency: 'WEEKLY', payAnchor: '2026-11-06' };
@@ -1908,7 +2062,7 @@ check(
       }
       const id = records[0];
       const overview = await userA.agent.get('/api/dashboard').expect(200);
-      assert.ok(overview.body.upcomingPay.some((j: { id: string }) => j.id === id));
+      assert.ok(overview.body.paymentJobs.some((j: { id: string }) => j.id === id));
       await post(userA, '/api/jobs', { ...withoutCandidate, ownerId: ids.userB }).expect(403);
       await post(adminA, '/api/jobs', { ...withoutCandidate, ownerId: ids.userB }).expect(403);
       await post(userA, '/api/jobs', { ...withoutCandidate, ownerId: undefined }).expect(400);
@@ -2442,13 +2596,13 @@ check(
         201,
       )
     ).body.id;
-    await put(root, '/api/bids', {
+    const login = await signIn('promoted@roles.example.com', pass, roleApp);
+    await put(login, '/api/bids', {
       profileId,
       date: '2026-11-18',
       count: 7,
       expectedCount: null,
     }).expect(200);
-    const login = await signIn('promoted@roles.example.com', pass, roleApp);
     const c = (
       await post(root, '/api/candidates', {
         ...candidateData(promoted),

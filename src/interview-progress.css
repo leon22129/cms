@@ -1,18 +1,74 @@
-.interview-progress-table {
-  min-width: 1050px;
-  white-space: normal;
+.interview-progress-panel .table-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
 }
-.interview-progress-table td {
-  vertical-align: top;
+.interview-progress-panel .toolbar-note {
+  flex-basis: 100%;
+  margin-left: 0;
 }
-.interview-progress-table td:first-child {
-  width: 21%;
-  min-width: 180px;
+.interview-tree .profile-branch::after {
+  top: 36px;
 }
-.interview-progress-table td:nth-child(4),
-.interview-progress-table td:nth-child(5) {
-  width: 24%;
-  min-width: 220px;
+.interview-tree .profile-branch:last-child::before {
+  height: 36px;
+}
+.interview-profile-group {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--theme-surface, #fff);
+  overflow: hidden;
+}
+.interview-profile-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  background: var(--theme-surface-subtle, #f8faf5);
+}
+.interview-profile-heading > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.interview-profile-heading h4 {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.interview-profile-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.interview-opportunities {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.interview-opportunity {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.interview-opportunity-overview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.interview-meeting-column h5 {
+  margin: 0 0 12px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .interview-opportunity-name {
   padding: 0;
@@ -31,14 +87,10 @@
   margin-top: 6px;
   line-height: 1.5;
 }
-.interview-progress-table .interview-history-link {
+.interview-opportunity .interview-history-link {
   display: block;
   text-align: left;
-  margin-top: 12px;
   font-size: 11px;
-}
-.interview-progress-table .person-cell small {
-  white-space: normal;
 }
 .interview-progress-status {
   display: inline-block;
@@ -63,8 +115,9 @@
   background: var(--theme-amber-soft, #fbf2dc);
 }
 .interview-progress-step {
-  margin-top: 8px;
+  margin: 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .interview-meeting-summary {
   display: flex;
@@ -150,44 +203,19 @@
   align-items: center;
   gap: 6px;
 }
-@media (max-width: 760px) {
-  .interview-progress-table,
-  .interview-progress-table tbody {
-    display: block;
-    min-width: 0;
-  }
-  .interview-progress-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .interview-progress-table tbody tr {
-    display: grid;
+@media (max-width: 1100px) {
+  .interview-opportunity {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
   }
-  .interview-progress-table td:nth-child(n) {
-    display: block;
-    min-width: 0;
-    width: auto;
-    padding: 10px 16px;
-    border: 0;
-    overflow-wrap: anywhere;
-  }
-  .interview-progress-table td:first-child,
-  .interview-progress-table td:nth-child(4),
-  .interview-progress-table td:nth-child(5) {
+  .interview-opportunity-overview {
     grid-column: 1 / -1;
   }
-  .interview-progress-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--theme-muted, #64735d);
-    font-size: 11px;
-    margin-bottom: 8px;
+}
+@media (max-width: 760px) {
+  .interview-opportunity {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+    gap: 18px;
   }
   .interview-progress-panel .table-toolbar {
     align-items: stretch;
