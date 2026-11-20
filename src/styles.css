@@ -2061,6 +2061,7 @@ svg {
   background: var(--theme-amber-soft, #fff0d3);
   color: var(--theme-amber-text, #815411);
 }
+.payday-badge.overdue,
 .payday-badge.today {
   background: #bc3028;
   color: #fff;
@@ -2069,6 +2070,7 @@ svg {
   background: var(--theme-danger-soft, #f8d7d1);
   color: var(--theme-danger-text, #963e33);
 }
+.payday-alert-item.payday-overdue,
 .payday-alert-item.payday-today {
   background: var(--theme-danger-soft, #ffebe8);
   border-left-color: var(--theme-danger-border, #bc3028);
@@ -2077,18 +2079,21 @@ svg {
   background: var(--theme-danger-soft, #fff5f3);
   border-left-color: var(--theme-danger-border, #df9689);
 }
+.jobs-table tbody tr.payday-overdue,
 .jobs-table tbody tr.payday-today {
   background: var(--theme-danger-soft, #ffebe8);
 }
 .jobs-table tbody tr.payday-tomorrow {
   background: var(--theme-danger-soft, #fff5f3);
 }
+.jobs-table tbody tr.payday-overdue:hover,
 .jobs-table tbody tr.payday-today:hover {
   background: var(--theme-danger-soft, #ffdfda);
 }
 .jobs-table tbody tr.payday-tomorrow:hover {
   background: var(--theme-danger-soft, #ffebe8);
 }
+.jobs-table .payday-overdue td:first-child,
 .jobs-table .payday-today td:first-child {
   box-shadow: inset 3px 0 var(--theme-danger-border, #bc3028);
 }

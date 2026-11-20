@@ -256,7 +256,13 @@
   background: #502c29;
 }
 :root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  .payday-alert-item.payday-overdue,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .payday-alert-item.payday-today,
+:root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
+  .jobs-table
+  tbody
+  tr.payday-overdue,
 :root:is([data-theme='dark'], [data-theme='slate'], [data-theme='black'], [data-theme='grey'])
   .jobs-table
   tbody

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { confirmedPaymentsForDay, nextUnconfirmedPayDate, paymentReminders } from '../shared/pay';
 import type { JobPayment } from '../shared/types';
+import { dateInZone } from '../shared/time';
 
 const weekly = {
   payFrequency: 'WEEKLY' as const,
@@ -60,12 +61,21 @@ test('hiding an old confirmation does not restore the payment or clear unresolve
   assert.equal(nextUnconfirmedPayDate(job, '2026-11-14'), '2026-11-27');
   assert.deepEqual(paymentReminders(job, '2026-11-14'), [
     { payDate: '2026-11-06', status: 'REJECTED', label: 'Payment rejected', tone: 'rejected' },
+    {
+      payDate: '2026-11-13',
+      status: 'PENDING',
+      label: 'Payment overdue by 1 day',
+      tone: 'overdue',
+    },
   ]);
   assert.equal(job.payments[0].status, 'CONFIRMED');
 });
 
 test('confirming one payday advances to the next unpaid occurrence without confirming future weeks', () => {
-  const job = { ...weekly, payments: [decision('2026-11-13', 'CONFIRMED')] };
+  const job = {
+    ...weekly,
+    payments: [decision('2026-11-06', 'CONFIRMED'), decision('2026-11-13', 'CONFIRMED')],
+  };
   assert.equal(nextUnconfirmedPayDate(job, '2026-11-13'), '2026-11-20');
   assert.deepEqual(paymentReminders(job, '2026-11-13'), [
     { payDate: '2026-11-20', status: 'PENDING', label: 'Payment in 7 days', tone: 'soon' },
@@ -76,7 +86,10 @@ test('confirming one payday advances to the next unpaid occurrence without confi
 });
 
 test('rejected payments persist after midnight, through later cycles and schedule/status changes', () => {
-  const job = { ...weekly, payments: [decision('2026-11-13', 'REJECTED')] };
+  const job = {
+    ...weekly,
+    payments: [decision('2026-11-06', 'CONFIRMED'), decision('2026-11-13', 'REJECTED')],
+  };
   const rejected = {
     payDate: '2026-11-13',
     status: 'REJECTED',
@@ -96,7 +109,15 @@ test('rejected payments persist after midnight, through later cycles and schedul
       { ...job, payFrequency: 'MONTHLY', payDay1: 31, payAnchor: null },
       '2026-12-01',
     ),
-    [rejected],
+    [
+      rejected,
+      {
+        payDate: '2026-11-30',
+        status: 'PENDING',
+        label: 'Payment overdue by 1 day',
+        tone: 'overdue',
+      },
+    ],
   );
 });
 
@@ -128,4 +149,120 @@ test('confirmed month-end payments advance correctly across leap days and duplic
     payments: [decision('2028-02-29', 'CONFIRMED')],
   };
   assert.equal(nextUnconfirmedPayDate(schedule, '2028-02-29'), '2028-03-30');
+});
+
+test('an unconfirmed payday stays visible after midnight for every pay frequency', () => {
+  const schedules = [
+    { ...weekly, payAnchor: '2026-11-19' },
+    { ...weekly, payFrequency: 'BI_WEEKLY' as const, payAnchor: '2026-11-19' },
+    { ...weekly, payFrequency: 'MONTHLY' as const, payDay1: 19, payAnchor: null },
+    { ...weekly, payFrequency: 'SEMI_MONTHLY' as const, payDay1: 19, payDay2: 30, payAnchor: null },
+  ];
+  for (const schedule of schedules) {
+    const job = { ...schedule, payments: [] };
+    assert.deepEqual(paymentReminders(job, '2026-11-19')[0], {
+      payDate: '2026-11-19',
+      status: 'PENDING',
+      label: 'Payment today',
+      tone: 'today',
+    });
+    assert.deepEqual(paymentReminders(job, '2026-11-20')[0], {
+      payDate: '2026-11-19',
+      status: 'PENDING',
+      label: 'Payment overdue by 1 day',
+      tone: 'overdue',
+    });
+  }
+});
+
+test('all missed paydays persist across later cycles and reloads alongside the upcoming payday', () => {
+  const job = { ...weekly, payments: [] as JobPayment[] };
+  const reminders = paymentReminders(job, '2026-11-28');
+  assert.deepEqual(
+    reminders.map(({ payDate, tone }) => [payDate, tone]),
+    [
+      ['2026-11-06', 'overdue'],
+      ['2026-11-13', 'overdue'],
+      ['2026-11-20', 'overdue'],
+      ['2026-11-27', 'overdue'],
+      ['2026-12-04', 'soon'],
+    ],
+  );
+  assert.deepEqual(paymentReminders(JSON.parse(JSON.stringify(job)), '2026-11-28'), reminders);
+  assert.deepEqual(job.payments, []);
+  assert.equal(paymentReminders(job, '2027-01-01')[0].payDate, '2026-11-06');
+});
+
+test('confirming a late payment clears only that payday and rejecting it never duplicates it', () => {
+  const job = {
+    ...weekly,
+    payments: [decision('2026-11-13', 'CONFIRMED')],
+  };
+  const dates = () => paymentReminders(job, '2026-11-21').map(({ payDate }) => payDate);
+  assert.deepEqual(dates(), ['2026-11-06', '2026-11-20', '2026-11-27']);
+  job.payments.push(decision('2026-11-06', 'REJECTED'));
+  assert.deepEqual(dates(), ['2026-11-06', '2026-11-20', '2026-11-27']);
+  assert.equal(paymentReminders(job, '2026-11-21')[0].status, 'REJECTED');
+  job.payments[1] = decision('2026-11-06', 'CONFIRMED');
+  assert.deepEqual(dates(), ['2026-11-20', '2026-11-27']);
+  // Its confirmation is no longer displayed, but the overdue reminder must stay cleared.
+  assert.deepEqual(confirmedPaymentsForDay(job.payments, '2026-11-21', 'UTC'), []);
+});
+
+test('overdue reminders respect job starts, reference dates, and clamped month-end dates', () => {
+  assert.deepEqual(
+    paymentReminders({ ...weekly, startDate: '2026-11-14', payments: [] }, '2026-11-28').map(
+      ({ payDate }) => payDate,
+    ),
+    ['2026-11-20', '2026-11-27', '2026-12-04'],
+  );
+  assert.deepEqual(
+    paymentReminders({ ...weekly, startDate: '2026-12-01', payments: [] }, '2026-11-20'),
+    [],
+  );
+  const monthEnd = {
+    ...weekly,
+    payFrequency: 'SEMI_MONTHLY' as const,
+    payDay1: 30,
+    payDay2: 31,
+    payAnchor: null,
+    startDate: '2028-02-01',
+    payments: [],
+  };
+  assert.deepEqual(paymentReminders(monthEnd, '2028-03-01'), [
+    {
+      payDate: '2028-02-29',
+      status: 'PENDING',
+      label: 'Payment overdue by 1 day',
+      tone: 'overdue',
+    },
+  ]);
+  for (const status of ['ON_HOLD', 'ENDED'] as const)
+    assert.deepEqual(paymentReminders({ ...weekly, status, payments: [] }, '2026-11-28'), []);
+});
+
+test('overdue reminders follow local midnight and calendar days across daylight saving', () => {
+  const job = { ...weekly, startDate: '2026-11-13', payments: [] };
+  const beforeMidnight = '2026-11-14T04:59:00Z';
+  assert.equal(
+    paymentReminders(job, dateInZone(beforeMidnight, 'America/New_York'))[0].tone,
+    'today',
+  );
+  assert.equal(paymentReminders(job, dateInZone(beforeMidnight, 'UTC'))[0].tone, 'overdue');
+  assert.equal(
+    paymentReminders(job, dateInZone('2026-11-14T05:00:00Z', 'America/New_York'))[0].label,
+    'Payment overdue by 1 day',
+  );
+  for (const [payAnchor, startDate, instant] of [
+    ['2026-03-08', '2026-03-01', '2026-03-09T04:00:00Z'],
+    ['2026-11-01', '2026-11-01', '2026-11-02T05:00:00Z'],
+  ]) {
+    assert.equal(
+      paymentReminders(
+        { ...weekly, payAnchor, startDate, payments: [] },
+        dateInZone(instant, 'America/New_York'),
+      )[0].label,
+      'Payment overdue by 1 day',
+    );
+  }
 });

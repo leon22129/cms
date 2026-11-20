@@ -126,7 +126,7 @@ export function PaymentReminders({
             <h2 id="payday-alert-title">
               Payday reminders <span>{alerts.length}</span>
             </h2>
-            <p>Upcoming paydays and rejected payments that need attention · {timeZone}</p>
+            <p>Overdue, upcoming, and rejected payments that need attention · {timeZone}</p>
           </div>
         </div>
         <div className="visually-hidden" role="status">

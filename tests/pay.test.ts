@@ -76,7 +76,7 @@ test('payments cannot precede the job start date', () => {
   );
 });
 
-test('payday alerts include today through day seven, with distinct today and tomorrow labels', () => {
+test('payday alerts include overdue dates and today through day seven with distinct labels', () => {
   const check = (nextPayDate: string | null) =>
     paydayAlert({ status: 'ACTIVE', nextPayDate }, '2026-11-12');
   assert.deepEqual(check('2026-11-12'), { daysUntil: 0, label: 'Payment today', tone: 'today' });
@@ -86,7 +86,17 @@ test('payday alerts include today through day seven, with distinct today and tom
     tone: 'tomorrow',
   });
   assert.deepEqual(check('2026-11-19'), { daysUntil: 7, label: 'Payment in 7 days', tone: 'soon' });
-  for (const date of ['2026-11-20', '2026-11-11', null, '2026-02-30', 'not-a-date'])
+  assert.deepEqual(check('2026-11-11'), {
+    daysUntil: -1,
+    label: 'Payment overdue by 1 day',
+    tone: 'overdue',
+  });
+  assert.deepEqual(check('2026-10-01'), {
+    daysUntil: -42,
+    label: 'Payment overdue by 42 days',
+    tone: 'overdue',
+  });
+  for (const date of ['2026-11-20', null, '2026-02-30', 'not-a-date'])
     assert.equal(check(date), null);
   for (const status of ['ON_HOLD', 'ENDED'] as const)
     assert.equal(paydayAlert({ status, nextPayDate: '2026-11-12' }, '2026-11-12'), null);
@@ -112,7 +122,7 @@ test('payday alerts use each recurring schedule, including start dates and month
   );
 });
 
-test('payday reminders follow the selected local date and advance after midnight without stale alerts', () => {
+test('upcoming scheduled dates follow the selected local date and advance after midnight', () => {
   const schedule = {
     payFrequency: 'MONTHLY' as const,
     payDay1: 12,

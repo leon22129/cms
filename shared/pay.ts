@@ -1,8 +1,12 @@
 import type { Job, JobPayment, PayFrequency } from './types';
-import { dateInZone, validDateKey } from './time';
+import { addDays, dateInZone, validDateKey } from './time';
 
 export const PAYDAY_ALERT_DAYS = 7;
-export type PaydayAlert = { daysUntil: number; label: string; tone: 'today' | 'tomorrow' | 'soon' };
+export type PaydayAlert = {
+  daysUntil: number;
+  label: string;
+  tone: 'overdue' | 'today' | 'tomorrow' | 'soon';
+};
 
 /** Compare civil dates so daylight-saving changes never shorten the alert window. */
 export function paydayAlert(
@@ -13,16 +17,19 @@ export function paydayAlert(
     return null;
   const daysUntil =
     (Date.parse(`${job.nextPayDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / dayMs;
-  if (daysUntil < 0 || daysUntil > PAYDAY_ALERT_DAYS) return null;
+  if (daysUntil > PAYDAY_ALERT_DAYS) return null;
   return {
     daysUntil,
     label:
-      daysUntil === 0
-        ? 'Payment today'
-        : daysUntil === 1
-          ? 'Payment tomorrow'
-          : `Payment in ${daysUntil} days`,
-    tone: daysUntil === 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : 'soon',
+      daysUntil < 0
+        ? `Payment overdue by ${-daysUntil} ${daysUntil === -1 ? 'day' : 'days'}`
+        : daysUntil === 0
+          ? 'Payment today'
+          : daysUntil === 1
+            ? 'Payment tomorrow'
+            : `Payment in ${daysUntil} days`,
+    tone:
+      daysUntil < 0 ? 'overdue' : daysUntil === 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : 'soon',
   };
 }
 
@@ -96,7 +103,7 @@ export function confirmedPaymentsForDay(payments: JobPayment[], today: string, t
 }
 
 export function paymentReminders(
-  job: Schedule & Pick<Job, 'payments' | 'status'>,
+  job: Schedule & Pick<Job, 'payments' | 'status' | 'startDate'>,
   today: string,
 ): PaymentReminder[] {
   // Rejected payments remain actionable even after their due date or a schedule/status edit.
@@ -108,6 +115,18 @@ export function paymentReminders(
       label: 'Payment rejected',
       tone: 'rejected',
     }));
+  // Pending payments have no saved decision. Recover every missed payday from the
+  // schedule instead of dropping it when today's date advances past it.
+  if (job.status === 'ACTIVE' && validDateKey(today) && validDateKey(job.startDate)) {
+    const decided = new Set(job.payments.map((payment) => payment.payDate));
+    let due = nextPayDate(job, job.startDate);
+    while (due && due < today) {
+      const alert = paydayAlert({ status: job.status, nextPayDate: due }, today);
+      if (alert && !decided.has(due))
+        reminders.push({ payDate: due, status: 'PENDING', label: alert.label, tone: alert.tone });
+      due = nextPayDate(job, addDays(due, 1));
+    }
+  }
   const next = nextUnconfirmedPayDate(job, today);
   const alert = paydayAlert({ status: job.status, nextPayDate: next }, today);
   if (next && alert && !reminders.some((payment) => payment.payDate === next)) {
