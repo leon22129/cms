@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import type { AssetBroker, CompanyLaptop, PersonalLaptop } from '../shared/assets';
 import { formatBrokerAddress } from '../shared/assets';
+import { laptopPaymentReminder } from '../shared/asset-payments';
 import { pool } from './db';
 import { HttpError } from './data';
 import { date as calendarDate } from './validation';
@@ -114,7 +115,9 @@ assetRoutes.get('/', async (_req, res) => {
       l.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
       l.job_id AS "jobId",COALESCE(j.company,'Job unavailable') AS company,COALESCE(j.role,'') AS role,j.photo AS "jobPhoto",
       jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole",
-      l.personal_laptop_id AS "personalLaptopId",to_char(l.setup_date,'YYYY-MM-DD') AS "setupDate"
+      l.personal_laptop_id AS "personalLaptopId",to_char(l.setup_date,'YYYY-MM-DD') AS "setupDate",
+      ARRAY(SELECT to_char(p.pay_date,'YYYY-MM-DD') FROM company_laptop_payments p
+        WHERE p.laptop_id=l.id ORDER BY p.pay_date) AS "confirmedPayDates"
      FROM company_laptops l
      LEFT JOIN users m ON m.id=l.member_id
      LEFT JOIN candidates c ON c.id=l.candidate_id
@@ -200,6 +203,31 @@ assetRoutes.delete('/brokers/:brokerId', async (req, res) => {
       broker.id,
     ]);
     await db.query('DELETE FROM asset_brokers WHERE id=$1', [broker.id]);
+  });
+  res.json({ ok: true });
+});
+
+assetRoutes.put('/brokers/:brokerId/company-laptops/:id/payments/:payDate', async (req, res) => {
+  if (req.actor!.role !== 'SUPER_ADMIN' || req.actor!.accountStatus !== 'ACTIVE')
+    throw new HttpError(403, 'Only super admins can confirm laptop payments.');
+  const id = uuid.parse(req.params.id);
+  const payDate = calendarDate.parse(req.params.payDate);
+  await withBroker(req, async (db, broker) => {
+    const laptop = (
+      await db.query(
+        `SELECT to_char(setup_date,'YYYY-MM-DD') AS "setupDate"
+         FROM company_laptops WHERE id=$1 AND broker_id=$2 FOR UPDATE`,
+        [id, broker.id],
+      )
+    ).rows[0];
+    if (!laptop) throw new HttpError(404, 'Laptop not found.');
+    if (!laptopPaymentReminder(laptop.setupDate, payDate)?.dueToday)
+      throw new HttpError(400, 'Choose a payment date from this laptop’s monthly schedule.');
+    await db.query(
+      `INSERT INTO company_laptop_payments(laptop_id,pay_date,confirmed_by)
+       VALUES($1,$2,$3) ON CONFLICT(laptop_id,pay_date) DO NOTHING`,
+      [id, payDate, req.actor!.id],
+    );
   });
   res.json({ ok: true });
 });

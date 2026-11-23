@@ -35,6 +35,7 @@ export interface CompanyLaptop extends LaptopAssignee {
   jobOwnerRole: Role | null;
   personalLaptopId: string | null;
   setupDate: string | null;
+  confirmedPayDates: string[];
 }
 
 export interface AssetBroker {

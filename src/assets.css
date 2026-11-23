@@ -6,12 +6,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  color: var(--theme-danger-text, #963e33);
 }
 .asset-payment-count {
   padding: 2px 7px;
   border-radius: 20px;
-  background: var(--theme-surface-tint, #f0f4e8);
-  color: var(--muted);
+  background: var(--theme-danger-soft, #f8d7d1);
+  color: var(--theme-danger-text, #963e33);
   font-size: 12px;
 }
 .asset-payment-list {
@@ -27,10 +28,16 @@
   gap: 14px;
   padding: 16px 22px;
   border-top: 1px solid var(--border);
+  border-left: 3px solid var(--theme-danger-border, #df9689);
+  background: var(--theme-danger-soft, #fff5f3);
+}
+.asset-payment-item.is-due-today {
+  border-left-color: var(--theme-danger-border, #bc3028);
+  background: var(--theme-danger-soft, #ffebe8);
 }
 .asset-payment-icon {
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--theme-danger-text, #963e33);
 }
 .asset-payment-details {
   flex: 1;
@@ -69,17 +76,20 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--theme-blue-text, #507da7);
-  background: var(--theme-blue-soft, #edf4fa);
+  color: var(--theme-danger-text, #963e33);
+  background: var(--theme-danger-soft, #f8d7d1);
 }
 .asset-payment-item.is-due-today .asset-payment-status {
-  color: var(--theme-amber-text, #a67c30);
-  background: var(--theme-amber-soft, #fff5df);
+  color: #fff;
+  background: #bc3028;
 }
 .asset-payment-empty {
   padding: 18px 22px;
   border-top: 1px solid var(--border);
   color: var(--muted);
+}
+.asset-payment-error {
+  margin: 12px 22px;
 }
 @media (max-width: 500px) {
   .asset-payment-item {
@@ -222,6 +232,18 @@
 }
 .asset-laptop.is-connected {
   border-color: var(--theme-accent, #60856b);
+}
+.asset-laptop.is-payment-due {
+  border-color: var(--theme-danger-border, #d77469);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--theme-danger-border, #d77469) 25%, transparent),
+    0 0 12px color-mix(in srgb, var(--theme-danger-border, #d77469) 35%, transparent);
+}
+.asset-laptop-payment {
+  margin-top: 6px;
+  color: var(--theme-danger-text, #963e33);
+  font-size: 11px;
+  font-weight: 600;
 }
 .asset-laptop h4 {
   margin: 0;

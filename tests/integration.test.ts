@@ -3260,6 +3260,89 @@ check('job broker addresses follow edits across teams and preserve legacy addres
 });
 
 check(
+  'laptop payments require a superadmin and persist one confirmation per scheduled date',
+  async () => {
+    let brokerId: string | undefined;
+    let jobId: string | undefined;
+    try {
+      jobId = (await post(userA, '/api/jobs', jobData(null, ids.userA)).expect(201)).body.id;
+      brokerId = (
+        await post(adminA, '/api/assets/brokers', { name: 'Payment broker', location: '' }).expect(
+          201,
+        )
+      ).body.id;
+      const base = `/api/assets/brokers/${brokerId}/company-laptops`;
+      const input = {
+        name: 'Payment laptop',
+        jobId,
+        personalLaptopId: null,
+        setupDate: '2026-01-31',
+      };
+      const laptopId = (await post(adminA, base, input).expect(201)).body.id;
+      const read = async () =>
+        (await adminA.agent.get('/api/assets').expect(200)).body
+          .find((broker: { id: string }) => broker.id === brokerId)
+          .companyLaptops.find((laptop: { id: string }) => laptop.id === laptopId);
+      const payment = `${base}/${laptopId}/payments/2026-11-30`;
+      assert.deepEqual((await read()).confirmedPayDates, []);
+      for (const login of [adminA, userA, userB]) await put(login, payment, {}).expect(403);
+      await root.agent.put(payment).send({}).expect(403);
+      assert.deepEqual((await read()).confirmedPayDates, []);
+      // Confirmation is not writable through the general laptop editor.
+      await put(adminA, `${base}/${laptopId}`, {
+        ...input,
+        confirmedPayDates: ['2026-11-30'],
+      }).expect(400);
+      for (const payDate of ['invalid', '2026-11-31', '2026-11-29', '2025-12-31'])
+        await put(root, `${base}/${laptopId}/payments/${payDate}`, {}).expect(400);
+      await put(root, `${base}/${crypto.randomUUID()}/payments/2026-11-30`, {}).expect(404);
+      await put(
+        root,
+        `/api/assets/brokers/${crypto.randomUUID()}/company-laptops/${laptopId}/payments/2026-11-30`,
+        {},
+      ).expect(404);
+      await put(root, payment, {}).expect(200);
+      assert.deepEqual((await read()).confirmedPayDates, ['2026-11-30']);
+      const saved = (
+        await db.query(
+          'SELECT confirmed_by,confirmed_at FROM company_laptop_payments WHERE laptop_id=$1',
+          [laptopId],
+        )
+      ).rows;
+      assert.equal(saved[0].confirmed_by, ids.root);
+      await Promise.all([put(root, payment, {}).expect(200), put(root, payment, {}).expect(200)]);
+      assert.deepEqual(
+        (
+          await db.query(
+            'SELECT confirmed_by,confirmed_at FROM company_laptop_payments WHERE laptop_id=$1',
+            [laptopId],
+          )
+        ).rows,
+        saved,
+      );
+      await put(root, `${base}/${laptopId}/payments/2026-12-31`, {}).expect(200);
+      assert.deepEqual((await read()).confirmedPayDates, ['2026-11-30', '2026-12-31']);
+      // Recheck the saved schedule rather than trusting a reminder from a stale page.
+      await put(adminA, `${base}/${laptopId}`, { ...input, setupDate: '2026-01-15' }).expect(200);
+      await put(root, `${base}/${laptopId}/payments/2027-01-31`, {}).expect(400);
+      await put(root, `${base}/${laptopId}/payments/2027-01-15`, {}).expect(200);
+      await put(adminA, `${base}/${laptopId}`, { ...input, setupDate: null }).expect(200);
+      await put(root, `${base}/${laptopId}/payments/2027-02-15`, {}).expect(400);
+      await root.agent.delete(`${base}/${laptopId}`).set('X-CSRF-Token', root.csrf).expect(200);
+      assert.equal(
+        (await db.query('SELECT 1 FROM company_laptop_payments WHERE laptop_id=$1', [laptopId]))
+          .rowCount,
+        0,
+      );
+    } finally {
+      await db.query('DELETE FROM company_laptops WHERE broker_id=$1', [brokerId]);
+      await db.query('DELETE FROM asset_brokers WHERE id=$1', [brokerId]);
+      await db.query('DELETE FROM jobs WHERE id=$1', [jobId]);
+    }
+  },
+);
+
+check(
   'broker assets are shared across admins while preserving assignments and laptop connections',
   async () => {
     const brokers: string[] = [];

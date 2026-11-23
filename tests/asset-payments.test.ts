@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { laptopPaymentReminder } from '../shared/asset-payments';
+import { laptopPaymentReminder, latestLaptopPaymentDate } from '../shared/asset-payments';
 import { dateInZone } from '../shared/time';
 
 test('laptop payments appear two days before each monthly due date through the due day', () => {
@@ -73,4 +73,34 @@ test('missing or invalid setup dates never produce reminders', () => {
   assert.equal(laptopPaymentReminder('2026-11-25', 'invalid'), null);
   assert.equal(laptopPaymentReminder('0001-01-31', '0001-02-26')?.payDate, '0001-02-28');
   assert.equal(laptopPaymentReminder('2026-11-01', '9999-12-31'), null);
+});
+
+test('a confirmation clears only its monthly payment and preserves the next reminder', () => {
+  const confirmed = ['2026-11-25'];
+  for (const today of ['2026-11-23', '2026-11-24', '2026-11-25'])
+    assert.equal(laptopPaymentReminder('2025-06-25', today, confirmed), null);
+  assert.equal(laptopPaymentReminder('2025-06-25', '2026-12-23', confirmed)?.payDate, '2026-12-25');
+  assert.equal(
+    laptopPaymentReminder('2025-06-25', '2026-11-23', ['2026-10-25'])?.payDate,
+    '2026-11-25',
+  );
+  assert.equal(laptopPaymentReminder('2025-01-31', '2027-02-28', ['2027-02-28']), null);
+  assert.equal(
+    laptopPaymentReminder('2025-01-31', '2027-03-29', ['2027-02-28'])?.payDate,
+    '2027-03-31',
+  );
+});
+
+test('manual confirmation defaults to the latest scheduled date, including shorter months', () => {
+  assert.equal(latestLaptopPaymentDate('2026-11-22', '2026-11-23'), '2026-11-22');
+  assert.equal(latestLaptopPaymentDate('2025-06-23', '2026-11-27'), '2026-11-23');
+  assert.equal(latestLaptopPaymentDate('2025-06-25', '2026-11-23'), '2026-10-25');
+  assert.equal(latestLaptopPaymentDate('2025-06-31', '2026-11-23'), null);
+  assert.equal(latestLaptopPaymentDate('2025-01-31', '2027-03-01'), '2027-02-28');
+  assert.equal(latestLaptopPaymentDate('2025-01-31', '2028-03-01'), '2028-02-29');
+  assert.equal(latestLaptopPaymentDate('2025-01-31', '2028-03-31'), '2028-03-31');
+  assert.equal(latestLaptopPaymentDate('2025-01-31', '2027-01-01'), '2026-12-31');
+  assert.equal(latestLaptopPaymentDate('2027-01-31', '2026-11-23'), '2027-01-31');
+  assert.equal(latestLaptopPaymentDate(null, '2026-11-23'), null);
+  assert.equal(latestLaptopPaymentDate('2025-01-31', 'invalid'), null);
 });

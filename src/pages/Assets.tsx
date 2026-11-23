@@ -8,9 +8,10 @@ import type {
   PersonalLaptop,
 } from '../../shared/assets';
 import { personalJobConnections } from '../../shared/assets';
+import { laptopPaymentReminder } from '../../shared/asset-payments';
 import { labels, type Role } from '../../shared/types';
-import { formatDate } from '../../shared/time';
-import { useData } from '../hooks';
+import { dateInZone, formatDate } from '../../shared/time';
+import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
   Avatar,
   Empty,
@@ -369,6 +370,7 @@ function LaptopForm({
 }
 
 export function AssetsPage() {
+  const today = dateInZone(useCurrentTime(), useTimeZone());
   const { data: brokers, loading, error, retry } = useData<AssetBroker[]>('/assets');
   const {
     data: options,
@@ -403,6 +405,7 @@ export function AssetsPage() {
       {brokers && !error && (
         <AssetPaymentReminders
           brokers={brokers}
+          today={today}
           onOpen={(broker, laptop) => setEditor({ kind: 'company', broker, laptop })}
         />
       )}
@@ -556,9 +559,14 @@ export function AssetsPage() {
                       const personal = broker.personalLaptops.find(
                         (item) => item.id === laptop.personalLaptopId,
                       );
+                      const payment = laptopPaymentReminder(
+                        laptop.setupDate,
+                        today,
+                        laptop.confirmedPayDates,
+                      );
                       return (
                         <AssetLaptopTile
-                          className={`asset-laptop${personal ? ' is-connected' : ''}`}
+                          className={`asset-laptop${personal ? ' is-connected' : ''}${payment ? ' is-payment-due' : ''}`}
                           key={laptop.id}
                           data-company-id={laptop.id}
                           name={laptop.name}
@@ -566,6 +574,11 @@ export function AssetsPage() {
                           editLabel={`Edit company laptop ${laptop.name}`}
                           onEdit={() => setEditor({ kind: 'company', broker, laptop })}
                         >
+                          {payment && (
+                            <p className="asset-laptop-payment">
+                              Payment {payment.label.toLowerCase()}
+                            </p>
+                          )}
                           <p className="asset-company">
                             <AssetJob
                               company={laptop.company}

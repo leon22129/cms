@@ -20,25 +20,26 @@ model User {
   theme         String    @default("system") @db.VarChar(10)
   calendarColor Int       @default(autoincrement()) @map("calendar_color")
 
-  admin                  User?                   @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
-  members                User[]                  @relation("AdminUsers")
-  reviewer               User?                   @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
-  reviews                User[]                  @relation("AccountReviews")
-  candidates             Candidate[]
-  interviews             Interview[]
-  jobs                   Job[]
-  paymentUpdates         JobPayment[]
-  profiles               Profile[]
-  bidUpdates             ProfileBid[]
-  financialAssignment    FinancialSettings?
-  bidPaymentRequests     BidPaymentRequest[]
-  bidPaymentAllocations  BidPaymentAllocation[]
-  bidPaymentTransactions BidPaymentTransaction[]
-  bidPaymentRejections   BidPaymentRejection[]
-  notifications          UserNotification[]
-  assetBrokers           AssetBroker[]
-  personalLaptops        PersonalLaptop[]
-  companyLaptops         CompanyLaptop[]
+  admin                      User?                   @relation("AdminUsers", fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_admin_id_fkey")
+  members                    User[]                  @relation("AdminUsers")
+  reviewer                   User?                   @relation("AccountReviews", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "users_reviewed_by_fkey")
+  reviews                    User[]                  @relation("AccountReviews")
+  candidates                 Candidate[]
+  interviews                 Interview[]
+  jobs                       Job[]
+  paymentUpdates             JobPayment[]
+  profiles                   Profile[]
+  bidUpdates                 ProfileBid[]
+  financialAssignment        FinancialSettings?
+  bidPaymentRequests         BidPaymentRequest[]
+  bidPaymentAllocations      BidPaymentAllocation[]
+  bidPaymentTransactions     BidPaymentTransaction[]
+  bidPaymentRejections       BidPaymentRejection[]
+  notifications              UserNotification[]
+  assetBrokers               AssetBroker[]
+  personalLaptops            PersonalLaptop[]
+  companyLaptops             CompanyLaptop[]
+  laptopPaymentConfirmations CompanyLaptopPayment[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -196,22 +197,23 @@ model PersonalLaptop {
 }
 
 model CompanyLaptop {
-  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  brokerId         String          @map("broker_id") @db.Uuid
-  name             String          @db.VarChar(160)
-  note             String          @default("") @db.VarChar(5000)
-  serialNumber     String          @default("") @map("serial_number") @db.VarChar(160)
-  jobId            String          @map("job_id") @db.Uuid
-  personalLaptopId String?         @map("personal_laptop_id") @db.Uuid
-  memberId         String?         @map("member_id") @db.Uuid
-  candidateId      String?         @map("candidate_id") @db.Uuid
-  setupDate        DateTime?       @map("setup_date") @db.Date
-  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  broker           AssetBroker     @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  job              Job             @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  personalLaptop   PersonalLaptop? @relation(fields: [personalLaptopId, brokerId], references: [id, brokerId], onDelete: Restrict, onUpdate: NoAction, map: "company_laptops_personal_broker_fkey")
-  member           User?           @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  candidate        Candidate?      @relation(fields: [candidateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  id               String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brokerId         String                 @map("broker_id") @db.Uuid
+  name             String                 @db.VarChar(160)
+  note             String                 @default("") @db.VarChar(5000)
+  serialNumber     String                 @default("") @map("serial_number") @db.VarChar(160)
+  jobId            String                 @map("job_id") @db.Uuid
+  personalLaptopId String?                @map("personal_laptop_id") @db.Uuid
+  memberId         String?                @map("member_id") @db.Uuid
+  candidateId      String?                @map("candidate_id") @db.Uuid
+  setupDate        DateTime?              @map("setup_date") @db.Date
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  broker           AssetBroker            @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  job              Job                    @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  personalLaptop   PersonalLaptop?        @relation(fields: [personalLaptopId, brokerId], references: [id, brokerId], onDelete: Restrict, onUpdate: NoAction, map: "company_laptops_personal_broker_fkey")
+  member           User?                  @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  candidate        Candidate?             @relation(fields: [candidateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  payments         CompanyLaptopPayment[]
 
   @@index([brokerId], map: "company_laptops_broker_idx")
   @@index([jobId], map: "company_laptops_job_idx")
@@ -219,6 +221,18 @@ model CompanyLaptop {
   @@index([memberId], map: "company_laptops_member_idx")
   @@index([candidateId], map: "company_laptops_candidate_idx")
   @@map("company_laptops")
+}
+
+model CompanyLaptopPayment {
+  laptopId    String        @map("laptop_id") @db.Uuid
+  payDate     DateTime      @map("pay_date") @db.Date
+  confirmedBy String?       @map("confirmed_by") @db.Uuid
+  confirmedAt DateTime      @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+  laptop      CompanyLaptop @relation(fields: [laptopId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  confirmer   User?         @relation(fields: [confirmedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@id([laptopId, payDate])
+  @@map("company_laptop_payments")
 }
 
 model Profile {
