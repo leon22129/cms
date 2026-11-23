@@ -661,8 +661,7 @@ svg {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   height: 100%;
-  max-width: 1800px;
-  margin: 0 auto;
+  width: 100%;
   padding: 0 var(--page-padding);
   gap: 16px;
 }
@@ -747,8 +746,7 @@ svg {
 .main-content {
   padding: 31px var(--page-padding) 18px;
   min-width: 0;
-  max-width: 1800px;
-  margin: auto;
+  width: 100%;
 }
 .page-heading {
   display: flex;
@@ -1897,7 +1895,19 @@ svg {
   font-size: 8px;
 }
 .jobs-table {
-  min-width: 1200px;
+  min-width: 1500px;
+}
+.job-company-domain,
+.job-headquarters-address {
+  display: block;
+  min-width: 130px;
+  max-width: 230px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.job-headquarters-address {
+  min-width: 180px;
 }
 .address-preview {
   display: flex;

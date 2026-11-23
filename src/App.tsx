@@ -20,6 +20,7 @@ import {
   ChartNoAxesCombined,
   ListPlus,
   Wallet,
+  Laptop,
 } from 'lucide-react';
 import { formatInZone } from '../shared/time';
 import { api } from './api';
@@ -31,6 +32,7 @@ import { CandidatesPage } from './pages/Candidates';
 import { CalendarPage } from './pages/Calendar';
 import { InterviewsPage } from './pages/Interviews';
 import { JobsPage } from './pages/Jobs';
+import { AssetsPage } from './pages/Assets';
 import { ProfilesPage, ProfileDetailPage } from './pages/Profiles';
 import { BidsPage, AnalyticsPage } from './pages/Bids';
 import { FinancialPage } from './pages/Financial';
@@ -47,6 +49,7 @@ const nav = [
   { to: '/interviews', label: 'Interviews', icon: MessagesSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
+  { to: '/assets', label: 'Assets', icon: Laptop },
   { to: '/profiles', label: 'Profiles', icon: ContactRound },
   { to: '/bids', label: 'Bids', icon: ListPlus },
   { to: '/financial', label: 'Financial', icon: Wallet },
@@ -135,13 +138,15 @@ function Shell() {
         <div className="sidebar-content">
           <span className="nav-label">MANAGEMENT</span>
           <nav>
-            {nav.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
-                <Icon size={19} />
-                <span>{label}</span>
-                {to === '/candidates' && <span className="nav-dot" />}
-              </NavLink>
-            ))}
+            {nav
+              .filter(({ to }) => to !== '/assets' || canManageUsers)
+              .map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
+                  <Icon size={19} />
+                  <span>{label}</span>
+                  {to === '/candidates' && <span className="nav-dot" />}
+                </NavLink>
+              ))}
           </nav>
           <span className="nav-label team-nav">
             {canManageUsers ? 'TEAM & ACCOUNT' : 'ACCOUNT'}
@@ -265,6 +270,10 @@ function Shell() {
             <Route path="/interviews" element={<InterviewsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/jobs" element={<JobsPage />} />
+            <Route
+              path="/assets"
+              element={canManageUsers ? <AssetsPage /> : <Navigate to="/" replace />}
+            />
             <Route path="/profiles" element={<ProfilesPage />} />
             <Route path="/profiles/:id" element={<ProfileDetailPage />} />
             <Route path="/bids" element={<BidsPage />} />

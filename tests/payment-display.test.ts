@@ -30,6 +30,8 @@ test(
     const job: Job = {
       id: 'backlog',
       company: 'Backlog Company',
+      companyDomain: '',
+      headquartersAddress: '',
       role: 'Engineer',
       photo: '',
       profileName: '',
@@ -58,9 +60,12 @@ test(
     const dashboard: Dashboard = {
       activity: {
         date: '2026-11-20',
+        yesterday: '2026-11-19',
         timeZone: user.timeZone!,
         weekFrom: '2026-11-16',
         weekTo: '2026-11-22',
+        lastWeekFrom: '2026-11-09',
+        lastWeekTo: '2026-11-15',
         monthFrom: '2026-11-01',
         monthTo: '2026-11-30',
         users: [],

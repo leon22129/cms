@@ -7,10 +7,11 @@ import type {
   Job,
   UserOption,
   CandidateOption,
+  BrokerOption,
 } from '../shared/types';
 import { nextUnconfirmedPayDate } from '../shared/pay';
 import { adminTeamId } from '../shared/ownership';
-import { addDays, addMonths, dayBoundary } from '../shared/time';
+import { addDays, addMonths, dayBoundary, weekStart } from '../shared/time';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
@@ -25,6 +26,7 @@ export const interviewSelect = `SELECT i.id, i.name, i.candidate_id AS "candidat
   i.starts_at AS "startsAt", i.duration_minutes AS "durationMinutes", i.meeting_url AS "meetingUrl", i.note, i.status
   FROM interviews i LEFT JOIN profiles p ON p.id=i.profile_id LEFT JOIN candidates c ON c.id=i.candidate_id JOIN users o ON o.id=i.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_id AS "candidateId", c.name AS "candidateName", j.owner_id AS "ownerId",
+  j.company_domain AS "companyDomain", j.headquarters_address AS "headquartersAddress",
   j.profile_id AS "profileId", COALESCE(p.name,j.profile_name) AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
   o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
   j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
@@ -81,36 +83,38 @@ export async function candidatesWithInterviewCounts(
   // Owner filters select candidate profiles; counts follow each candidate calendar's access scope.
   const s = scope(user);
   const offset = s.values.length;
-  const yearStart = `${date.slice(0, 4)}-01-01`;
   const monthStart = `${date.slice(0, 7)}-01`;
+  const weekFrom = weekStart(date);
   const counts = await pool.query<CandidateInterviewCounts & { candidateId: string }>(
-    `SELECT i.candidate_id AS "candidateId", count(*)::integer AS year,
+    `SELECT i.candidate_id AS "candidateId",
+      (count(*) FILTER (WHERE i.starts_at >= $${offset + 2}::timestamptz
+        AND i.starts_at < $${offset + 3}::timestamptz))::integer AS month,
       (count(*) FILTER (WHERE i.starts_at >= $${offset + 4}::timestamptz
-        AND i.starts_at < $${offset + 5}::timestamptz))::integer AS month,
+        AND i.starts_at < $${offset + 5}::timestamptz))::integer AS week,
       (count(*) FILTER (WHERE i.starts_at >= $${offset + 6}::timestamptz
         AND i.starts_at < $${offset + 7}::timestamptz))::integer AS day
      FROM interviews i JOIN users o ON o.id=i.owner_id
      WHERE ${s.where} AND i.candidate_id=ANY($${offset + 1}::uuid[])
-       AND i.starts_at >= $${offset + 2}::timestamptz
-       AND i.starts_at < $${offset + 3}::timestamptz
+       AND i.starts_at >= LEAST($${offset + 2}::timestamptz, $${offset + 4}::timestamptz)
+       AND i.starts_at < GREATEST($${offset + 3}::timestamptz, $${offset + 5}::timestamptz)
      GROUP BY i.candidate_id`,
     [
       ...s.values,
       rows.map((candidate) => candidate.id),
-      dayBoundary(yearStart, timeZone),
-      dayBoundary(addMonths(yearStart, 12), timeZone),
       dayBoundary(monthStart, timeZone),
       dayBoundary(addMonths(monthStart, 1), timeZone),
+      dayBoundary(weekFrom, timeZone),
+      dayBoundary(addDays(weekFrom, 7), timeZone),
       dayBoundary(date, timeZone),
       dayBoundary(addDays(date, 1), timeZone),
     ],
   );
   const byCandidate = new Map(
-    counts.rows.map(({ candidateId, year, month, day }) => [candidateId, { year, month, day }]),
+    counts.rows.map(({ candidateId, month, week, day }) => [candidateId, { month, week, day }]),
   );
   return rows.map((candidate) => ({
     ...candidate,
-    interviewCounts: byCandidate.get(candidate.id) || { year: 0, month: 0, day: 0 },
+    interviewCounts: byCandidate.get(candidate.id) || { month: 0, week: 0, day: 0 },
   }));
 }
 export async function candidateOptions(user: User) {
@@ -126,6 +130,18 @@ export async function candidateOptions(user: User) {
   ).rows;
 }
 
+export async function brokerOptions(user: User) {
+  const teamId = adminTeamId(user);
+  if (user.role !== 'SUPER_ADMIN' && !teamId) return [];
+  // Jobs need broker locations; asset inventories remain restricted to admins.
+  return (
+    await pool.query<BrokerOption>(
+      `SELECT id,name,location,admin_id AS "adminId" FROM asset_brokers
+       WHERE ($1::uuid IS NULL OR admin_id=$1) ORDER BY name,id`,
+      [user.role === 'SUPER_ADMIN' ? null : teamId],
+    )
+  ).rows;
+}
 export async function userOptions(user: User) {
   const teamId = user.role === 'ADMIN' ? user.id : user.adminId;
   return (

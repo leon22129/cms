@@ -52,8 +52,8 @@ export interface Candidate {
   createdAt: string;
 }
 export interface CandidateInterviewCounts {
-  year: number;
   month: number;
+  week: number;
   day: number;
 }
 export interface CandidateWithInterviewCounts extends Candidate {
@@ -99,6 +99,8 @@ export interface Job {
   id: string;
   profileId?: string | null;
   company: string;
+  companyDomain: string;
+  headquartersAddress: string;
   photo: string;
   role: string;
   profileName: string;
@@ -131,6 +133,13 @@ export interface Options {
   admins: UserOption[];
   candidates: CandidateOption[];
   interviewSteps: string[];
+  brokers: BrokerOption[];
+}
+export interface BrokerOption {
+  id: string;
+  name: string;
+  location: string;
+  adminId: string;
 }
 export const profileStatuses = [
   'Active',
@@ -217,18 +226,29 @@ export interface InterviewStep {
 export interface UserActivity {
   ownerId: string;
   ownerName: string;
+  ownerAvatar?: string;
+  adminId: string;
   adminName: string;
   role: Role;
   bidsToday: number;
+  bidsYesterday: number;
+  bidsWeek: number;
+  bidsLastWeek: number;
+  bidsMonth: number;
   interviewsToday: number;
+  interviewsYesterday: number;
   interviewsWeek: number;
+  interviewsLastWeek: number;
   interviewsMonth: number;
 }
 export interface DashboardActivity {
   date: string;
+  yesterday: string;
   timeZone: string;
   weekFrom: string;
   weekTo: string;
+  lastWeekFrom: string;
+  lastWeekTo: string;
   monthFrom: string;
   monthTo: string;
   users: UserActivity[];

@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import pg from 'pg';
 import supertest from 'supertest';
 import type { Express } from 'express';
@@ -117,6 +121,34 @@ after(async () => {
   }
 });
 const check = (name: string, fn: () => Promise<void>) => test(name, { skip: !configured }, fn);
+
+check('server startup reports a port conflict and fails without announcing readiness', async () => {
+  const occupied = createServer().listen(0, '127.0.0.1');
+  await once(occupied, 'listening');
+  const address = occupied.address();
+  assert.ok(address && typeof address !== 'string');
+  const child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    cwd: process.cwd(),
+    windowsHide: true,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(address.port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (data) => (stdout += data.toString()));
+  child.stderr.on('data', (data) => (stderr += data.toString()));
+  try {
+    const [code] = await once(child, 'close', { signal: AbortSignal.timeout(15_000) });
+    assert.equal(code, 1);
+    assert.match(stderr, /Startup failed:.*EADDRINUSE/);
+    assert.doesNotMatch(stdout, /Workspace API ready|Open from another device/);
+  } finally {
+    child.kill();
+    await new Promise<void>((resolve, reject) =>
+      occupied.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
 
 check(
   'bid payments restrict finance access, preserve history and process each request once',
@@ -435,7 +467,7 @@ check(
 );
 
 check(
-  'daily bid entry lists only assigned profiles, independently of team report filters',
+  'daily bid entry is personal while reports show all teams to super admins and one team to admins',
   async () => {
     const profileIds: string[] = [];
     try {
@@ -447,9 +479,11 @@ check(
         profileIds.push(profile.body.id);
       }
       const date = '2026-11-20';
-      for (const [login, ownerId, profileId] of [
-        [adminA, ids.adminA, profileIds[0]],
-        [userA, ids.userA, profileIds[1]],
+      for (const [login, ownerId, profileId, count] of [
+        [adminA, ids.adminA, profileIds[0], 7],
+        [userA, ids.userA, profileIds[1], 7],
+        [userA2, ids.userA2, profileIds[2], 11],
+        [userB, ids.userB, profileIds[3], 17],
       ] as const) {
         for (const filters of ['', `&ownerId=${ids.userA2}`, `&adminId=${ids.adminB}`]) {
           const response = await login.agent.get(`/api/bids?date=${date}${filters}`).expect(200);
@@ -459,11 +493,14 @@ check(
           );
           assert.ok(response.body.every((entry: { ownerId: string }) => entry.ownerId === ownerId));
         }
-        await put(login, '/api/bids', { profileId, date, count: 7, expectedCount: null }).expect(
-          200,
-        );
+        await put(login, '/api/bids', { profileId, date, count, expectedCount: null }).expect(200);
         const response = await login.agent.get(`/api/bids?date=${date}`).expect(200);
-        assert.equal(response.body[0].count, 7);
+        assert.equal(response.body[0].count, count);
+        await post(login, '/api/interviews', {
+          ...interviewData(null, ownerId),
+          profileId,
+          startsAt: `${date}T15:00:00.000Z`,
+        }).expect(201);
       }
       await put(adminA, '/api/bids', {
         profileId: profileIds[1],
@@ -484,7 +521,38 @@ check(
         new Set(report.body.profiles.map((p: { id: string }) => p.id)),
         new Set(profileIds.slice(0, 3)),
       );
-      assert.equal(report.body.totals.bids, 14);
+      assert.equal(report.body.totals.bids, 25);
+      assert.equal(report.body.totals.interviews, 3);
+      const allTeams = await root.agent
+        .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC`)
+        .expect(200);
+      assert.deepEqual(
+        new Set(allTeams.body.profiles.map((p: { id: string }) => p.id)),
+        new Set(profileIds),
+      );
+      assert.equal(allTeams.body.totals.bids, 42);
+      assert.equal(allTeams.body.totals.interviews, 4);
+      for (const [filters, expectedProfiles, expectedBids] of [
+        [`adminId=${ids.adminA}`, profileIds.slice(0, 3), 25],
+        [`adminId=${ids.adminB}`, [profileIds[3]], 17],
+        [`ownerId=${ids.userB}`, [profileIds[3]], 17],
+      ] as const) {
+        const filtered = await root.agent
+          .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC&${filters}`)
+          .expect(200);
+        assert.deepEqual(
+          new Set(filtered.body.profiles.map((p: { id: string }) => p.id)),
+          new Set(expectedProfiles),
+        );
+        assert.equal(filtered.body.totals.bids, expectedBids);
+        assert.equal(filtered.body.totals.interviews, expectedProfiles.length);
+      }
+      const otherTeam = await adminA.agent
+        .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC&adminId=${ids.adminB}`)
+        .expect(200);
+      assert.deepEqual(otherTeam.body.profiles, []);
+      assert.equal(otherTeam.body.totals.bids, 0);
+      assert.equal(otherTeam.body.totals.interviews, 0);
       const adminReport = await root.agent
         .get(`/api/profile-analytics?from=${date}&to=${date}&timeZone=UTC&ownerRole=ADMIN`)
         .expect(200);
@@ -493,7 +561,97 @@ check(
         [profileIds[0]],
       );
       assert.equal(adminReport.body.totals.bids, 7);
+      assert.equal(adminReport.body.totals.interviews, 1);
     } finally {
+      await db.query('DELETE FROM interviews WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
+    }
+  },
+);
+
+check(
+  'profile deletion removes only unused records within the actor scope and preserves activity',
+  async () => {
+    const profileIds: string[] = [];
+    const createProfile = async (ownerId: string) => {
+      const response = await post(root, '/api/profiles', {
+        name: 'Duplicate profile',
+        ownerId,
+      }).expect(201);
+      profileIds.push(response.body.id);
+      return response.body.id as string;
+    };
+    const remove = (login: Login, id: string) =>
+      login.agent.delete(`/api/profiles/${id}`).set('X-CSRF-Token', login.csrf);
+    try {
+      const original = await createProfile(ids.userA);
+      for (const login of [userA2, userB]) await remove(login, original).expect(404);
+      const otherTeam = await createProfile(ids.userB);
+      await remove(adminA, otherTeam).expect(404);
+      await userA.agent.delete(`/api/profiles/${original}`).expect(403);
+      await remove(root, 'not-a-uuid').expect(400);
+      await remove(root, crypto.randomUUID()).expect(404);
+      for (const [login, ownerId] of [
+        [userA, ids.userA],
+        [adminA, ids.adminA],
+        [adminA, ids.userA],
+        [root, ids.adminA],
+        [root, ids.userB],
+      ] as const) {
+        const duplicate = await createProfile(ownerId);
+        assert.deepEqual((await remove(login, duplicate).expect(200)).body, { ok: true });
+        await root.agent.get(`/api/profiles/${duplicate}`).expect(404);
+        await remove(login, duplicate).expect(404);
+        await root.agent.get(`/api/profiles/${original}`).expect(200);
+        const options = (await root.agent.get('/api/options').expect(200)).body;
+        assert.ok(!options.profiles.some((profile: { id: string }) => profile.id === duplicate));
+      }
+
+      const withBids = await createProfile(ids.userA);
+      await put(userA, '/api/bids', {
+        profileId: withBids,
+        date: '2026-11-20',
+        count: 0,
+        expectedCount: null,
+      }).expect(200);
+      const withInterview = await createProfile(ids.userA);
+      const interview = await post(userA, '/api/interviews', {
+        ...interviewData(null, ids.userA),
+        profileId: withInterview,
+        status: 'CANCELLED',
+      }).expect(201);
+      const withJob = await createProfile(ids.userA);
+      const job = await post(userA, '/api/jobs', {
+        ...jobData(null, ids.userA),
+        profileId: withJob,
+      }).expect(201);
+      for (const [login, id] of [
+        [root, withBids],
+        [userA, withInterview],
+        [adminA, withJob],
+      ] as const) {
+        const response = await remove(login, id).expect(409);
+        assert.match(response.body.error, /saved bids, interviews, or jobs/);
+        await root.agent.get(`/api/profiles/${id}`).expect(200);
+      }
+      assert.deepEqual(
+        (await db.query('SELECT count FROM profile_bids WHERE profile_id=$1', [withBids])).rows,
+        [{ count: 0 }],
+      );
+      assert.equal(
+        (await db.query('SELECT profile_id FROM interviews WHERE id=$1', [interview.body.id]))
+          .rows[0].profile_id,
+        withInterview,
+      );
+      assert.equal(
+        (await db.query('SELECT profile_id FROM jobs WHERE id=$1', [job.body.id])).rows[0]
+          .profile_id,
+        withJob,
+      );
+    } finally {
+      await db.query('DELETE FROM jobs WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM interviews WHERE profile_id=ANY($1::uuid[])', [profileIds]);
       await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
       await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
     }
@@ -503,6 +661,8 @@ check(
 check(
   'profiles, daily bids and analytics preserve ownership, dates, rates and linked names',
   async () => {
+    const savedAvatar = (await db.query('SELECT avatar FROM users WHERE id=$1', [ids.userA]))
+      .rows[0].avatar;
     const profileIds: string[] = [];
     const interviewIds: string[] = [];
     let jobId: string | undefined;
@@ -518,6 +678,7 @@ check(
       status: 'Active',
     };
     try {
+      await db.query('UPDATE users SET avatar=$1 WHERE id=$2', [gifData, ids.userA]);
       const profileId = (await post(userA, '/api/profiles', input).expect(201)).body.id;
       profileIds.push(profileId);
       profileIds.push(
@@ -659,6 +820,9 @@ check(
         });
         assert.equal(result.body.profiles[0].name, 'Renamed profile');
         assert.equal(result.body.profiles[0].ownerId, ids.userA);
+        assert.equal(result.body.profiles[0].adminId, ids.adminA);
+        assert.equal(result.body.profiles[0].adminName, 'Maya Chen');
+        assert.deepEqual(result.body.ownerAvatars, { [ids.userA]: gifData });
         assert.equal(result.body.profiles[0].usesBidder, true);
         assert.equal(result.body.profiles[0].bids, 20);
         assert.equal('bidderGroups' in result.body, false);
@@ -667,6 +831,7 @@ check(
         const combined = (await analytics(root, { profileId: '', ownerId: ids.userA, period }))
           .body;
         assert.equal(combined.totals.bids, 32);
+        assert.deepEqual(combined.ownerAvatars, { [ids.userA]: gifData });
         assert.equal(combined.totals.interviews, 2);
         assert.equal(combined.series[0].bids, 32);
         assert.equal(combined.series[0].schedulingRate, 6.25);
@@ -689,6 +854,18 @@ check(
         ).body.id,
       );
       const overviewPath = '/api/dashboard?date=2026-11-18&timeZone=America%2FNew_York';
+      for (const [date, count] of [
+        ['2026-10-26', 2],
+        ['2026-10-31', 3],
+        ['2026-11-01', 5],
+        ['2026-11-16', 7],
+        ['2026-11-22', 11],
+        ['2026-11-30', 13],
+        ['2026-12-01', 17],
+        ['2026-12-06', 19],
+      ] as const) {
+        await put(userA, '/api/bids', { ...bid, date, count }).expect(200);
+      }
       for (const startsAt of [
         '2026-11-01T03:59:59Z',
         '2026-11-01T04:00:00Z',
@@ -709,15 +886,24 @@ check(
         const overview = (await login.agent.get(`${overviewPath}&ownerId=${ids.userA}`).expect(200))
           .body.activity;
         assert.equal(overview.date, '2026-11-18');
+        assert.equal(overview.yesterday, '2026-11-17');
         assert.equal(overview.weekFrom, '2026-11-16');
         assert.equal(overview.weekTo, '2026-11-22');
+        assert.equal(overview.lastWeekFrom, '2026-11-09');
+        assert.equal(overview.lastWeekTo, '2026-11-15');
         assert.equal(overview.monthFrom, '2026-11-01');
         assert.equal(overview.monthTo, '2026-11-30');
         assert.equal(overview.timeZone, 'America/New_York');
         assert.equal(overview.users.length, 1);
         const row = overview.users[0];
         assert.equal(row.ownerId, ids.userA);
+        assert.equal(row.adminId, ids.adminA);
         assert.equal(row.bidsToday, 32);
+        assert.equal(row.bidsYesterday, 0);
+        assert.equal(row.bidsLastWeek, 0);
+        assert.equal(row.bidsWeek, 60);
+        assert.equal(row.bidsMonth, 78);
+        assert.equal(row.ownerAvatar, gifData);
         const meetings = (
           await login.agent.get(`/api/interviews?ownerId=${ids.userA}`).expect(200)
         ).body.filter((i: { status: string }) => i.status !== 'CANCELLED');
@@ -727,6 +913,14 @@ check(
         assert.equal(
           row.interviewsToday,
           dates.filter((date: string) => date === '2026-11-18').length,
+        );
+        assert.equal(
+          row.interviewsYesterday,
+          dates.filter((date: string) => date === '2026-11-17').length,
+        );
+        assert.equal(
+          row.interviewsLastWeek,
+          dates.filter((date: string) => date >= '2026-11-09' && date <= '2026-11-15').length,
         );
         assert.equal(
           row.interviewsWeek,
@@ -739,12 +933,20 @@ check(
         );
       }
       // Calendar weeks can cross month boundaries; both ranges must stay complete.
-      for (const date of ['2026-11-01', '2026-11-30', '2026-12-01']) {
+      for (const [date, bidsToday, bidsWeek, bidsMonth] of [
+        ['2026-11-01', 5, 10, 78],
+        ['2026-11-30', 13, 49, 78],
+        ['2026-12-01', 17, 49, 36],
+      ] as const) {
         const overview = (
           await userA.agent
             .get(`/api/dashboard?date=${date}&timeZone=America%2FNew_York`)
             .expect(200)
         ).body.activity;
+        assert.deepEqual(
+          [overview.users[0].bidsToday, overview.users[0].bidsWeek, overview.users[0].bidsMonth],
+          [bidsToday, bidsWeek, bidsMonth],
+        );
         const dates = (await userA.agent.get('/api/interviews').expect(200)).body
           .filter((i: { status: string }) => i.status !== 'CANCELLED')
           .map((i: { startsAt: string }) => dateInZone(i.startsAt, 'America/New_York'));
@@ -756,6 +958,76 @@ check(
           overview.users[0].interviewsMonth,
           dates.filter((d: string) => d >= overview.monthFrom && d <= overview.monthTo).length,
         );
+      }
+      // Yesterday and the previous Monday–Sunday stay complete across DST, months, and years.
+      for (const [date, count] of [
+        ['2026-12-27', 23],
+        ['2026-12-28', 29],
+        ['2026-12-31', 31],
+        ['2027-01-01', 37],
+      ] as const) {
+        await put(userA, '/api/bids', { ...bid, date, count }).expect(200);
+      }
+      for (const [startsAt, status] of [
+        ['2026-10-26T03:59:59Z', 'COMPLETED'],
+        ['2026-10-26T04:00:00Z', 'COMPLETED'],
+        ['2026-11-01T05:30:00Z', 'COMPLETED'],
+        ['2026-11-01T06:30:00Z', 'FAILED'],
+        ['2026-11-01T12:00:00Z', 'CANCELLED'],
+        ['2026-11-02T04:59:59Z', 'COMPLETED'],
+        ['2026-11-02T05:00:00Z', 'COMPLETED'],
+        ['2026-12-28T04:59:59Z', 'COMPLETED'],
+        ['2026-12-28T05:00:00Z', 'COMPLETED'],
+        ['2027-01-01T04:59:59Z', 'COMPLETED'],
+        ['2027-01-01T05:00:00Z', 'COMPLETED'],
+      ]) {
+        interviewIds.push(
+          (
+            await post(userA, '/api/interviews', {
+              ...interviewData(null, ids.userA),
+              profileId: null,
+              startsAt,
+              status,
+            }).expect(201)
+          ).body.id,
+        );
+      }
+      const interviewDates = (await userA.agent.get('/api/interviews').expect(200)).body
+        .filter((i: { status: string }) => i.status !== 'CANCELLED')
+        .map((i: { startsAt: string }) => dateInZone(i.startsAt, 'America/New_York'));
+      for (const [date, yesterday, lastWeekFrom, lastWeekTo, bidsYesterday, bidsLastWeek] of [
+        ['2026-11-01', '2026-10-31', '2026-10-19', '2026-10-25', 3, 0],
+        ['2026-11-02', '2026-11-01', '2026-10-26', '2026-11-01', 5, 10],
+        ['2026-11-19', '2026-11-18', '2026-11-09', '2026-11-15', 32, 0],
+        ['2026-11-23', '2026-11-22', '2026-11-16', '2026-11-22', 11, 60],
+        ['2026-12-01', '2026-11-30', '2026-11-23', '2026-11-29', 13, 0],
+        ['2026-12-07', '2026-12-06', '2026-11-30', '2026-12-06', 19, 49],
+        ['2027-01-01', '2026-12-31', '2026-12-21', '2026-12-27', 31, 23],
+      ] as const) {
+        const overview = (
+          await userA.agent
+            .get(`/api/dashboard?date=${date}&timeZone=America%2FNew_York`)
+            .expect(200)
+        ).body.activity;
+        assert.equal(overview.yesterday, yesterday);
+        assert.equal(overview.lastWeekFrom, lastWeekFrom);
+        assert.equal(overview.lastWeekTo, lastWeekTo);
+        const row = overview.users[0];
+        assert.equal(row.bidsYesterday, bidsYesterday, `Yesterday's bids on ${date}`);
+        assert.equal(row.bidsLastWeek, bidsLastWeek, `Last week's bids on ${date}`);
+        assert.equal(
+          row.interviewsYesterday,
+          interviewDates.filter((d: string) => d === yesterday).length,
+        );
+        assert.equal(
+          row.interviewsLastWeek,
+          interviewDates.filter((d: string) => d >= lastWeekFrom && d <= lastWeekTo).length,
+        );
+        if (date === '2026-11-02')
+          assert.ok(
+            row.interviewsYesterday >= 4,
+            'Both repeated 1:30 AM rounds and the final minute of the 25-hour day count.',
+          );
       }
       for (const login of [userA2, userB]) {
         assert.deepEqual(
@@ -772,10 +1044,28 @@ check(
       const peerActivity = (await userA2.agent.get(overviewPath).expect(200)).body.activity.users;
       assert.equal(peerActivity.length, 1);
       assert.equal(peerActivity[0].ownerId, ids.userA2);
+      assert.equal(peerActivity[0].adminId, ids.adminA);
       assert.equal(peerActivity[0].bidsToday, 0);
+      assert.equal(peerActivity[0].bidsYesterday, 0);
+      assert.equal(peerActivity[0].bidsLastWeek, 0);
+      assert.equal(peerActivity[0].bidsWeek, 0);
+      assert.equal(peerActivity[0].bidsMonth, 0);
       const adminActivity = (await adminA.agent.get(overviewPath).expect(200)).body.activity.users;
       assert.ok(adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.adminA));
       assert.ok(!adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.userB));
+      assert.ok(adminActivity.every((row: { adminId: string }) => row.adminId === ids.adminA));
+      const allActivity = (await root.agent.get(overviewPath).expect(200)).body.activity.users;
+      for (const [ownerId, adminId] of [
+        [ids.adminA, ids.adminA],
+        [ids.userA, ids.adminA],
+        [ids.adminB, ids.adminB],
+        [ids.userB, ids.adminB],
+      ]) {
+        assert.equal(
+          allActivity.find((row: { ownerId: string }) => row.ownerId === ownerId).adminId,
+          adminId,
+        );
+      }
       await root.agent.get('/api/dashboard?date=2026-02-30').expect(400);
       await root.agent.get('/api/dashboard?timeZone=Invalid%2FZone').expect(400);
       await analytics(root, { usesBidder: 'invalid' }).expect(400);
@@ -791,6 +1081,7 @@ check(
         usesBidder: true,
       }).expect(200);
       assert.equal((await analytics(userB).expect(200)).body.profiles.length, 0);
+      assert.deepEqual((await analytics(userB).expect(200)).body.ownerAvatars, {});
       assert.equal((await analytics(userA, { timeZone: 'UTC' })).body.totals.interviews, 2);
       const weekly = (await analytics(root, { to: '2026-11-19', period: 'week' })).body;
       assert.equal(weekly.series[0].period, '2026-11-16');
@@ -827,6 +1118,7 @@ check(
         ),
       );
     } finally {
+      await db.query('UPDATE users SET avatar=$1 WHERE id=$2', [savedAvatar, ids.userA]);
       if (jobId) await db.query('DELETE FROM jobs WHERE id=$1', [jobId]);
       await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
       await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
@@ -836,7 +1128,7 @@ check(
 );
 
 check(
-  'candidate interview counts use local year, month, and day boundaries and calendar permissions',
+  'candidate interview counts use local month, week, and day boundaries and calendar permissions',
   async () => {
     const candidateIds: string[] = [];
     const interviewIds: string[] = [];
@@ -857,6 +1149,12 @@ check(
         ['2026-11-19T05:00:00Z', 'SCHEDULED'], // The next local day.
         ['2026-12-01T05:00:00Z', 'SCHEDULED'], // The next local month.
         ['2027-01-01T05:00:00Z', 'SCHEDULED'], // The next local year.
+        ['2026-11-16T04:59:00Z', 'COMPLETED'], // Before the local Monday.
+        ['2026-11-16T05:00:00Z', 'SCHEDULED'], // Start of the local week.
+        ['2026-11-23T04:59:00Z', 'SCHEDULED'], // End of the local Sunday.
+        ['2026-11-23T05:00:00Z', 'SCHEDULED'], // Start of the next week.
+        ['2026-11-30T05:00:00Z', 'SCHEDULED'], // The week containing December 1.
+        ['2026-12-31T15:00:00Z', 'SCHEDULED'], // The week containing January 1.
       ]) {
         const created = await post(userA, '/api/interviews', {
           ...interviewData(candidateId, ids.userA),
@@ -885,24 +1183,29 @@ check(
               `/api/candidates?${new URLSearchParams({ ownerId: ids.userA, countDate, timeZone })}`,
             )
             .expect(200)
-        ).body as { id: string; interviewCounts: { year: number; month: number; day: number } }[];
+        ).body as CandidateWithInterviewCounts[];
       const counts = async (login: Login, countDate?: string, timeZone?: string) =>
         (await list(login, countDate, timeZone)).find((candidate) => candidate.id === candidateId)!
           .interviewCounts;
 
-      assert.deepEqual(await counts(userA), { year: 8, month: 5, day: 2 });
-      assert.deepEqual(await counts(userA2), { year: 1, month: 1, day: 1 });
+      assert.deepEqual(await counts(userA), { month: 10, week: 6, day: 2 });
+      assert.deepEqual(await counts(userA2), { month: 1, week: 1, day: 1 });
       for (const login of [root, adminA])
-        assert.deepEqual(await counts(login), { year: 9, month: 6, day: 3 });
+        assert.deepEqual(await counts(login), { month: 11, week: 7, day: 3 });
       assert.deepEqual(await list(userB), []);
       assert.deepEqual(
         (await list(userA)).find((candidate) => candidate.id === candidateIds[1])!.interviewCounts,
-        { year: 0, month: 0, day: 0 },
+        { month: 0, week: 0, day: 0 },
       );
-      assert.deepEqual(await counts(userA, '2026-11-18', 'UTC'), { year: 9, month: 6, day: 2 });
-      assert.deepEqual(await counts(userA, '2026-11-19'), { year: 8, month: 5, day: 1 });
-      assert.deepEqual(await counts(userA, '2026-12-01'), { year: 8, month: 1, day: 1 });
-      assert.deepEqual(await counts(userA, '2027-01-01'), { year: 1, month: 1, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-11-18', 'UTC'), { month: 11, week: 6, day: 2 });
+      assert.deepEqual(await counts(userA, '2026-11-19'), { month: 10, week: 6, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-11-22'), { month: 10, week: 6, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-11-23'), { month: 10, week: 1, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-12-01'), { month: 2, week: 2, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-12-31'), { month: 2, week: 2, day: 1 });
+      assert.deepEqual(await counts(userA, '2027-01-01'), { month: 1, week: 2, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-11-01'), { month: 10, week: 2, day: 1 });
+      assert.deepEqual(await counts(userA, '2026-11-01', 'UTC'), { month: 11, week: 2, day: 2 });
       for (const query of ['countDate=2026-02-30', 'timeZone=Invalid/Zone'])
         await userA.agent.get(`/api/candidates?${query}`).expect(400);
 
@@ -910,7 +1213,7 @@ check(
         .delete(`/api/interviews/${interviewIds[5]}`)
         .set('X-CSRF-Token', userA.csrf)
         .expect(200);
-      assert.deepEqual(await counts(userA), { year: 7, month: 4, day: 1 });
+      assert.deepEqual(await counts(userA), { month: 9, week: 5, day: 1 });
     } finally {
       await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
       await db.query('DELETE FROM candidates WHERE id=ANY($1::uuid[])', [candidateIds]);
@@ -2444,6 +2747,367 @@ check(
     }
   },
 );
+check('broker assets enforce admin teams, assignments, jobs, and laptop connections', async () => {
+  const brokers: string[] = [];
+  const jobIds: string[] = [];
+  const originalMember = (await db.query('SELECT name,avatar FROM users WHERE id=$1', [ids.userA]))
+    .rows[0];
+  const adminOwner = (await db.query('SELECT name FROM users WHERE id=$1', [ids.adminA])).rows[0];
+  const originalCandidate = (
+    await db.query('SELECT photo FROM candidates WHERE id=$1', [ids.candidates[1]])
+  ).rows[0];
+  const [memberAvatar, candidatePhoto, jobPhoto] = ['red', 'green', 'blue'].map(
+    (color) =>
+      `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="${color}"/></svg>`).toString('base64')}`,
+  );
+  const remove = (login: Login, path: string) =>
+    login.agent.delete(path).set('X-CSRF-Token', login.csrf);
+  try {
+    await db.query('UPDATE users SET avatar=$1 WHERE id=$2', [memberAvatar, ids.userA]);
+    await db.query('UPDATE candidates SET photo=$1 WHERE id=$2', [
+      candidatePhoto,
+      ids.candidates[1],
+    ]);
+    if (existsSync('dist/client/index.html')) {
+      await root.agent.get('/assets').redirects(0).expect(200).expect('Content-Type', /html/);
+    }
+    for (const login of [userA, userB]) {
+      await login.agent.get('/api/assets').expect(403);
+      await login.agent.get('/api/assets/options').expect(403);
+      await post(login, '/api/assets/brokers', {
+        name: 'Forbidden',
+        location: '',
+        adminId: ids.adminA,
+      }).expect(403);
+    }
+    await post(adminA, '/api/assets/brokers', {
+      name: 'Forbidden team',
+      location: '',
+      adminId: ids.adminB,
+    }).expect(403);
+    await post(root, '/api/assets/brokers', {
+      name: 'Invalid team',
+      location: '',
+      adminId: ids.userA,
+    }).expect(400);
+    for (const [login, adminId, name] of [
+      [adminA, ids.adminA, 'Boston broker'],
+      [root, ids.adminB, 'Seattle broker'],
+    ] as const) {
+      brokers.push(
+        (
+          await post(login, '/api/assets/brokers', {
+            name,
+            location: 'Test location',
+            adminId,
+          }).expect(201)
+        ).body.id,
+      );
+    }
+    const [brokerA, brokerB] = brokers;
+    const base = `/api/assets/brokers/${brokerA}`;
+    await put(adminA, `/api/assets/brokers/${brokerB}`, {
+      name: 'Cannot edit',
+      location: '',
+    }).expect(404);
+    await remove(adminA, `/api/assets/brokers/${brokerB}`).expect(404);
+    for (const login of [userA, userB]) {
+      await put(login, base, { name: 'Cannot edit', location: '' }).expect(403);
+      await remove(login, base).expect(403);
+    }
+    await put(adminA, base, { name: 'Boston broker updated', location: 'Boston, USA' }).expect(200);
+    for (const [login, expectedIds] of [
+      [root, [brokerA, brokerB]],
+      [adminA, [brokerA]],
+      [userA, [brokerA]],
+      [userB, [brokerB]],
+    ] as const) {
+      const choices = (await login.agent.get('/api/options').expect(200)).body.brokers;
+      assert.deepEqual(
+        choices.map((broker: { id: string }) => broker.id),
+        expectedIds,
+      );
+      for (const broker of choices) {
+        assert.deepEqual(Object.keys(broker).sort(), ['adminId', 'id', 'location', 'name']);
+      }
+      if (expectedIds.includes(brokerA)) {
+        assert.equal(choices[0].name, 'Boston broker updated');
+        assert.equal(choices[0].location, 'Boston, USA');
+      }
+    }
+    for (const ownerId of [ids.userA, ids.userB, ids.adminA])
+      jobIds.push(
+        (await post(root, '/api/jobs', { ...jobData(null, ownerId), photo: jobPhoto }).expect(201))
+          .body.id,
+      );
+    const personalInput = {
+      name: 'Personal ThinkPad',
+      memberId: ids.userA,
+      candidateId: null,
+    };
+    const personal = (await post(adminA, `${base}/personal-laptops`, personalInput).expect(201))
+      .body.id;
+    const readPersonal = async () =>
+      (await adminA.agent.get('/api/assets').expect(200)).body[0].personalLaptops[0];
+    assert.equal((await readPersonal()).jobId, null);
+    await put(adminA, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      jobId: jobIds[0],
+    }).expect(200);
+    const direct = await readPersonal();
+    assert.equal(direct.jobId, jobIds[0]);
+    assert.equal(direct.jobCompany, 'Test Company');
+    assert.equal(direct.jobRole, jobData(null, ids.userA).role);
+    assert.equal(direct.memberId, ids.userA);
+    assert.equal(direct.memberAvatar, memberAvatar);
+    assert.equal(direct.candidatePhoto, null);
+    assert.equal(direct.jobPhoto, jobPhoto);
+    assert.equal(direct.jobOwnerName, originalMember.name);
+    assert.equal(direct.jobOwnerRole, 'USER');
+    assert.equal(
+      (await adminA.agent.get('/api/assets').expect(200)).body[0].companyLaptops.length,
+      0,
+    );
+    const directJobDelete = await remove(userA, `/api/jobs/${jobIds[0]}`).expect(409);
+    assert.match(directJobDelete.body.error, /personal laptop/i);
+    for (const login of [adminA, root]) {
+      await put(login, `${base}/personal-laptops/${personal}`, {
+        ...personalInput,
+        jobId: jobIds[1],
+      }).expect(400);
+      await post(login, `${base}/personal-laptops`, { ...personalInput, jobId: jobIds[1] }).expect(
+        400,
+      );
+    }
+    await put(adminA, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      jobId: crypto.randomUUID(),
+    }).expect(400);
+    await put(userA, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      jobId: jobIds[0],
+    }).expect(403);
+    // Older forms omitting the optional job must preserve an existing link.
+    await put(adminA, `${base}/personal-laptops/${personal}`, personalInput).expect(200);
+    assert.equal((await readPersonal()).jobId, jobIds[0]);
+    await put(adminA, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      memberId: null,
+      candidateId: ids.candidates[1],
+      jobId: jobIds[2],
+    }).expect(200);
+    assert.equal((await readPersonal()).candidateId, ids.candidates[1]);
+    assert.equal((await readPersonal()).candidatePhoto, candidatePhoto);
+    assert.equal((await readPersonal()).memberAvatar, null);
+    assert.equal((await readPersonal()).jobId, jobIds[2]);
+    assert.equal((await readPersonal()).jobOwnerName, adminOwner.name);
+    assert.equal((await readPersonal()).jobOwnerRole, 'ADMIN');
+    await put(root, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      jobId: null,
+    }).expect(200);
+    assert.equal((await readPersonal()).jobId, null);
+    assert.equal((await readPersonal()).jobCompany, null);
+    assert.equal((await readPersonal()).jobPhoto, null);
+    assert.equal((await readPersonal()).jobOwnerName, null);
+    assert.equal((await readPersonal()).jobOwnerRole, null);
+    await post(adminA, `${base}/personal-laptops`, {
+      ...personalInput,
+      memberId: ids.userB,
+    }).expect(400);
+    await post(root, `${base}/personal-laptops`, { ...personalInput, memberId: ids.userB }).expect(
+      400,
+    );
+    await post(adminA, `${base}/personal-laptops`, {
+      ...personalInput,
+      candidateId: ids.candidates[1],
+    }).expect(400);
+    await post(adminA, `${base}/personal-laptops`, {
+      ...personalInput,
+      memberId: null,
+      candidateId: ids.candidates[3],
+    }).expect(400);
+    const otherPersonal = (
+      await post(root, `/api/assets/brokers/${brokerB}/personal-laptops`, {
+        ...personalInput,
+        memberId: ids.userB,
+        jobId: jobIds[1],
+      }).expect(201)
+    ).body.id;
+    const rootBrokers = (await root.agent.get('/api/assets').expect(200)).body;
+    assert.equal(
+      rootBrokers.find((b: { id: string }) => b.id === brokerB).personalLaptops[0].jobId,
+      jobIds[1],
+    );
+    const companyInput = {
+      name: 'Company Dell',
+      jobId: jobIds[0],
+      personalLaptopId: personal,
+    };
+    const company = (await post(adminA, `${base}/company-laptops`, companyInput).expect(201)).body
+      .id;
+    const secondCompany = (
+      await post(adminA, `${base}/company-laptops`, {
+        ...companyInput,
+        name: 'Second company laptop',
+        jobId: jobIds[2],
+      }).expect(201)
+    ).body.id;
+    const linkedJob = await remove(userA, `/api/jobs/${jobIds[0]}`).expect(409);
+    assert.match(linkedJob.body.error, /company laptop/i);
+    await post(adminA, `${base}/company-laptops`, { ...companyInput, jobId: jobIds[1] }).expect(
+      400,
+    );
+    await post(adminA, `${base}/company-laptops`, { ...companyInput, jobId: null }).expect(400);
+    await post(root, `${base}/company-laptops`, {
+      ...companyInput,
+      personalLaptopId: otherPersonal,
+    }).expect(400);
+    await post(adminA, `/api/assets/brokers/${brokerB}/company-laptops`, companyInput).expect(404);
+    await put(adminA, `${base}/company-laptops/${crypto.randomUUID()}`, companyInput).expect(404);
+    for (const login of [userA, userB]) {
+      await post(login, `${base}/personal-laptops`, personalInput).expect(403);
+      await put(login, `${base}/company-laptops/${company}`, companyInput).expect(403);
+      await remove(login, `${base}/personal-laptops/${personal}`).expect(403);
+    }
+    for (const login of [adminA, root]) {
+      const all = (await login.agent.get('/api/assets').expect(200)).body;
+      assert.equal(all.length, login === root ? 2 : 1);
+      const broker = all.find((b: { id: string }) => b.id === brokerA);
+      assert.equal(broker.name, 'Boston broker updated');
+      assert.equal(broker.location, 'Boston, USA');
+      assert.equal(broker.personalLaptops[0].memberId, ids.userA);
+      assert.ok(broker.personalLaptops[0].memberName);
+      assert.equal(broker.personalLaptops[0].memberAvatar, memberAvatar);
+      assert.equal(broker.companyLaptops.length, 2);
+      for (const laptop of broker.companyLaptops) {
+        assert.equal(
+          laptop.jobOwnerName,
+          laptop.jobId === jobIds[0] ? originalMember.name : adminOwner.name,
+        );
+        assert.equal(laptop.jobOwnerRole, laptop.jobId === jobIds[0] ? 'USER' : 'ADMIN');
+      }
+      assert.ok(
+        broker.companyLaptops.every(
+          (l: { personalLaptopId: string; company: string; jobPhoto: string }) =>
+            l.personalLaptopId === personal &&
+            l.company === 'Test Company' &&
+            l.jobPhoto === jobPhoto,
+        ),
+      );
+    }
+    const options = (await adminA.agent.get('/api/assets/options').expect(200)).body;
+    assert.ok(options.members.every((m: { adminId: string }) => m.adminId === ids.adminA));
+    assert.ok(options.candidates.every((c: { adminId: string }) => c.adminId === ids.adminA));
+    assert.ok(options.jobs.every((j: { adminId: string }) => j.adminId === ids.adminA));
+    assert.ok(!options.jobs.some((j: { id: string }) => j.id === jobIds[1]));
+    assert.equal(
+      options.jobs.find((j: { id: string }) => j.id === jobIds[0]).ownerName,
+      originalMember.name,
+    );
+    assert.equal(options.jobs.find((j: { id: string }) => j.id === jobIds[0]).ownerRole, 'USER');
+    assert.equal(
+      options.jobs.find((j: { id: string }) => j.id === jobIds[2]).ownerName,
+      adminOwner.name,
+    );
+    assert.equal(options.jobs.find((j: { id: string }) => j.id === jobIds[2]).ownerRole, 'ADMIN');
+    await put(adminA, `${base}/personal-laptops/${personal}`, {
+      ...personalInput,
+      memberId: null,
+      candidateId: ids.candidates[1],
+    }).expect(200);
+    const assigned = (await adminA.agent.get('/api/assets').expect(200)).body[0].personalLaptops[0];
+    assert.equal(assigned.memberId, null);
+    assert.equal(assigned.candidateId, ids.candidates[1]);
+    assert.ok(assigned.candidateName);
+    assert.equal(assigned.candidatePhoto, candidatePhoto);
+    assert.equal(assigned.memberAvatar, null);
+    await remove(adminA, `${base}/personal-laptops/${personal}`).expect(409);
+    await remove(adminA, base).expect(409);
+    await put(adminA, `${base}/company-laptops/${company}`, {
+      ...companyInput,
+      personalLaptopId: null,
+    }).expect(200);
+    await put(root, `${base}/company-laptops/${secondCompany}`, {
+      ...companyInput,
+      personalLaptopId: null,
+    }).expect(200);
+    await remove(adminA, `${base}/personal-laptops/${personal}`).expect(200);
+    const disconnected = (await adminA.agent.get('/api/assets').expect(200)).body[0];
+    assert.equal(disconnected.personalLaptops.length, 0);
+    assert.ok(
+      disconnected.companyLaptops.every(
+        (l: { personalLaptopId: string | null }) => l.personalLaptopId === null,
+      ),
+    );
+    await remove(adminA, `${base}/company-laptops/${company}`).expect(200);
+    await remove(adminA, `${base}/company-laptops/${secondCompany}`).expect(200);
+    await remove(adminA, base).expect(200);
+    assert.equal((await adminA.agent.get('/api/assets').expect(200)).body.length, 0);
+  } finally {
+    await db.query('DELETE FROM company_laptops WHERE broker_id=ANY($1::uuid[])', [brokers]);
+    await db.query('DELETE FROM personal_laptops WHERE broker_id=ANY($1::uuid[])', [brokers]);
+    await db.query('DELETE FROM asset_brokers WHERE id=ANY($1::uuid[])', [brokers]);
+    await db.query('DELETE FROM jobs WHERE id=ANY($1::uuid[])', [jobIds]);
+    await db.query('UPDATE users SET avatar=$1 WHERE id=$2', [originalMember.avatar, ids.userA]);
+    await db.query('UPDATE candidates SET photo=$1 WHERE id=$2', [
+      originalCandidate.photo,
+      ids.candidates[1],
+    ]);
+  }
+});
+
+check('job company details persist across edits, legacy clients, and scoped reads', async () => {
+  const input = jobData(null, ids.userA);
+  const { id } = (await post(userA, '/api/jobs', input).expect(201)).body;
+  const read = async (login: Login = userA) =>
+    (await login.agent.get('/api/jobs').expect(200)).body.find(
+      (job: { id: string }) => job.id === id,
+    );
+  try {
+    assert.equal((await read()).companyDomain, '');
+    assert.equal((await read()).headquartersAddress, '');
+    const details = {
+      companyDomain: '  example.com  ',
+      headquartersAddress: '  123 Main Street, Suite 400\nBoston, MA 02110, USA  ',
+    };
+    await put(userA, `/api/jobs/${id}`, { ...input, ...details }).expect(200);
+    for (const login of [userA, adminA, root]) {
+      const job = await read(login);
+      assert.equal(job.companyDomain, 'example.com');
+      assert.equal(job.headquartersAddress, details.headquartersAddress.trim());
+    }
+    for (const login of [userA2, userB]) {
+      assert.equal(await read(login), undefined);
+      await put(login, `/api/jobs/${id}`, { ...input, ...details }).expect(404);
+    }
+    // A legacy form omits these fields and must preserve the saved company details.
+    await put(userA, `/api/jobs/${id}`, input).expect(200);
+    assert.equal((await read()).companyDomain, 'example.com');
+    assert.equal((await read()).headquartersAddress, details.headquartersAddress.trim());
+    for (const invalid of [
+      { companyDomain: 'x'.repeat(254) },
+      { headquartersAddress: 'x'.repeat(1001) },
+    ])
+      await put(userA, `/api/jobs/${id}`, { ...input, ...invalid }).expect(400);
+    await put(adminA, `/api/jobs/${id}`, {
+      ...input,
+      companyDomain: 'new.example.com',
+      headquartersAddress: '456 Market Street',
+    }).expect(200);
+    assert.equal((await read()).companyDomain, 'new.example.com');
+    assert.equal((await read()).headquartersAddress, '456 Market Street');
+    await put(root, `/api/jobs/${id}`, {
+      ...input,
+      companyDomain: '',
+      headquartersAddress: '',
+    }).expect(200);
+    assert.equal((await read()).companyDomain, '');
+    assert.equal((await read()).headquartersAddress, '');
+  } finally {
+    await userA.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', userA.csrf).expect(200);
+  }
+});
 check('job images persist, can be replaced or removed, and respect job permissions', async () => {
   const input = jobData(null, ids.userA);
   const { id } = (await post(userA, '/api/jobs', { ...input, photo: largeSvgData }).expect(201))

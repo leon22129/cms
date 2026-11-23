@@ -1,0 +1,180 @@
+.analytics-tiles {
+  padding: 0 18px 16px;
+}
+.analytics-tiles-note {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.analytics-team + .analytics-team {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.analytics-team-heading,
+.analytics-team-title,
+.analytics-team-totals,
+.analytics-team-totals > div,
+.analytics-overall-totals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.analytics-team-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.analytics-team-title {
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+.analytics-team-title h3 {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.analytics-team-title > span,
+.analytics-user-heading span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.analytics-team-totals {
+  margin: 0;
+}
+.analytics-team-totals > div {
+  gap: 6px;
+}
+.analytics-team-totals dt {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.analytics-team-totals dd {
+  margin: 0;
+  min-width: 0;
+}
+.analytics-user-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  align-items: start;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.analytics-user-tile.stat-card {
+  min-width: 0;
+  padding: 14px;
+}
+.analytics-user-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.analytics-user-heading > div {
+  min-width: 0;
+}
+.analytics-user-heading h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.analytics-user-heading span:not(.avatar) {
+  display: block;
+  margin-top: 3px;
+}
+.analytics-user-heading .avatar {
+  flex-shrink: 0;
+}
+.analytics-profile-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.analytics-profile-table th,
+.analytics-profile-table td {
+  padding: 9px 3px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+.analytics-profile-table th:first-child {
+  width: 35%;
+  text-align: left;
+  padding-left: 0;
+}
+.analytics-profile-table th:nth-child(2),
+.analytics-profile-table th:nth-child(4) {
+  width: 20%;
+}
+.analytics-profile-table th:nth-child(3) {
+  width: 25%;
+}
+.analytics-profile-table th:last-child,
+.analytics-profile-table td:last-child {
+  padding-right: 0;
+}
+.analytics-profile-table thead th {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+.analytics-profile-table .text-link {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-analytics .analytics-tiles .badge,
+.profile-analytics .analytics-tiles .bid-interview-rate {
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-analytics .analytics-tiles .badge {
+  max-width: 100%;
+  padding: 3px 6px;
+}
+.analytics-tiles .badge i {
+  flex-shrink: 0;
+}
+.profile-analytics .analytics-tiles .analytics-profile-table .badge,
+.profile-analytics .analytics-tiles .analytics-profile-table .bid-interview-rate {
+  font-size: 13px;
+}
+.profile-analytics .analytics-tiles .analytics-profile-table .badge {
+  padding: 3px 4px;
+}
+.analytics-profile-table .badge i {
+  display: none;
+}
+.analytics-user-total th,
+.analytics-overall-totals > strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.analytics-overall-totals {
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 540px) {
+  .analytics-tiles {
+    padding: 0 12px 12px;
+  }
+  .analytics-user-tile.stat-card {
+    padding: 12px;
+  }
+}

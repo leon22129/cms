@@ -7,13 +7,12 @@ import { dateInZone } from '../../shared/time';
 import { queryString } from '../api';
 import { ErrorState, Loading, PageHeader, ScopeFilters } from '../components';
 import { CandidateForm, InterviewForm } from '../forms';
-import { DashboardActivity, interviewPeriods } from '../DashboardActivity';
+import { DashboardActivity, interviewPeriods, bidPeriods } from '../DashboardActivity';
 import { ProfileValueBadge } from '../ProfileValueBadge';
 import { PaymentReminders } from '../PaymentReminders';
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const showBids = user?.role === 'ADMIN' || user?.role === 'USER';
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
   const [period, setPeriod] = useState<keyof typeof interviewPeriods>('day');
@@ -29,17 +28,13 @@ export function DashboardPage() {
   const [add, setAdd] = useState<'candidate' | 'interview' | null>(null);
   const activity = data?.activity.users || [];
   const stats = [
-    ...(showBids
-      ? [
-          {
-            label: "Today's bids",
-            value: activity.reduce((sum, row) => sum + row.bidsToday, 0),
-            icon: Send,
-            color: 'green',
-            note: 'Total bids entered for today',
-          },
-        ]
-      : []),
+    {
+      label: bidPeriods[period].label,
+      value: activity.reduce((sum, row) => sum + row[bidPeriods[period].key], 0),
+      icon: Send,
+      color: 'green',
+      note: bidPeriods[period].note,
+    },
     {
       label: interviewPeriods[period].label,
       value: activity.reduce((sum, row) => sum + row[interviewPeriods[period].key], 0),
@@ -67,11 +62,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="YOUR WORKSPACE, AT A GLANCE"
         title={`Welcome back, ${user!.name.split(' ')[0]}.`}
-        description={
-          showBids
-            ? "Today's bids, interview activity, and payment reminders for your team."
-            : 'Interview activity and payment reminders for your teams.'
-        }
+        description="Bid and interview activity, and payment reminders for your team."
         actions={
           <>
             <button className="btn btn-secondary" onClick={() => setAdd('interview')}>
@@ -99,9 +90,7 @@ export function DashboardPage() {
       ) : (
         data && (
           <>
-            <div
-              className={`stat-grid dashboard-stats${showBids ? '' : ' dashboard-stats-without-bids'}`}
-            >
+            <div className="stat-grid dashboard-stats">
               {stats.map(({ label, value, icon: Icon, color, note }) => (
                 <div className="stat-card" key={label}>
                   <div className="stat-top">
@@ -119,7 +108,6 @@ export function DashboardPage() {
             </div>
             <DashboardActivity
               activity={data.activity}
-              showBids={showBids}
               period={period}
               onPeriodChange={setPeriod}
             />

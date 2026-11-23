@@ -130,6 +130,8 @@ const date = z
 export const jobSchema = z
   .object({
     company: required(160),
+    companyDomain: short(253).optional(),
+    headquartersAddress: short(1000).optional(),
     photo: avatarSchema.optional(),
     role: required(160),
     profileName: short(160).optional(),

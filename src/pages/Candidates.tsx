@@ -72,17 +72,26 @@ export function CandidatesPage() {
   };
   const search = params.get('q') || '';
   const tabRows = (data || []).filter((c) => matchesCandidateTab(c, tab));
-  const rows = tabRows.filter(
-    (c) =>
-      (!status || c.status === status) &&
-      `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName} ${candidateContacts(
-        c,
-      )
-        .map((contact) => `${contact.label} ${contact.value}`)
-        .join(' ')}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const rows = tabRows
+    .filter(
+      (c) =>
+        (!status || c.status === status) &&
+        `${c.name} ${c.position} ${c.location} ${c.stacks.join(' ')} ${c.ownerName} ${candidateContacts(
+          c,
+        )
+          .map((contact) => `${contact.label} ${contact.value}`)
+          .join(' ')}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        b.interviewCounts.month - a.interviewCounts.month ||
+        b.interviewCounts.week - a.interviewCounts.week ||
+        b.interviewCounts.day - a.interviewCounts.day ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    );
   const toggleActive = async (candidate: Candidate) => {
     setUpdating(candidate.id);
     try {
@@ -119,7 +128,7 @@ export function CandidatesPage() {
         'Job status',
         'Activity',
         'Working hours',
-        'Interviews (year/month/day)',
+        'Interviews (month/week/day)',
       ],
       rows.map((c) => [
         c.name,
@@ -135,7 +144,7 @@ export function CandidatesPage() {
         labels[c.jobStatus],
         c.active ? 'Active' : 'Inactive',
         c.workingHours,
-        `Y-${c.interviewCounts.year}/M-${c.interviewCounts.month}/D-${c.interviewCounts.day}`,
+        `M-${c.interviewCounts.month}/W-${c.interviewCounts.week}/D-${c.interviewCounts.day}`,
       ]),
     );
   return (
@@ -251,7 +260,10 @@ export function CandidatesPage() {
                     <th>Job status</th>
                     <th>Activity</th>
                     <th>Owner</th>
-                    <th title={`Y: this year / M: this month / D: today (${timeZone})`}>
+                    <th
+                      aria-sort="descending"
+                      title={`M: this month / W: this week (Monday–Sunday) / D: today (${timeZone}). Highest month count first, then week, then day.`}
+                    >
                       Interview count
                     </th>
                     <th>Calendar</th>
@@ -322,19 +334,19 @@ export function CandidatesPage() {
                       <td>
                         <span
                           className="candidate-interview-count"
-                          title={`This year: ${c.interviewCounts.year}; this month: ${c.interviewCounts.month}; today: ${c.interviewCounts.day} (${timeZone}). All statuses, by interview start date.`}
-                          aria-label={`${c.interviewCounts.year} interviews this year, ${c.interviewCounts.month} this month, ${c.interviewCounts.day} today`}
+                          title={`This month: ${c.interviewCounts.month}; this week (Monday–Sunday): ${c.interviewCounts.week}; today: ${c.interviewCounts.day} (${timeZone}). All statuses, by interview start date.`}
+                          aria-label={`${c.interviewCounts.month} interviews this month, ${c.interviewCounts.week} this week, ${c.interviewCounts.day} today`}
                         >
-                          <span
-                            className={`candidate-interview-badge ${c.interviewCounts.year > 0 ? 'is-positive' : 'is-zero'}`}
-                          >
-                            Y-<strong>{c.interviewCounts.year}</strong>
-                          </span>
-                          <span className="candidate-interview-separator">/</span>
                           <span
                             className={`candidate-interview-badge ${c.interviewCounts.month > 0 ? 'is-positive' : 'is-zero'}`}
                           >
                             M-<strong>{c.interviewCounts.month}</strong>
+                          </span>
+                          <span className="candidate-interview-separator">/</span>
+                          <span
+                            className={`candidate-interview-badge ${c.interviewCounts.week > 0 ? 'is-positive' : 'is-zero'}`}
+                          >
+                            W-<strong>{c.interviewCounts.week}</strong>
                           </span>
                           <span className="candidate-interview-separator">/</span>
                           <span

@@ -889,7 +889,7 @@ export async function runBrowserCheck() {
       page.locator('.payday-alert-item').filter({ hasText: 'Browser Company' }),
     ).toContainText('Alex Browser Profile');
     const jobSearch = page.getByRole('textbox', {
-      name: 'Search jobs, profiles, employment type…',
+      name: 'Search jobs, profiles, domains, addresses…',
     });
     await jobSearch.fill('Alex Browser Profile');
     await expect(page.locator('.jobs-table tbody tr')).toHaveCount(1);

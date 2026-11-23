@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ContactRound, Pencil, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ContactRound, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { profileStatuses, type Options, type Profile } from '../../shared/types';
 import { dateInZone, formatDate } from '../../shared/time';
-import { useAuth, useData, useTimeZone } from '../hooks';
-import { queryString } from '../api';
+import { useAuth, useData, useTimeZone, useToast } from '../hooks';
+import { api, queryString, refreshData } from '../api';
 import {
   Badge,
   Empty,
@@ -30,9 +30,11 @@ const currentProfileStatuses = new Set(['active', 'linkedin issue', 'phone issue
 function ProfileTree({
   profiles,
   onEdit,
+  onDelete,
 }: {
   profiles: Profile[];
   onEdit: (profile: Profile) => void;
+  onDelete: (profile: Profile) => void;
 }) {
   return (
     <ProfileOwnerTree
@@ -81,13 +83,23 @@ function ProfileTree({
               </dd>
             </div>
           </dl>
-          <button
-            className="icon-button profile-tree-edit"
-            aria-label={`Edit ${profile.name} profile`}
-            onClick={() => onEdit(profile)}
-          >
-            <Pencil size={16} />
-          </button>
+          <div className="profile-tree-actions">
+            <button
+              className="icon-button profile-tree-edit"
+              aria-label={`Edit ${profile.name} profile`}
+              onClick={() => onEdit(profile)}
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              className="icon-button btn-danger-text"
+              aria-label={`Delete ${profile.name} profile`}
+              title="Delete profile"
+              onClick={() => onDelete(profile)}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
         </div>
       )}
     />
@@ -243,6 +255,78 @@ function ProfileForm({ profile, onClose }: { profile?: Profile; onClose: () => v
   );
 }
 
+function DeleteProfileDialog({
+  profile,
+  onClose,
+  onDeleted,
+}: {
+  profile: Profile;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const busy = useRef(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const toast = useToast();
+  useEffect(() => {
+    cancelButton.current?.focus();
+  }, []);
+  return (
+    <Modal
+      title="Delete profile?"
+      role="alertdialog"
+      onClose={() => {
+        if (!busy.current) onClose();
+      }}
+    >
+      <form
+        onSubmit={submitHandler(async () => {
+          if (busy.current) return;
+          busy.current = true;
+          setSaving(true);
+          setError('');
+          try {
+            await api(`/profiles/${profile.id}`, { method: 'DELETE' });
+            toast('Profile deleted.');
+            onDeleted();
+            refreshData();
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            busy.current = false;
+            setSaving(false);
+          }
+        })}
+      >
+        <div className="modal-body">
+          <p>
+            Delete <strong>{profile.name}</strong>, owned by <strong>{profile.ownerName}</strong>?
+            This cannot be undone.
+          </p>
+          <FormError error={error} />
+        </div>
+        <div className="form-footer">
+          <div className="footer-spacer" />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            ref={cancelButton}
+            disabled={saving}
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-danger-text" disabled={saving}>
+            {saving ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
+            {saving ? 'Deleting…' : 'Delete profile'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function ProfilesPage() {
   const [params, setParams] = useSearchParams();
   const { data: options } = useData<Options>('/options');
@@ -252,6 +336,7 @@ export function ProfilesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [editor, setEditor] = useState<Profile | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<Profile | null>(null);
   const showOther = ['other', 'deprecated'].includes(params.get('tab') || '');
   const currentProfiles: Profile[] = [];
   const otherProfiles: Profile[] = [];
@@ -349,6 +434,7 @@ export function ProfilesPage() {
             key={JSON.stringify([search, status, params.toString()])}
             profiles={rows}
             onEdit={setEditor}
+            onDelete={setDeleting}
           />
         )}
       </section>
@@ -356,6 +442,13 @@ export function ProfilesPage() {
         <ProfileForm
           profile={editor === 'new' ? undefined : editor}
           onClose={() => setEditor(null)}
+        />
+      )}
+      {deleting && (
+        <DeleteProfileDialog
+          profile={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => setDeleting(null)}
         />
       )}
     </>
@@ -376,8 +469,10 @@ export function ProfileStatus({ status }: { status: string }) {
 }
 export function ProfileDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { data: p, loading, error, retry } = useData<Profile>(`/profiles/${id}`);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   if (loading && !p) return <Loading />;
   if (error) return <ErrorState message={error} retry={retry} />;
   if (!p) return null;
@@ -391,10 +486,16 @@ export function ProfileDetailPage() {
         title={p.name}
         description={`Owned by ${p.ownerName} · ${p.adminName}`}
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing(true)}>
-            <Pencil size={16} />
-            Edit profile
-          </button>
+          <>
+            <button className="btn btn-danger-text" onClick={() => setDeleting(true)}>
+              <Trash2 size={16} />
+              Delete profile
+            </button>
+            <button className="btn btn-primary" onClick={() => setEditing(true)}>
+              <Pencil size={16} />
+              Edit profile
+            </button>
+          </>
         }
       />
       <section className="panel profile-details">
@@ -463,6 +564,13 @@ export function ProfileDetailPage() {
       </section>
       <ProfileAnalyticsPanel profileId={p.id} />
       {editing && <ProfileForm profile={p} onClose={() => setEditing(false)} />}
+      {deleting && (
+        <DeleteProfileDialog
+          profile={p}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => navigate('/profiles', { replace: true })}
+        />
+      )}
     </>
   );
 }

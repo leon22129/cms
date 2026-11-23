@@ -97,6 +97,22 @@ test(
       ).rows[0];
       for (const key of Object.keys(withImage)) assert.deepEqual(withTracking[key], withImage[key]);
       assert.equal(withTracking.tracking_date, '2026-11-16');
+      await db.query(
+        await readFile(
+          path.join(migrations, '20261123000000_job_company_details', 'migration.sql'),
+          'utf8',
+        ),
+      );
+      const withCompanyDetails = (
+        await db.query(
+          "SELECT *, to_char(payment_tracking_start_date, 'YYYY-MM-DD') AS tracking_date FROM jobs WHERE id=$1",
+          [id],
+        )
+      ).rows[0];
+      for (const key of Object.keys(withTracking))
+        assert.deepEqual(withCompanyDetails[key], withTracking[key]);
+      assert.equal(withCompanyDetails.company_domain, '');
+      assert.equal(withCompanyDetails.headquarters_address, '');
     } finally {
       await db.query('ROLLBACK');
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

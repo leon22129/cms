@@ -7,16 +7,22 @@ import './dashboard.css';
 
 export const interviewPeriods = {
   day: {
-    button: 'Today',
-    label: "Today's interviews",
-    key: 'interviewsToday',
-    note: 'Interview rounds scheduled today',
+    button: 'Yesterday',
+    label: "Yesterday's interviews",
+    key: 'interviewsYesterday',
+    note: 'Interview rounds scheduled yesterday',
   },
   week: {
     button: 'This week',
     label: "This week's interviews",
     key: 'interviewsWeek',
     note: 'Interview rounds scheduled Monday–Sunday',
+  },
+  lastWeek: {
+    button: 'Last week',
+    label: "Last week's interviews",
+    key: 'interviewsLastWeek',
+    note: 'Interview rounds scheduled last Monday–Sunday',
   },
   month: {
     button: 'This month',
@@ -26,110 +32,191 @@ export const interviewPeriods = {
   },
 } as const;
 
+export const bidPeriods = {
+  day: {
+    label: "Yesterday's bids",
+    key: 'bidsYesterday',
+    note: 'Total bids entered for yesterday',
+  },
+  week: {
+    label: "This week's bids",
+    key: 'bidsWeek',
+    note: 'Total bids entered for Monday–Sunday',
+  },
+  lastWeek: {
+    label: "Last week's bids",
+    key: 'bidsLastWeek',
+    note: 'Total bids entered for last Monday–Sunday',
+  },
+  month: {
+    label: "This month's bids",
+    key: 'bidsMonth',
+    note: 'Total bids entered for this calendar month',
+  },
+} as const;
+
 export function DashboardActivity({
   activity,
-  showBids,
   period,
   onPeriodChange,
 }: {
   activity: Activity;
-  showBids: boolean;
   period: keyof typeof interviewPeriods;
   onPeriodChange: (period: keyof typeof interviewPeriods) => void;
 }) {
   const dateLabel = (date: string) => formatDate(date, { month: 'short', day: 'numeric' });
   const { label: interviewLabel, key: interviewKey } = interviewPeriods[period];
+  const { label: bidLabel, key: bidKey } = bidPeriods[period];
+  const users = [...activity.users].sort(
+    (a, b) =>
+      b[interviewKey] - a[interviewKey] ||
+      a.ownerName.localeCompare(b.ownerName) ||
+      a.ownerId.localeCompare(b.ownerId),
+  );
+  const teamsById = new Map<
+    string,
+    { id: string; name: string; users: Activity['users']; interviews: number; bids: number }
+  >();
+  for (const row of users) {
+    const team = teamsById.get(row.adminId) ?? {
+      id: row.adminId,
+      name: row.adminName,
+      users: [],
+      interviews: 0,
+      bids: 0,
+    };
+    team.users.push(row);
+    team.interviews += row[interviewKey];
+    team.bids += row[bidKey];
+    teamsById.set(team.id, team);
+  }
+  const teams = [...teamsById.values()].sort(
+    (a, b) =>
+      b.interviews - a.interviews || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
   return (
     <section className="panel dashboard-activity" aria-labelledby="dashboard-activity-title">
       <div className="panel-heading">
         <div>
-          <h2 id="dashboard-activity-title">
-            {showBids ? 'Bids & interviews by user' : 'Interviews by user'}
-          </h2>
+          <h2 id="dashboard-activity-title">Bids & interviews by user</h2>
           <p>
-            {showBids && <>Bids: {dateLabel(activity.date)}. </>}
-            Interviews:{' '}
             {period === 'day'
-              ? dateLabel(activity.date)
+              ? dateLabel(activity.yesterday)
               : period === 'week'
                 ? `${dateLabel(activity.weekFrom)}–${dateLabel(activity.weekTo)}`
-                : `${dateLabel(activity.monthFrom)}–${dateLabel(activity.monthTo)}`}
+                : period === 'lastWeek'
+                  ? `${dateLabel(activity.lastWeekFrom)}–${dateLabel(activity.lastWeekTo)}`
+                  : `${dateLabel(activity.monthFrom)}–${dateLabel(activity.monthTo)}`}
             {' · '}
             {activity.timeZone}
           </p>
         </div>
-        <div className="dashboard-period" role="group" aria-label="Interview count period">
-          <span>Interviews</span>
-          {(['day', 'week', 'month'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`btn btn-small ${period === value ? 'btn-primary' : 'btn-secondary'}`}
-              aria-pressed={period === value}
-              onClick={() => onPeriodChange(value)}
-            >
-              {interviewPeriods[value].button}
-            </button>
-          ))}
+        <div className="dashboard-activity-controls">
+          <div
+            className="dashboard-segmented dashboard-period"
+            role="group"
+            aria-label="Activity period"
+          >
+            {(['day', 'week', 'lastWeek', 'month'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="dashboard-period-button"
+                aria-pressed={period === value}
+                onClick={() => onPeriodChange(value)}
+              >
+                {interviewPeriods[value].button}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {activity.users.length ? (
-        <div className="table-scroll">
-          <table
-            className="data-table dashboard-activity-table"
-            aria-label={showBids ? 'Bid and interview counts by user' : 'Interview counts by user'}
-          >
-            <thead>
-              <tr>
-                <th scope="col">User</th>
-                {showBids && <th scope="col">Today's bids</th>}
-                <th scope="col">{interviewLabel}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.users.map((row) => (
-                <tr key={row.ownerId} data-owner-id={row.ownerId}>
-                  <th scope="row">
-                    <div className="person-cell">
-                      <Avatar name={row.ownerName} size="small" />
+        <>
+          {teams.map((team) => (
+            <section
+              className="dashboard-team"
+              key={team.id}
+              data-team-id={team.id}
+              aria-labelledby={`dashboard-team-${team.id}`}
+            >
+              <div className="dashboard-team-heading">
+                <div className="dashboard-team-title">
+                  <h3 id={`dashboard-team-${team.id}`}>{team.name}</h3>
+                  <span>
+                    {team.users.length} {team.users.length === 1 ? 'user' : 'users'}
+                  </span>
+                </div>
+                <dl className="dashboard-team-totals" aria-label={`${team.name} activity totals`}>
+                  <div>
+                    <dt aria-label={interviewLabel}>Interviews</dt>
+                    <dd>
+                      <ProfileValueBadge value={team.interviews} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt aria-label={bidLabel}>Bids</dt>
+                    <dd>
+                      <ProfileValueBadge value={team.bids} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <ul className="dashboard-user-grid" role="list" aria-label={`${team.name} users`}>
+                {team.users.map((row) => (
+                  <li
+                    className="stat-card dashboard-user-tile"
+                    key={row.ownerId}
+                    data-owner-id={row.ownerId}
+                  >
+                    <div className="dashboard-user-heading">
                       <div>
                         <strong>{row.ownerName}</strong>
-                        <small>
-                          {labels[row.role]} · {row.adminName}
-                        </small>
+                        <small>{labels[row.role]}</small>
                       </div>
+                      <Avatar name={row.ownerName} photo={row.ownerAvatar} size="small" />
                     </div>
-                  </th>
-                  {showBids && (
-                    <td data-label="Today's bids">
-                      <ProfileValueBadge value={row.bidsToday} />
-                    </td>
-                  )}
-                  <td data-label={interviewLabel}>
-                    <ProfileValueBadge value={row[interviewKey]} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Total</th>
-                {showBids && (
-                  <td data-label="Today's bids">
-                    <ProfileValueBadge
-                      value={activity.users.reduce((sum, row) => sum + row.bidsToday, 0)}
-                    />
-                  </td>
-                )}
-                <td data-label={interviewLabel}>
+                    <dl className="dashboard-user-metrics">
+                      <div className="dashboard-user-interviews">
+                        <dt aria-label={interviewLabel}>Interviews</dt>
+                        <dd>
+                          <ProfileValueBadge value={row[interviewKey]} />
+                        </dd>
+                      </div>
+                      <div className="dashboard-user-bids">
+                        <dt aria-label={bidLabel}>Bids</dt>
+                        <dd>
+                          <ProfileValueBadge value={row[bidKey]} />
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <div className="dashboard-activity-totals">
+            <strong>Total</strong>
+            <dl aria-label="User activity totals">
+              <div>
+                <dt aria-label={interviewLabel}>Interviews</dt>
+                <dd>
                   <ProfileValueBadge
                     value={activity.users.reduce((sum, row) => sum + row[interviewKey], 0)}
                   />
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                </dd>
+              </div>
+              <div>
+                <dt aria-label={bidLabel}>Bids</dt>
+                <dd>
+                  <ProfileValueBadge
+                    value={activity.users.reduce((sum, row) => sum + row[bidKey], 0)}
+                  />
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </>
       ) : (
         <Empty
           title="No users in this view"
@@ -137,8 +224,8 @@ export function DashboardActivity({
         />
       )}
       <p className="dashboard-activity-note">
-        Each interview round counts by its scheduled date, including interviews without a profile.
-        Cancelled interviews are excluded.
+        Bids use their entered dates across all profiles. Interviews use scheduled dates, including
+        those without a profile. Cancelled interviews are excluded.
       </p>
     </section>
   );

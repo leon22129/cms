@@ -37,7 +37,7 @@ export function JobsPage() {
   const timeZone = useTimeZone();
   const now = useCurrentTime();
   const today = dateInZone(now, timeZone);
-  const [tab, setTab] = useState('');
+  const [tab, setTab] = useState('ACTIVE');
   const [editor, setEditor] = useState<Job | 'new' | null>(null);
   const search = params.get('q') || '';
   const { data, loading, error, retry } = useData<Job[]>(
@@ -58,7 +58,7 @@ export function JobsPage() {
   const rows = jobs.filter(
     (j) =>
       (!tab || j.status === tab) &&
-      `${j.company} ${j.role} ${j.profileName} ${j.employmentType ? labels[j.employmentType] : ''} ${j.candidateName || ''} ${j.ownerName} ${j.bankName || ''}`
+      `${j.company} ${j.companyDomain || ''} ${j.headquartersAddress || ''} ${j.role} ${j.profileName} ${j.employmentType ? labels[j.employmentType] : ''} ${j.candidateName || ''} ${j.ownerName} ${j.bankName || ''}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -69,6 +69,8 @@ export function JobsPage() {
       'jobs.csv',
       [
         'Company',
+        'Company domain',
+        'Headquarters address',
         'Role',
         'Profile name',
         'Employment type',
@@ -88,6 +90,8 @@ export function JobsPage() {
       ],
       rows.map((j) => [
         j.company,
+        j.companyDomain || '',
+        j.headquartersAddress || '',
         j.role,
         j.profileName,
         j.employmentType ? labels[j.employmentType] : '',
@@ -145,8 +149,8 @@ export function JobsPage() {
         <div className="tabs-row">
           <div className="tabs">
             {[
-              { value: '', label: 'All jobs' },
               ...['ACTIVE', 'ON_HOLD', 'ENDED'].map((value) => ({ value, label: labels[value] })),
+              { value: '', label: 'All jobs' },
             ].map(({ value, label }) => (
               <button
                 className={tab === value ? 'active' : ''}
@@ -168,7 +172,7 @@ export function JobsPage() {
               q ? next.set('q', q) : next.delete('q');
               setParams(next, { replace: true });
             }}
-            placeholder="Search jobs, profiles, employment type…"
+            placeholder="Search jobs, profiles, domains, addresses…"
           />
           <span className="toolbar-note">The details that keep things moving.</span>
         </div>
@@ -200,6 +204,8 @@ export function JobsPage() {
                 <thead>
                   <tr>
                     <th>Company & role</th>
+                    <th>Company domain</th>
+                    <th>Headquarters address</th>
                     <th>Profile name</th>
                     <th>Employment type</th>
                     <th>Owner</th>
@@ -227,6 +233,16 @@ export function JobsPage() {
                             <small>{j.role}</small>
                           </span>
                         </button>
+                      </td>
+                      <td>
+                        <span className="job-company-domain">
+                          {j.companyDomain || <span className="muted">Not added</span>}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="job-headquarters-address">
+                          {j.headquartersAddress || <span className="muted">Not added</span>}
+                        </span>
                       </td>
                       <td>
                         {j.profileId ? (

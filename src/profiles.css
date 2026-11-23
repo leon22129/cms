@@ -83,7 +83,8 @@
   line-height: 16px;
   white-space: nowrap;
 }
-.date-shortcut:hover {
+.date-shortcut:hover,
+.date-shortcut[aria-pressed='true'] {
   border-color: var(--border);
   background: var(--theme-surface-tint, #f5f7f0);
 }
@@ -241,7 +242,7 @@
 }
 .profile-tree-row {
   display: grid;
-  grid-template-columns: minmax(155px, 1fr) minmax(360px, 1.8fr) 30px;
+  grid-template-columns: minmax(155px, 1fr) minmax(360px, 1.8fr) auto;
   align-items: center;
   gap: 16px;
   padding: 13px 14px;
@@ -254,6 +255,11 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+.profile-tree-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .profile-tree-name > svg {
   flex-shrink: 0;
@@ -298,7 +304,7 @@
   font-size: 12px;
 }
 .bid-tree-row {
-  grid-template-columns: minmax(160px, 1fr) minmax(190px, 1fr) auto;
+  grid-template-columns: minmax(160px, 1fr) minmax(120px, 0.5fr) auto;
 }
 .profile-tree-badges {
   display: flex;
@@ -312,24 +318,21 @@
   font-weight: 700;
   padding: 6px 10px;
 }
-.badge.bid-entry-status {
-  padding: 5px 7px;
-  font-size: 10px;
-  font-weight: 600;
-}
-.badge.bid-entered {
-  color: var(--theme-green-text, #21643c);
-  background: color-mix(in srgb, currentColor 14%, var(--theme-surface, #fff));
-}
-.badge.bid-not-entered {
-  color: var(--theme-amber-text, #8a6e29);
-  background: var(--theme-amber-soft, #fbf2dc);
-}
 .analytics-tree-row {
-  grid-template-columns: minmax(160px, 1fr) minmax(190px, 1fr);
+  grid-template-columns: minmax(160px, 1fr) minmax(320px, 1.4fr);
 }
 .profile-tree-facts.bid-tree-facts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-tree-facts.analytics-tree-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bid-interview-rate {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .profile-tree-totals {
   display: flex;
@@ -356,16 +359,76 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.bid-reports-page,
+.profile-analytics {
+  font-size: 16px;
+}
+.bid-reports-page .page-heading p,
+:is(.bid-reports-page, .profile-analytics) :is(.panel-heading, .modal-heading) p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+:is(.bid-reports-page, .profile-analytics) :is(.panel-heading, .modal-heading) h2 {
+  font-size: 18px;
+}
+:is(.bid-reports-page, .profile-analytics) .field > span,
+:is(.bid-reports-page, .profile-analytics) .field small {
+  font-size: 14px;
+  line-height: 1.5;
+}
+:is(.bid-reports-page, .profile-analytics) .field :is(input, select),
+.profile-analytics .scope-filters select {
+  min-height: 40px;
+  font-size: 16px;
+}
+:is(.bid-reports-page, .profile-analytics) :is(.date-shortcut, .btn) {
+  min-height: 36px;
+  font-size: 14px;
+}
+:is(.daily-bids, .profile-analytics) :is(.profile-tree-summary, .text-button),
+:is(.daily-bids, .profile-analytics) .profile-owner-identity small,
+:is(.daily-bids, .profile-analytics) .profile-owner-count,
+:is(.daily-bids, .profile-analytics) .profile-tree-facts dt,
+:is(.daily-bids, .profile-analytics) .profile-tree-totals :is(dt, dd),
+:is(.daily-bids, .profile-analytics) :is(.badge, .bidder-badge, .pill-muted) {
+  font-size: 14px;
+  line-height: 1.5;
+}
+:is(.daily-bids, .profile-analytics) .profile-owner-identity strong,
+:is(.daily-bids, .profile-analytics) .profile-tree-name .text-link,
+:is(.daily-bids, .profile-analytics) .profile-tree-facts dd,
+:is(.daily-bids, .profile-analytics) .badge:is(.profile-value-positive, .profile-value-negative) {
+  font-size: 16px;
+}
+:is(.daily-bids, .profile-analytics) .profile-tree-row {
+  padding: 16px;
+}
+:is(.daily-bids, .profile-analytics) .profile-tree-name .text-link,
+.profile-analytics .profile-metrics .text-link {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.profile-analytics .profile-metrics :is(th, td),
+.profile-analytics .profile-metrics .text-link {
+  font-size: 16px;
+}
+.profile-analytics .profile-metrics thead th,
+.profile-analytics .profile-subtext {
+  font-size: 14px;
+  white-space: normal;
+}
 @media (max-width: 1100px) {
   .profile-tree-row {
-    grid-template-columns: minmax(0, 1fr) 30px;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
   }
   .profile-tree-facts {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .profile-tree-edit {
+  .profile-tree-actions {
     grid-column: 2;
     grid-row: 1;
   }
@@ -400,7 +463,8 @@
   .profile-tree-row {
     padding: 12px;
   }
-  .profile-tree-facts {
+  .profile-tree-facts,
+  .profile-tree-facts.analytics-tree-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .profile-tree-facts > div:nth-child(3) {

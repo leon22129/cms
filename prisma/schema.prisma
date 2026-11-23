@@ -35,6 +35,8 @@ model User {
   bidPaymentTransactions BidPaymentTransaction[]
   bidPaymentRejections   BidPaymentRejection[]
   notifications          UserNotification[]
+  assetBrokers           AssetBroker[]
+  personalLaptops        PersonalLaptop[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -59,9 +61,10 @@ model Candidate {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "candidates_owner_id_fkey")
-  interviews Interview[]
-  jobs       Job[]
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "candidates_owner_id_fkey")
+  interviews      Interview[]
+  jobs            Job[]
+  personalLaptops PersonalLaptop[]
 
   @@index([ownerId], map: "candidates_owner_idx")
   @@map("candidates")
@@ -109,6 +112,8 @@ model InterviewStep {
 model Job {
   id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   company                  String    @db.VarChar(160)
+  companyDomain            String    @default("") @map("company_domain") @db.VarChar(253)
+  headquartersAddress      String    @default("") @map("headquarters_address") @db.VarChar(1000)
   photo                    String    @default("")
   role                     String    @db.VarChar(160)
   profileName              String    @default("") @map("profile_name") @db.VarChar(160)
@@ -130,15 +135,73 @@ model Job {
   note                     String    @default("")
   createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  candidate Candidate?   @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
-  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
-  payments  JobPayment[]
-  profile   Profile?     @relation(fields: [profileId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "jobs_profile_owner_fkey")
+  candidate      Candidate?      @relation(fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_candidate_id_fkey")
+  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "jobs_owner_id_fkey")
+  payments       JobPayment[]
+  profile        Profile?        @relation(fields: [profileId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "jobs_profile_owner_fkey")
+  companyLaptops CompanyLaptop[]
+
+  personalLaptops PersonalLaptop[]
 
   @@index([ownerId], map: "jobs_owner_idx")
   @@index([candidateId], map: "jobs_candidate_idx")
   @@index([profileId], map: "jobs_profile_idx")
   @@map("jobs")
+}
+
+model AssetBroker {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  adminId         String           @map("admin_id") @db.Uuid
+  name            String           @db.VarChar(160)
+  location        String           @default("") @db.VarChar(500)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  admin           User             @relation(fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  personalLaptops PersonalLaptop[]
+  companyLaptops  CompanyLaptop[]
+
+  @@index([adminId], map: "asset_brokers_admin_idx")
+  @@map("asset_brokers")
+}
+
+model PersonalLaptop {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brokerId       String          @map("broker_id") @db.Uuid
+  name           String          @db.VarChar(160)
+  serialNumber   String          @default("") @map("serial_number") @db.VarChar(160)
+  memberId       String?         @map("member_id") @db.Uuid
+  candidateId    String?         @map("candidate_id") @db.Uuid
+  jobId          String?         @map("job_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  broker         AssetBroker     @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  member         User?           @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  candidate      Candidate?      @relation(fields: [candidateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  job            Job?            @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  companyLaptops CompanyLaptop[]
+
+  @@unique([id, brokerId], map: "personal_laptops_id_broker_key")
+  @@index([brokerId], map: "personal_laptops_broker_idx")
+  @@index([memberId], map: "personal_laptops_member_idx")
+  @@index([candidateId], map: "personal_laptops_candidate_idx")
+  @@index([jobId], map: "personal_laptops_job_idx")
+  @@map("personal_laptops")
+}
+
+model CompanyLaptop {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brokerId         String          @map("broker_id") @db.Uuid
+  name             String          @db.VarChar(160)
+  serialNumber     String          @default("") @map("serial_number") @db.VarChar(160)
+  jobId            String          @map("job_id") @db.Uuid
+  personalLaptopId String?         @map("personal_laptop_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  broker           AssetBroker     @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  job              Job             @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  personalLaptop   PersonalLaptop? @relation(fields: [personalLaptopId, brokerId], references: [id, brokerId], onDelete: Restrict, onUpdate: NoAction, map: "company_laptops_personal_broker_fkey")
+
+  @@index([brokerId], map: "company_laptops_broker_idx")
+  @@index([jobId], map: "company_laptops_job_idx")
+  @@index([personalLaptopId, brokerId], map: "company_laptops_personal_idx")
+  @@map("company_laptops")
 }
 
 model Profile {

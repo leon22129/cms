@@ -92,6 +92,27 @@ profileRoutes.get('/profiles/:id', async (req, res) => {
   if (!profile) throw new HttpError(404, 'Profile not found.');
   res.json(profile);
 });
+profileRoutes.delete('/profiles/:id', async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const s = scope(req.actor!);
+  try {
+    // Existing foreign keys also protect activity added concurrently with deletion.
+    const result = await pool.query(
+      `DELETE FROM profiles p USING users o
+       WHERE o.id=p.owner_id AND ${s.where} AND p.id=$${s.values.length + 1} RETURNING p.id`,
+      [...s.values, id],
+    );
+    if (!result.rowCount) throw new HttpError(404, 'Profile not found.');
+    res.json({ ok: true });
+  } catch (error) {
+    if ((error as { code?: string }).code === '23503')
+      throw new HttpError(
+        409,
+        'This profile has saved bids, interviews, or jobs. Set its status to Deprecated instead to keep its history.',
+      );
+    throw error;
+  }
+});
 for (const method of ['post', 'put'] as const) {
   profileRoutes[method](method === 'post' ? '/profiles' : '/profiles/:id', async (req, res) => {
     const id =
@@ -200,7 +221,9 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
   if (filters.ownerRole === 'ADMIN') s.where += " AND o.role='ADMIN'";
   const visible = (
     await pool.query<AnalyticsProfile>(
-      `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",p.uses_bidder AS "usesBidder" FROM profiles p JOIN users o ON o.id=p.owner_id
+      `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",
+        COALESCE(o.admin_id,o.id) AS "adminId",COALESCE(a.name,o.name) AS "adminName",p.uses_bidder AS "usesBidder"
+     FROM profiles p JOIN users o ON o.id=p.owner_id LEFT JOIN users a ON a.id=o.admin_id
      WHERE ${s.where} AND lower(p.status)<>'deprecated'
        AND ($${s.values.length + 1}::uuid IS NULL OR p.id=$${s.values.length + 1}::uuid)
        AND ($${s.values.length + 2}::boolean IS NULL OR p.uses_bidder=$${s.values.length + 2}::boolean) ORDER BY p.name,p.id`,
@@ -221,6 +244,14 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
     )
   ).rows;
   const result = buildProfileAnalytics(visible, facts, filters.from, filters.to, filters.period);
+  // Return each visible owner's saved image once, even when they have many profiles.
+  if (visible.length) {
+    const { rows: owners } = await pool.query<{ id: string; avatar: string }>(
+      "SELECT id,avatar FROM users WHERE id=ANY($1::uuid[]) AND avatar<>''",
+      [[...new Set(visible.map((profile) => profile.ownerId))]],
+    );
+    result.ownerAvatars = Object.fromEntries(owners.map((owner) => [owner.id, owner.avatar]));
+  }
   if (!filters.profileId) {
     result.unlinkedInterviews = (
       await pool.query(

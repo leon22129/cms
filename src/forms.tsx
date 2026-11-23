@@ -669,6 +669,8 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   const [photoProcessing, setPhotoProcessing] = useState(false);
   const [form, setForm] = useState({
     company: job?.company || '',
+    companyDomain: job?.companyDomain || '',
+    headquartersAddress: job?.headquartersAddress || '',
     photo: job?.photo || '',
     role: job?.role || '',
     profileId: job?.profileId || '',
@@ -693,6 +695,12 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   );
   const available =
     options?.candidates.filter((c) => owner && c.adminId === adminTeamId(owner)) || [];
+  const brokerChoices = (options?.brokers || []).map((broker) => ({
+    ...broker,
+    address: `${broker.name} - ${broker.location || 'Location not added'}`,
+  }));
+  const ownerTeam = owner ? adminTeamId(owner) : job?.adminId || adminTeamId(user!);
+  const brokers = brokerChoices.filter((broker) => !ownerTeam || broker.adminId === ownerTeam);
   const usesReferenceDate = form.payFrequency === 'WEEKLY' || form.payFrequency === 'BI_WEEKLY';
   const payload = {
     ...form,
@@ -752,6 +760,28 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   placeholder="Job title"
                 />
               </Field>
+              <Field label="Company domain">
+                <input
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={253}
+                  value={form.companyDomain}
+                  onChange={(e) => set('companyDomain', e.target.value)}
+                  placeholder="company industry like Healthcare, Aerospace, Fintech, manufacturer, consulting, B2B"
+                />
+              </Field>
+              <Field label="Headquarters address">
+                <textarea
+                  aria-label="Headquarters address"
+                  rows={2}
+                  maxLength={1000}
+                  value={form.headquartersAddress}
+                  onChange={(e) => set('headquartersAddress', e.target.value)}
+                  placeholder="Street, city, state or region, postal code, country"
+                />
+              </Field>
               <ProfilePicker
                 options={options!}
                 ownerId={form.ownerId}
@@ -775,6 +805,18 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   set('ownerId', id);
                   set('profileId', '');
                   set('candidateId', '');
+                  const nextOwner = [...options!.admins, ...options!.users].find(
+                    (item) => item.id === id,
+                  );
+                  if (
+                    brokerChoices.some((broker) => broker.address === form.laptopAddress) &&
+                    !brokerChoices.some(
+                      (broker) =>
+                        broker.address === form.laptopAddress &&
+                        broker.adminId === adminTeamId(nextOwner),
+                    )
+                  )
+                    set('laptopAddress', '');
                 }}
               />
               <Field
@@ -836,13 +878,23 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                 </select>
               </Field>
               <Field label="Current laptop address" className="span-2">
-                <textarea
-                  rows={2}
-                  maxLength={1000}
+                <select
+                  aria-label="Current laptop address"
                   value={form.laptopAddress}
                   onChange={(e) => set('laptopAddress', e.target.value)}
-                  placeholder="Current delivery or storage address"
-                />
+                >
+                  <option value="">Select a broker</option>
+                  {form.laptopAddress &&
+                    !brokers.some((broker) => broker.address === form.laptopAddress) && (
+                      <option value={form.laptopAddress}>Current: {form.laptopAddress}</option>
+                    )}
+                  {brokers.map((broker) => (
+                    <option key={broker.id} value={broker.address}>
+                      {broker.address}
+                    </option>
+                  ))}
+                </select>
+                {!brokers.length && <small>No brokers available for this team.</small>}
               </Field>
             </FormSection>
             <FormSection title="Pay schedule">

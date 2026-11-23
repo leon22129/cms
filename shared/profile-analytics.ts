@@ -12,6 +12,8 @@ export interface AnalyticsProfile {
   name: string;
   ownerId: string;
   ownerName: string;
+  adminId: string;
+  adminName: string;
   usesBidder: boolean;
 }
 export interface AnalyticsFact {
@@ -22,6 +24,7 @@ export interface AnalyticsFact {
 }
 export interface ProfileAnalytics {
   totals: ProfileMetrics;
+  ownerAvatars: Record<string, string>;
   profiles: (AnalyticsProfile & ProfileMetrics)[];
   series: (ProfileMetrics & { period: string })[];
   breakdown: (ProfileMetrics & { period: string; profileId: string })[];
@@ -47,9 +50,9 @@ export function buildProfileAnalytics(
   period: AnalyticsPeriod,
 ): ProfileAnalytics {
   const byProfile = new Map(
-    profiles.map(({ id, name, ownerId, ownerName, usesBidder }) => [
+    profiles.map(({ id, name, ownerId, ownerName, adminId, adminName, usesBidder }) => [
       id,
-      { id, name, ownerId, ownerName, usesBidder, bids: 0, interviews: 0 },
+      { id, name, ownerId, ownerName, adminId, adminName, usesBidder, bids: 0, interviews: 0 },
     ]),
   );
   const byPeriod = new Map<string, { bids: number; interviews: number }>();
@@ -84,6 +87,7 @@ export function buildProfileAnalytics(
   }
   const summary = [...byProfile.values()].map((p) => ({ ...p, ...metrics(p.bids, p.interviews) }));
   return {
+    ownerAvatars: {},
     totals: metrics(
       summary.reduce((n, p) => n + p.bids, 0),
       summary.reduce((n, p) => n + p.interviews, 0),

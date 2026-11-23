@@ -19,6 +19,7 @@ import { saveJobPayment } from './payments';
 import { financialRoutes } from './financial';
 import { notificationRoutes } from './notifications';
 import { dashboardActivity } from './dashboard';
+import { assetRoutes } from './assets';
 import { profileRoutes, profileOptions, assertProfileOwner, resolveJobProfile } from './profiles';
 import { trustedOrigins } from './network';
 import {
@@ -26,6 +27,7 @@ import {
   candidatesWithInterviewCounts,
   candidateOptions,
   userOptions,
+  brokerOptions,
   interviews,
   interviewSteps,
   assertInterviewStep,
@@ -342,11 +344,12 @@ export function createApp() {
   });
   app.get('/api/options', async (req, res) => {
     const me = actor(req);
-    const [users, teamCandidates, steps, profiles] = await Promise.all([
+    const [users, teamCandidates, steps, profiles, brokers] = await Promise.all([
       userOptions(me),
       candidateOptions(me),
       interviewSteps(),
       profileOptions(me),
+      brokerOptions(me),
     ]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
     // Stable sorting retains the existing newest-first order within each group.
@@ -359,6 +362,7 @@ export function createApp() {
       candidates: teamCandidates,
       interviewSteps: steps,
       profiles,
+      brokers,
     });
   });
   app.get('/api/dashboard', async (req, res) => {
@@ -678,12 +682,14 @@ export function createApp() {
     });
   }
   app.use('/api', profileRoutes);
+  app.use('/api/assets', assetRoutes);
   app.use('/api', financialRoutes);
   app.use('/api', notificationRoutes);
   app.use('/api', (_req, _res) => {
     throw new HttpError(404, 'API route not found.');
   });
-  app.use(express.static(path.resolve('dist/client')));
+  // The Assets page shares its path with Vite's asset directory; let SPA routes fall through.
+  app.use(express.static(path.resolve('dist/client'), { redirect: false }));
   app.get('/{*path}', (_req, res, next) =>
     res.sendFile(path.resolve('dist/client/index.html'), (error) => {
       if (error) next(error);
@@ -732,7 +738,11 @@ export function createApp() {
     if (pgError.code === '23503') {
       res.status(409).json({
         error:
-          'This record is still used by team members, candidates, interviews, or jobs. Remove or reassign those records first.',
+          pgError.constraint === 'company_laptops_job_id_fkey'
+            ? 'This job is linked to a company laptop. Reassign or remove the laptop before deleting the job.'
+            : pgError.constraint === 'personal_laptops_job_id_fkey'
+              ? 'This job is linked to a personal laptop. Unlink or reassign the laptop before deleting the job.'
+              : 'This record is still used by team members, candidates, interviews, jobs, or assets. Remove or reassign those records first.',
       });
       return;
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, CircleDashed, ContactRound, Pencil, Plus } from 'lucide-react';
+import { ContactRound, Pencil, Plus } from 'lucide-react';
 import type { BidEntry } from '../../shared/types';
 import { dateInZone, formatDate, validDateKey } from '../../shared/time';
 import { api, queryString, refreshData } from '../api';
@@ -179,21 +179,6 @@ function DailyBidTree({
                 <ProfileValueBadge value={entry.count ?? 0} />
               </dd>
             </div>
-            <div>
-              <dt>Entry status</dt>
-              <dd>
-                <span
-                  className={`badge bid-entry-status ${entry.count === null ? 'bid-not-entered' : 'bid-entered'}`}
-                >
-                  {entry.count === null ? (
-                    <CircleDashed size={12} aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 size={12} aria-hidden="true" />
-                  )}
-                  {entry.count === null ? '0' : 'Entered'}
-                </span>
-              </dd>
-            </div>
           </dl>
           <div className="bid-tree-action">
             {entry.ownerId === user?.id && entry.status.trim().toLowerCase() === 'active' ? (
@@ -332,35 +317,34 @@ export function BidsPage() {
   const reportOnly = user?.role === 'SUPER_ADMIN';
   const canEnterBids = user?.role === 'ADMIN' || user?.role === 'USER';
   return (
-    <>
+    <div className="bid-reports-page">
       <PageHeader
         title="Bids"
         description={
           reportOnly
-            ? 'Review bid and interview counts for profiles owned by admins.'
+            ? 'Review bid and interview counts for all users across all teams.'
             : "Check today's saved counts and enter bids for your own active profiles."
         }
       />
       {canEnterBids && <DailyBidsSection key={user.id} />}
       <ProfileAnalyticsPanel
-        adminOwnedOnly={reportOnly}
         showScope={reportOnly || user?.role === 'ADMIN'}
         showBidderFilter={reportOnly}
         initialPeriod="day"
         title="Bid & interview counts"
         layout="tree"
       />
-    </>
+    </div>
   );
 }
 export function AnalyticsPage() {
   return (
-    <>
+    <div className="bid-reports-page">
       <PageHeader
         title="Analytics"
-        description="See bid and interview counts per profile for a selected date range."
+        description="Compare teams and users, with bids, interviews, and rates for each profile."
       />
-      <ProfileAnalyticsPanel />
-    </>
+      <ProfileAnalyticsPanel layout="tiles" showBidderFilter />
+    </div>
   );
 }

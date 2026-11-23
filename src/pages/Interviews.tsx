@@ -4,7 +4,7 @@ import { Building2, CalendarDays, MessagesSquare, Pencil, Plus } from 'lucide-re
 import type { Interview, Options } from '../../shared/types';
 import { interviewHandlerName } from '../../shared/interviews';
 import { interviewProgress, type InterviewProgress } from '../../shared/interview-progress';
-import { dateInZone, formatInZone } from '../../shared/time';
+import { addDays, dateInZone, dayBoundary, formatInZone } from '../../shared/time';
 import { queryString } from '../api';
 import { useCurrentTime, useData, useTimeZone } from '../hooks';
 import {
@@ -30,8 +30,11 @@ const views = [
   { value: 'cancelled', label: 'Cancelled' },
 ] as const;
 const pageSize = 50;
-const matchesView = (row: InterviewProgress, view: string) =>
-  view === 'all' || (view === 'active' ? row.inProgress : row.status.toLowerCase() === view);
+const matchesView = (row: InterviewProgress, view: string, activeFrom: number) =>
+  view === 'all' ||
+  (view === 'active'
+    ? row.inProgress && Date.parse(row.latestMeeting.startsAt) >= activeFrom
+    : row.status.toLowerCase() === view);
 const meetingDate = (interview: Interview, timeZone: string) =>
   formatInZone(interview.startsAt, timeZone, {
     month: 'short',
@@ -45,6 +48,8 @@ export function InterviewsPage() {
   const [params, setParams] = useSearchParams();
   const timeZone = useTimeZone();
   const now = useCurrentTime();
+  const recentFrom = addDays(dateInZone(now, timeZone), -29);
+  const activeFrom = Date.parse(dayBoundary(recentFrom, timeZone));
   const adminId = params.get('adminId') || undefined;
   const ownerId = params.get('ownerId') || undefined;
   const search = params.get('q') || '';
@@ -72,11 +77,11 @@ export function InterviewsPage() {
       ),
     [data, adminId, ownerId, now],
   );
-  const active = opportunities.filter((row) => row.inProgress);
+  const active = opportunities.filter((row) => matchesView(row, 'active', activeFrom));
   const companies = new Set(active.map((row) => row.companyKey).filter(Boolean)).size;
   const rows = opportunities.filter(
     (row) =>
-      matchesView(row, view) &&
+      matchesView(row, view, activeFrom) &&
       `${row.company} ${row.role} ${row.ownerName} ${row.adminName} ${row.latestMeeting.profileName || ''} ${row.meetings.map(interviewHandlerName).join(' ')}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -98,7 +103,7 @@ export function InterviewsPage() {
       <PageHeader
         eyebrow="COMPANIES, ROLES & CONVERSATIONS"
         title="Interviews in progress."
-        description="Browse interviews by user and profile, with the last meeting and the next conversation."
+        description="Ongoing opportunities from the last 30 days and upcoming interviews, grouped by user and profile."
         actions={
           <button className="btn btn-primary" onClick={() => setEditor('new')}>
             <Plus size={17} /> Schedule interview
@@ -130,7 +135,9 @@ export function InterviewsPage() {
               >
                 {label}
                 <span>
-                  {ready ? opportunities.filter((row) => matchesView(row, value)).length : '—'}
+                  {ready
+                    ? opportunities.filter((row) => matchesView(row, value, activeFrom)).length
+                    : '—'}
                 </span>
               </button>
             ))}
@@ -144,7 +151,7 @@ export function InterviewsPage() {
           />
           <ScopeFilters options={options} ownerLabel="user" />
           <span className="toolbar-note">
-            One opportunity per profile, user, company, and role · {timeZone}
+            {view === 'active' ? 'Last 30 days & upcoming' : 'All dates'} · {timeZone}
           </span>
         </div>
         {loading ? (
@@ -153,10 +160,18 @@ export function InterviewsPage() {
           <ErrorState message={error} retry={retry} />
         ) : !rows.length ? (
           <Empty
-            title={opportunities.length ? 'No matching interviews' : 'No interviews yet'}
+            title={
+              opportunities.length
+                ? view === 'active'
+                  ? 'No recent ongoing interviews'
+                  : 'No matching interviews'
+                : 'No interviews yet'
+            }
             description={
               opportunities.length
-                ? 'Try another progress filter or search.'
+                ? view === 'active'
+                  ? 'Choose All to view older interviews, or try another search.'
+                  : 'Try another progress filter or search.'
                 : 'Schedule an interview to start tracking a company and role.'
             }
             action={

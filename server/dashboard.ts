@@ -11,8 +11,11 @@ export async function dashboardActivity(
 ): Promise<DashboardActivity> {
   const s = scope(user, filters);
   const offset = s.values.length;
+  const yesterday = addDays(date, -1);
   const weekFrom = weekStart(date);
   const weekTo = addDays(weekFrom, 6);
+  const lastWeekFrom = addDays(weekFrom, -7);
+  const lastWeekTo = addDays(weekFrom, -1);
   const monthFrom = `${date.slice(0, 7)}-01`;
   const monthUntil = addMonths(monthFrom, 1);
   const monthTo = addDays(monthUntil, -1);
@@ -20,29 +23,48 @@ export async function dashboardActivity(
   // cannot multiply a user's bid totals. Interviews need not have a profile.
   const { rows: users } = await pool.query<UserActivity>(
     `WITH scoped_users AS (
-      SELECT o.id, o.name, o.role, o.account_status, COALESCE(a.name,o.name) AS admin_name
+      SELECT o.id, o.name, o.avatar, o.role, o.account_status,
+        COALESCE(o.admin_id,o.id) AS admin_id, COALESCE(a.name,o.name) AS admin_name
       FROM users o LEFT JOIN users a ON a.id=o.admin_id WHERE ${s.where}
     ), bid_totals AS (
-      SELECT p.owner_id, SUM(b.count)::integer AS bids
+      SELECT p.owner_id,
+        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 1}::date)::integer AS today,
+        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 12}::date)::integer AS yesterday,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 8}::date
+          AND b.bid_date < $${offset + 9}::date)::integer AS week,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 14}::date
+          AND b.bid_date < $${offset + 8}::date)::integer AS last_week,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 10}::date
+          AND b.bid_date < $${offset + 11}::date)::integer AS month
       FROM profile_bids b JOIN profiles p ON p.id=b.profile_id
       JOIN scoped_users u ON u.id=p.owner_id
-      WHERE b.bid_date=$${offset + 1}::date GROUP BY p.owner_id
+      WHERE b.bid_date >= LEAST($${offset + 14}::date, $${offset + 10}::date)
+        AND b.bid_date < GREATEST($${offset + 9}::date, $${offset + 11}::date)
+      GROUP BY p.owner_id
     ), interview_totals AS (
       SELECT i.owner_id,
         COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 2}::timestamptz
           AND i.starts_at < $${offset + 3}::timestamptz)::integer AS today,
+        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 13}::timestamptz
+          AND i.starts_at < $${offset + 2}::timestamptz)::integer AS yesterday,
         COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 4}::timestamptz
           AND i.starts_at < $${offset + 5}::timestamptz)::integer AS week,
+        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 15}::timestamptz
+          AND i.starts_at < $${offset + 4}::timestamptz)::integer AS last_week,
         COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 6}::timestamptz
           AND i.starts_at < $${offset + 7}::timestamptz)::integer AS month
       FROM interviews i JOIN scoped_users u ON u.id=i.owner_id
       WHERE i.status<>'CANCELLED'
-        AND i.starts_at >= LEAST($${offset + 4}::timestamptz, $${offset + 6}::timestamptz)
+        AND i.starts_at >= LEAST($${offset + 15}::timestamptz, $${offset + 6}::timestamptz)
         AND i.starts_at < GREATEST($${offset + 5}::timestamptz, $${offset + 7}::timestamptz)
       GROUP BY i.owner_id
     )
-    SELECT u.id AS "ownerId", u.name AS "ownerName", u.admin_name AS "adminName", u.role,
-      COALESCE(b.bids,0) AS "bidsToday", COALESCE(i.today,0) AS "interviewsToday",
+    SELECT u.id AS "ownerId", u.name AS "ownerName", u.avatar AS "ownerAvatar",
+      u.admin_id AS "adminId", u.admin_name AS "adminName", u.role,
+      COALESCE(b.today,0) AS "bidsToday", COALESCE(b.week,0) AS "bidsWeek",
+      COALESCE(b.yesterday,0) AS "bidsYesterday", COALESCE(b.last_week,0) AS "bidsLastWeek",
+      COALESCE(b.month,0) AS "bidsMonth", COALESCE(i.today,0) AS "interviewsToday",
+      COALESCE(i.yesterday,0) AS "interviewsYesterday", COALESCE(i.last_week,0) AS "interviewsLastWeek",
       COALESCE(i.week,0) AS "interviewsWeek", COALESCE(i.month,0) AS "interviewsMonth"
     FROM scoped_users u LEFT JOIN bid_totals b ON b.owner_id=u.id
       LEFT JOIN interview_totals i ON i.owner_id=u.id
@@ -58,7 +80,26 @@ export async function dashboardActivity(
       dayBoundary(addDays(weekTo, 1), timeZone),
       dayBoundary(monthFrom, timeZone),
       dayBoundary(monthUntil, timeZone),
+      weekFrom,
+      addDays(weekTo, 1),
+      monthFrom,
+      monthUntil,
+      yesterday,
+      dayBoundary(yesterday, timeZone),
+      lastWeekFrom,
+      dayBoundary(lastWeekFrom, timeZone),
     ],
   );
-  return { date, timeZone, weekFrom, weekTo, monthFrom, monthTo, users };
+  return {
+    date,
+    yesterday,
+    timeZone,
+    weekFrom,
+    weekTo,
+    lastWeekFrom,
+    lastWeekTo,
+    monthFrom,
+    monthTo,
+    users,
+  };
 }
