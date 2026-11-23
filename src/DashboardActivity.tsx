@@ -7,10 +7,10 @@ import './dashboard.css';
 
 export const interviewPeriods = {
   day: {
-    button: 'Yesterday',
-    label: "Yesterday's interviews",
-    key: 'interviewsYesterday',
-    note: 'Interview rounds scheduled yesterday',
+    button: 'Last work day',
+    label: 'Last work day interviews',
+    key: 'interviewsLastWorkDay',
+    note: 'Interview rounds scheduled on the last day with work',
   },
   week: {
     button: 'This week',
@@ -34,9 +34,9 @@ export const interviewPeriods = {
 
 export const bidPeriods = {
   day: {
-    label: "Yesterday's bids",
-    key: 'bidsYesterday',
-    note: 'Total bids entered for yesterday',
+    label: 'Last work day bids',
+    key: 'bidsLastWorkDay',
+    note: 'Total bids entered for the last day with work',
   },
   week: {
     label: "This week's bids",
@@ -100,13 +100,25 @@ export function DashboardActivity({
         <div>
           <h2 id="dashboard-activity-title">Bids & interviews by user</h2>
           <p>
-            {period === 'day'
-              ? dateLabel(activity.yesterday)
-              : period === 'week'
-                ? `${dateLabel(activity.weekFrom)}–${dateLabel(activity.weekTo)}`
-                : period === 'lastWeek'
-                  ? `${dateLabel(activity.lastWeekFrom)}–${dateLabel(activity.lastWeekTo)}`
-                  : `${dateLabel(activity.monthFrom)}–${dateLabel(activity.monthTo)}`}
+            {period === 'day' ? (
+              activity.lastWorkDay ? (
+                <time dateTime={activity.lastWorkDay}>
+                  {formatDate(activity.lastWorkDay, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </time>
+              ) : (
+                'No previous work recorded'
+              )
+            ) : period === 'week' ? (
+              `${dateLabel(activity.weekFrom)}–${dateLabel(activity.weekTo)}`
+            ) : period === 'lastWeek' ? (
+              `${dateLabel(activity.lastWeekFrom)}–${dateLabel(activity.lastWeekTo)}`
+            ) : (
+              `${dateLabel(activity.monthFrom)}–${dateLabel(activity.monthTo)}`
+            )}
             {' · '}
             {activity.timeZone}
           </p>
@@ -226,6 +238,8 @@ export function DashboardActivity({
       <p className="dashboard-activity-note">
         Bids use their entered dates across all profiles. Interviews use scheduled dates, including
         those without a profile. Cancelled interviews are excluded.
+        {period === 'day' &&
+          ' Last work day is the latest date before today with bids or interviews in this view.'}
       </p>
     </section>
   );

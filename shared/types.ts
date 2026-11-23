@@ -115,6 +115,7 @@ export interface Job {
   status: 'ACTIVE' | 'ON_HOLD' | 'ENDED';
   backgroundCheck: 'PENDING' | 'IN_PROGRESS' | 'CLEARED' | 'FAILED';
   laptopStatus: 'NOT_REQUESTED' | 'REQUESTED' | 'ORDERED' | 'SHIPPED' | 'DELIVERED' | 'RETURNED';
+  laptopBrokerId: string | null;
   laptopAddress: string;
   bankName: string;
   payFrequency: PayFrequency;
@@ -139,7 +140,6 @@ export interface BrokerOption {
   id: string;
   name: string;
   location: string;
-  adminId: string;
 }
 export const profileStatuses = [
   'Active',
@@ -176,6 +176,17 @@ export interface BidEntry {
   date: string;
   count: number | null;
 }
+export interface BidPaymentAllocation {
+  id: string;
+  memberId: string | null;
+  memberName: string;
+  memberEmail: string;
+  amount: string;
+}
+export interface BidPaymentMember {
+  id: string;
+  name: string;
+}
 export interface BidPaymentRequest {
   id: string;
   requesterId: string | null;
@@ -195,6 +206,13 @@ export interface BidPaymentRequest {
   deniedByName: string | null;
   deniedAt: string | null;
   denialNote: string | null;
+  allocations: BidPaymentAllocation[];
+}
+export interface BidPaymentTransaction extends BidPaymentRequest {
+  memberId: string | null;
+  memberName: string;
+  memberEmail: string;
+  requestAmount: string;
 }
 export interface UserNotification {
   id: string;
@@ -232,11 +250,13 @@ export interface UserActivity {
   role: Role;
   bidsToday: number;
   bidsYesterday: number;
+  bidsLastWorkDay: number;
   bidsWeek: number;
   bidsLastWeek: number;
   bidsMonth: number;
   interviewsToday: number;
   interviewsYesterday: number;
+  interviewsLastWorkDay: number;
   interviewsWeek: number;
   interviewsLastWeek: number;
   interviewsMonth: number;
@@ -244,6 +264,7 @@ export interface UserActivity {
 export interface DashboardActivity {
   date: string;
   yesterday: string;
+  lastWorkDay: string | null;
   timeZone: string;
   weekFrom: string;
   weekTo: string;

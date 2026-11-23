@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
-import type { BidPaymentRequest, User } from '../shared/types';
-import { canViewFinancial, paymentAmount } from '../shared/financial';
+import type { BidPaymentRequest, BidPaymentTransaction, User } from '../shared/types';
+import { canViewFinancial, paymentAmount, sumPaymentAmounts } from '../shared/financial';
+import { adminTeamId } from '../shared/ownership';
 import { pool } from './db';
-import { HttpError } from './data';
+import { HttpError, userOptions } from './data';
 import {
   bidPaymentRequestSchema,
   financialMemberSchema,
@@ -12,14 +13,31 @@ import {
   rejectBidPaymentSchema,
 } from './validation';
 
-const paymentSelect = `SELECT r.id,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
-  r.requester_email AS "requesterEmail",r.reason,r.wallet_address AS "walletAddress",r.amount::text AS amount,
+const paymentColumns = (
+  amount = 'r.amount',
+) => `r.id,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
+  r.requester_email AS "requesterEmail",r.reason,r.wallet_address AS "walletAddress",${amount}::text AS amount,
   r.currency,r.network,r.created_at AS "createdAt",
   CASE WHEN t.id IS NOT NULL THEN 'PROCESSED' WHEN d.id IS NOT NULL THEN 'DENIED' ELSE 'PENDING' END AS status,
   t.id AS "transactionId",t.processed_by_name AS "processedByName",t.processed_at AS "processedAt",
   t.transaction_reference AS "transactionReference",d.denied_by_name AS "deniedByName",
-  d.denied_at AS "deniedAt",d.note AS "denialNote"
-  FROM bid_payment_requests r LEFT JOIN bid_payment_transactions t ON t.request_id=r.id
+  d.denied_at AS "deniedAt",d.note AS "denialNote",
+  (SELECT jsonb_agg(jsonb_build_object('id',a.id,'memberId',a.member_id,'memberName',a.member_name,
+    'memberEmail',a.member_email,'amount',a.amount::text) ORDER BY a.position)
+   FROM bid_payment_allocations a WHERE a.request_id=r.id) AS allocations`;
+
+// A combined request appears once in the queue and personal request history.
+const paymentSelect = `SELECT ${paymentColumns()} FROM bid_payment_requests r
+  LEFT JOIN LATERAL (
+    SELECT t.* FROM bid_payment_transactions t JOIN bid_payment_allocations a ON a.id=t.allocation_id
+    WHERE t.request_id=r.id ORDER BY a.position LIMIT 1
+  ) t ON TRUE
+  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
+
+const transactionSelect = `SELECT ${paymentColumns('a.amount')},r.amount::text AS "requestAmount",
+  a.member_id AS "memberId",a.member_name AS "memberName",a.member_email AS "memberEmail"
+  FROM bid_payment_transactions t JOIN bid_payment_requests r ON r.id=t.request_id
+  JOIN bid_payment_allocations a ON a.id=t.allocation_id
   LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
 
 async function processorName(client: PoolClient, userId: string) {
@@ -61,18 +79,25 @@ async function notifyDecision(
   name: string,
   note?: string,
 ) {
-  // Deleted requesters retain their payment audit history but have no inbox.
-  if (!request.requesterId) return;
+  // Every included member receives their amount and outcome. Deleted accounts
+  // retain the audit history but no longer have an inbox.
+  const members = (
+    await client.query<{ memberId: string; amount: string }>(
+      'SELECT member_id AS "memberId",amount::text FROM bid_payment_allocations WHERE request_id=$1 AND member_id IS NOT NULL',
+      [request.id],
+    )
+  ).rows;
   const outcome = note === undefined ? 'processed' : 'denied';
-  await client.query(
-    'INSERT INTO user_notifications(user_id,request_id,title,message) VALUES($1,$2,$3,$4)',
-    [
-      request.requesterId,
-      request.id,
-      `Bid payment ${outcome}`,
-      `${paymentAmount(request.amount, request.currency)} for “${request.reason}” was ${outcome} by ${name}.${note === undefined ? '' : `\nNote: ${note}`}`,
-    ],
-  );
+  for (const member of members)
+    await client.query(
+      'INSERT INTO user_notifications(user_id,request_id,title,message) VALUES($1,$2,$3,$4)',
+      [
+        member.memberId,
+        request.id,
+        `Bid payment ${outcome}`,
+        `${paymentAmount(member.amount, request.currency)} for “${request.reason}” was ${outcome} by ${name}.${note === undefined ? '' : `\nNote: ${note}`}`,
+      ],
+    );
 }
 
 function requireFinancial(actor: User) {
@@ -124,10 +149,22 @@ financialRoutes.get('/bid-payment-requests', async (req, res) => {
   res.json(
     (
       await pool.query<BidPaymentRequest>(
-        `${paymentSelect} WHERE r.requester_id=$1 ORDER BY r.created_at DESC,r.id`,
+        `${paymentSelect} WHERE r.requester_id=$1 OR EXISTS (
+          SELECT 1 FROM bid_payment_allocations a WHERE a.request_id=r.id AND a.member_id=$1
+        ) ORDER BY r.created_at DESC,r.id`,
         [req.actor!.id],
       )
     ).rows,
+  );
+});
+
+financialRoutes.get('/bid-payment-members', async (req, res) => {
+  if (!['ADMIN', 'USER'].includes(req.actor!.role))
+    throw new HttpError(403, 'Only admins and users can request bid payments.');
+  res.json(
+    (await userOptions(req.actor!))
+      .filter((member) => member.id !== req.actor!.id)
+      .map(({ id, name }) => ({ id, name })),
   );
 });
 
@@ -136,38 +173,88 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
   if (actor.role !== 'ADMIN' && actor.role !== 'USER')
     throw new HttpError(403, 'Only admins and users can request bid payments.');
   const data = bidPaymentRequestSchema.parse(req.body);
-  // The caller generates one ID per form. Retries cannot create a second payment request.
-  const inserted = await pool.query(
-    `INSERT INTO bid_payment_requests(id,requester_id,requester_name,requester_email,reason,wallet_address,amount,currency,network)
+  const members = [{ memberId: actor.id, amount: data.amount }, ...data.members];
+  if (new Set(members.map((member) => member.memberId)).size !== members.length)
+    throw new HttpError(400, 'Include each member only once. Your own amount is already included.');
+  const total = sumPaymentAmounts(members.map((member) => member.amount));
+  if (!total) throw new HttpError(400, 'The combined payment amount is too large.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // The caller generates one ID per form. Retries cannot create a second payment request.
+    const inserted = await client.query(
+      `INSERT INTO bid_payment_requests(id,requester_id,requester_name,requester_email,reason,wallet_address,amount,currency,network)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING RETURNING id`,
-    [
-      data.requestId,
-      actor.id,
-      actor.name,
-      actor.email,
-      data.reason,
-      data.walletAddress,
-      data.amount,
-      data.currency,
-      data.network,
-    ],
-  );
-  const request = (
-    await pool.query<BidPaymentRequest>(`${paymentSelect} WHERE r.id=$1 AND r.requester_id=$2`, [
-      data.requestId,
-      actor.id,
-    ])
-  ).rows[0];
-  if (
-    !request ||
-    request.reason !== data.reason ||
-    request.walletAddress !== data.walletAddress ||
-    paymentAmount(request.amount, request.currency) !== paymentAmount(data.amount, data.currency) ||
-    request.network !== data.network
-  ) {
-    throw new HttpError(409, 'This request ID has already been used. Open a new payment request.');
+      [
+        data.requestId,
+        actor.id,
+        actor.name,
+        actor.email,
+        data.reason,
+        data.walletAddress,
+        total,
+        data.currency,
+        data.network,
+      ],
+    );
+    if (inserted.rowCount) {
+      const allowed = await client.query(
+        `SELECT id FROM users WHERE id=ANY($1::uuid[]) AND role IN ('ADMIN','USER')
+       AND account_status='ACTIVE' AND (id=$2 OR admin_id=$2) ORDER BY id FOR SHARE`,
+        [members.map((member) => member.memberId), adminTeamId(actor)],
+      );
+      if (allowed.rowCount !== members.length)
+        throw new HttpError(400, 'Choose active members from your team.');
+      await client.query(
+        `INSERT INTO bid_payment_allocations(request_id,member_id,member_key,member_name,member_email,amount,position)
+       SELECT $1,u.id,u.id,u.name,u.email,items.amount,items.position-1
+       FROM unnest($2::uuid[],$3::numeric[]) WITH ORDINALITY AS items(member_id,amount,position)
+       JOIN users u ON u.id=items.member_id`,
+        [
+          data.requestId,
+          members.map((member) => member.memberId),
+          members.map((member) => member.amount),
+        ],
+      );
+    }
+    const request = (
+      await client.query<BidPaymentRequest>(
+        `${paymentSelect} WHERE r.id=$1 AND r.requester_id=$2`,
+        [data.requestId, actor.id],
+      )
+    ).rows[0];
+    const saved = (
+      await client.query<{ memberKey: string; amount: string }>(
+        'SELECT member_key AS "memberKey",amount::text FROM bid_payment_allocations WHERE request_id=$1 ORDER BY position',
+        [data.requestId],
+      )
+    ).rows;
+    if (
+      !request ||
+      request.reason !== data.reason ||
+      request.walletAddress !== data.walletAddress ||
+      paymentAmount(request.amount, request.currency) !== paymentAmount(total, data.currency) ||
+      request.network !== data.network ||
+      saved.length !== members.length ||
+      saved.some(
+        (row, index) =>
+          row.memberKey !== members[index].memberId ||
+          paymentAmount(row.amount, '') !== paymentAmount(members[index].amount, ''),
+      )
+    ) {
+      throw new HttpError(
+        409,
+        'This request ID has already been used. Open a new payment request.',
+      );
+    }
+    await client.query('COMMIT');
+    res.status(inserted.rowCount ? 201 : 200).json(request);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  res.status(inserted.rowCount ? 201 : 200).json(request);
 });
 
 financialRoutes.get('/financial/bid-payment-requests', async (req, res) => {
@@ -186,8 +273,8 @@ financialRoutes.get('/financial/bid-payment-transactions', async (req, res) => {
   requireFinancial(req.actor!);
   res.json(
     (
-      await pool.query<BidPaymentRequest>(
-        `${paymentSelect} WHERE t.id IS NOT NULL ORDER BY t.processed_at DESC,t.id`,
+      await pool.query<BidPaymentTransaction>(
+        `${transactionSelect} ORDER BY t.processed_at DESC,t.request_id,a.position`,
       )
     ).rows,
   );
@@ -208,14 +295,18 @@ financialRoutes.post('/financial/bid-payment-requests/:id/process', async (req, 
       throw new HttpError(409, 'This payment request has already been denied.');
     const previous = (
       await client.query(
-        'SELECT id,processed_by_id,transaction_reference FROM bid_payment_transactions WHERE request_id=$1',
+        `SELECT t.id,t.processed_by_id,t.transaction_reference FROM bid_payment_transactions t
+         JOIN bid_payment_allocations a ON a.id=t.allocation_id WHERE t.request_id=$1 ORDER BY a.position`,
         [id],
       )
-    ).rows[0];
-    if (previous) {
+    ).rows;
+    if (previous.length) {
       if (
-        previous.processed_by_id !== req.actor!.id ||
-        previous.transaction_reference !== data.transactionReference
+        previous.some(
+          (row) =>
+            row.processed_by_id !== req.actor!.id ||
+            row.transaction_reference !== data.transactionReference,
+        )
       ) {
         throw new HttpError(
           409,
@@ -223,19 +314,23 @@ financialRoutes.post('/financial/bid-payment-requests/:id/process', async (req, 
         );
       }
       await client.query('COMMIT');
-      res.json({ id: previous.id });
+      res.json({ id: previous[0].id, transactionIds: previous.map((row) => row.id) });
       return;
     }
     const transaction = (
       await client.query(
-        `INSERT INTO bid_payment_transactions(request_id,processed_by_id,processed_by_name,transaction_reference)
-       VALUES($1,$2,$3,$4) RETURNING id`,
+        `INSERT INTO bid_payment_transactions(request_id,allocation_id,processed_by_id,processed_by_name,transaction_reference)
+       SELECT request_id,id,$2,$3,$4 FROM bid_payment_allocations WHERE request_id=$1 ORDER BY position RETURNING id`,
         [id, req.actor!.id, name, data.transactionReference],
       )
-    ).rows[0];
+    ).rows;
+    if (!transaction.length)
+      throw new HttpError(409, 'This request has no member amounts. Refresh and try again.');
     await notifyDecision(client, request, name);
     await client.query('COMMIT');
-    res.status(201).json(transaction);
+    res
+      .status(201)
+      .json({ id: transaction[0].id, transactionIds: transaction.map((row) => row.id) });
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

@@ -9,6 +9,8 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   MessagesSquare,
   Search,
   Settings,
@@ -54,6 +56,7 @@ const nav = [
   { to: '/bids', label: 'Bids', icon: ListPlus },
   { to: '/financial', label: 'Financial', icon: Wallet },
 ];
+const sidebarStorageKey = 'workspace.sidebar-collapsed';
 function Shell() {
   const { user, reload } = useAuth();
   const timeZone = useTimeZone();
@@ -61,11 +64,27 @@ function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobile, setMobile] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(sidebarStorageKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const menuButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const LogoutIcon = loggingOut ? LoaderCircle : LogOut;
+  const SidebarToggleIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose;
+  const sidebarToggleLabel = sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar';
   const canManageUsers = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  useEffect(() => {
+    try {
+      localStorage.setItem(sidebarStorageKey, String(sidebarCollapsed));
+    } catch {
+      // The toggle still works when browser storage is unavailable.
+    }
+  }, [sidebarCollapsed]);
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 761px)');
     const closeOnDesktop = () => {
@@ -116,7 +135,7 @@ function Shell() {
     }
   }
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       {mobile && <div className="sidebar-scrim" onClick={() => setMobile(false)} />}
       <aside
         id="main-navigation"
@@ -124,7 +143,13 @@ function Shell() {
         aria-label="Main navigation"
       >
         <div className="sidebar-header">
-          <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
+          <Link
+            to="/"
+            className="brand-link"
+            aria-label="Workspace home"
+            title="Workspace home"
+            onClick={() => setMobile(false)}
+          >
             <Logo />
           </Link>
           <button
@@ -141,8 +166,15 @@ function Shell() {
             {nav
               .filter(({ to }) => to !== '/assets' || canManageUsers)
               .map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} end={to === '/'} onClick={() => setMobile(false)}>
-                  <Icon size={19} />
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => setMobile(false)}
+                >
+                  <Icon size={19} aria-hidden="true" />
                   <span>{label}</span>
                   {to === '/candidates' && <span className="nav-dot" />}
                 </NavLink>
@@ -153,31 +185,51 @@ function Shell() {
           </span>
           <nav>
             {canManageUsers && (
-              <NavLink to="/users" onClick={() => setMobile(false)}>
-                <Users size={19} />
+              <NavLink
+                to="/users"
+                aria-label="Members"
+                title="Members"
+                onClick={() => setMobile(false)}
+              >
+                <Users size={19} aria-hidden="true" />
                 <span>Members</span>
               </NavLink>
             )}
             {user!.role === 'SUPER_ADMIN' && (
-              <NavLink to="/analytics" onClick={() => setMobile(false)}>
-                <ChartNoAxesCombined size={19} />
+              <NavLink
+                to="/analytics"
+                aria-label="Analytics"
+                title="Analytics"
+                onClick={() => setMobile(false)}
+              >
+                <ChartNoAxesCombined size={19} aria-hidden="true" />
                 <span>Analytics</span>
               </NavLink>
             )}
             {user!.isDefaultSuperAdmin && (
-              <NavLink to="/interview-steps" onClick={() => setMobile(false)}>
-                <ListChecks size={19} />
+              <NavLink
+                to="/interview-steps"
+                aria-label="Interview steps"
+                title="Interview steps"
+                onClick={() => setMobile(false)}
+              >
+                <ListChecks size={19} aria-hidden="true" />
                 <span>Interview steps</span>
               </NavLink>
             )}
-            <NavLink to="/settings" onClick={() => setMobile(false)}>
-              <Settings size={19} />
+            <NavLink
+              to="/settings"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setMobile(false)}
+            >
+              <Settings size={19} aria-hidden="true" />
               <span>Settings</span>
             </NavLink>
           </nav>
         </div>
         <div className="sidebar-actions">
-          <div className="sidebar-profile">
+          <div className="sidebar-profile" title={`${user!.name} · ${labels[user!.role]}`}>
             <Avatar name={user!.name} photo={user!.avatar} size="small" />
             <div>
               <strong>{user!.name}</strong>
@@ -189,7 +241,8 @@ function Shell() {
             className="btn btn-secondary sidebar-logout"
             disabled={loggingOut}
             aria-busy={loggingOut}
-            aria-label={loggingOut ? 'Logging out' : undefined}
+            aria-label={loggingOut ? 'Logging out' : 'Log out'}
+            title={loggingOut ? 'Logging out' : 'Log out'}
             onClick={() => void logout()}
           >
             <LogoutIcon size={18} className={loggingOut ? 'spin' : undefined} aria-hidden="true" />
@@ -201,6 +254,17 @@ function Shell() {
         <header className="topbar">
           <div className="topbar-inner">
             <div className="breadcrumbs">
+              <button
+                type="button"
+                className="icon-button sidebar-toggle"
+                aria-label={sidebarToggleLabel}
+                title={sidebarToggleLabel}
+                aria-controls="main-navigation"
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+              >
+                <SidebarToggleIcon size={20} aria-hidden="true" />
+              </button>
               <button
                 ref={menuButton}
                 type="button"

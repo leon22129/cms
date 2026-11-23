@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Camera, CalendarClock, Info, Upload } from 'lucide-react';
 import type { Candidate, Interview, Job, Options, User } from '../shared/types';
 import { candidateStatuses } from '../shared/types';
+import { formatBrokerAddress } from '../shared/assets';
 import type { CalendarSlot } from '../shared/calendar-selection';
 import { nextPayDate } from '../shared/pay';
 import { adminTeamId } from '../shared/ownership';
@@ -680,6 +681,7 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     status: job?.status || 'ACTIVE',
     backgroundCheck: job?.backgroundCheck || 'PENDING',
     laptopStatus: job?.laptopStatus || 'NOT_REQUESTED',
+    laptopBrokerId: job?.laptopBrokerId || '',
     laptopAddress: job?.laptopAddress || '',
     bankName: job?.bankName || '',
     payFrequency: job?.payFrequency || 'SEMI_MONTHLY',
@@ -695,15 +697,14 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
   );
   const available =
     options?.candidates.filter((c) => owner && c.adminId === adminTeamId(owner)) || [];
-  const brokerChoices = (options?.brokers || []).map((broker) => ({
+  const brokers = (options?.brokers || []).map((broker) => ({
     ...broker,
-    address: `${broker.name} - ${broker.location || 'Location not added'}`,
+    address: formatBrokerAddress(broker),
   }));
-  const ownerTeam = owner ? adminTeamId(owner) : job?.adminId || adminTeamId(user!);
-  const brokers = brokerChoices.filter((broker) => !ownerTeam || broker.adminId === ownerTeam);
   const usesReferenceDate = form.payFrequency === 'WEEKLY' || form.payFrequency === 'BI_WEEKLY';
   const payload = {
     ...form,
+    laptopBrokerId: form.laptopBrokerId || null,
     profileId: form.profileId || null,
     candidateId: form.candidateId || null,
     employmentType: form.employmentType || null,
@@ -805,18 +806,6 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
                   set('ownerId', id);
                   set('profileId', '');
                   set('candidateId', '');
-                  const nextOwner = [...options!.admins, ...options!.users].find(
-                    (item) => item.id === id,
-                  );
-                  if (
-                    brokerChoices.some((broker) => broker.address === form.laptopAddress) &&
-                    !brokerChoices.some(
-                      (broker) =>
-                        broker.address === form.laptopAddress &&
-                        broker.adminId === adminTeamId(nextOwner),
-                    )
-                  )
-                    set('laptopAddress', '');
                 }}
               />
               <Field
@@ -880,21 +869,30 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
               <Field label="Current laptop address" className="span-2">
                 <select
                   aria-label="Current laptop address"
-                  value={form.laptopAddress}
-                  onChange={(e) => set('laptopAddress', e.target.value)}
+                  value={form.laptopBrokerId || (form.laptopAddress ? 'legacy-address' : '')}
+                  onChange={(e) => {
+                    const broker = brokers.find((item) => item.id === e.target.value);
+                    setForm((current) => ({
+                      ...current,
+                      laptopBrokerId: broker?.id || '',
+                      laptopAddress: broker?.address || '',
+                    }));
+                  }}
                 >
                   <option value="">Select a broker</option>
                   {form.laptopAddress &&
-                    !brokers.some((broker) => broker.address === form.laptopAddress) && (
-                      <option value={form.laptopAddress}>Current: {form.laptopAddress}</option>
+                    !brokers.some((broker) => broker.id === form.laptopBrokerId) && (
+                      <option value={form.laptopBrokerId || 'legacy-address'}>
+                        Current: {form.laptopAddress}
+                      </option>
                     )}
                   {brokers.map((broker) => (
-                    <option key={broker.id} value={broker.address}>
+                    <option key={broker.id} value={broker.id}>
                       {broker.address}
                     </option>
                   ))}
                 </select>
-                {!brokers.length && <small>No brokers available for this team.</small>}
+                {!brokers.length && <small>No brokers available.</small>}
               </Field>
             </FormSection>
             <FormSection title="Pay schedule">

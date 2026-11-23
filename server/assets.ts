@@ -2,8 +2,10 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import type { AssetBroker, CompanyLaptop, PersonalLaptop } from '../shared/assets';
+import { formatBrokerAddress } from '../shared/assets';
 import { pool } from './db';
 import { HttpError } from './data';
+import { date as calendarDate } from './validation';
 
 export const assetRoutes = Router();
 assetRoutes.use((req, _res, next) => {
@@ -20,6 +22,7 @@ const brokerFields = z
   .strict();
 const laptopFields = z.object({
   name: text(160).min(1, 'Enter a laptop name or model.'),
+  note: text(5000).optional(),
   // Accept the retired field from forms that were already open before the update.
   serialNumber: text(160).optional(),
 });
@@ -35,24 +38,41 @@ const personalFields = laptopFields
     'Assign a member or a candidate, not both.',
   );
 const companyFields = laptopFields
-  .extend({ jobId: uuid, personalLaptopId: uuid.nullable() })
-  .strict();
-const adminScope = (req: Request) => (req.actor!.role === 'SUPER_ADMIN' ? null : req.actor!.id);
+  .extend({
+    jobId: uuid,
+    personalLaptopId: uuid.nullable(),
+    memberId: uuid.nullable().optional(),
+    candidateId: uuid.nullable().optional(),
+    setupDate: calendarDate
+      .refine((value) => value >= '0001-01-01', 'Use a valid calendar date.')
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (value) => (value.memberId === undefined) === (value.candidateId === undefined),
+    'Provide both member and candidate assignment fields.',
+  )
+  .refine(
+    (value) => !value.memberId || !value.candidateId,
+    'Assign a member or a candidate, not both.',
+  )
+  .refine(
+    (value) => !value.personalLaptopId || (!value.memberId && !value.candidateId),
+    "A connected company laptop uses the personal laptop's assigned person.",
+  );
 
 // Serialize changes within a broker, and validate references in the same transaction.
 async function withBroker<T>(
   req: Request,
-  action: (db: PoolClient, broker: { id: string; admin_id: string }) => Promise<T>,
+  action: (db: PoolClient, broker: { id: string; name: string; location: string }) => Promise<T>,
 ) {
   const id = uuid.parse(req.params.brokerId);
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
     const broker = (
-      await db.query(
-        'SELECT id,admin_id FROM asset_brokers WHERE id=$1 AND ($2::uuid IS NULL OR admin_id=$2) FOR UPDATE',
-        [id, adminScope(req)],
-      )
+      await db.query('SELECT id,name,location FROM asset_brokers WHERE id=$1 FOR UPDATE', [id])
     ).rows[0];
     if (!broker) throw new HttpError(404, 'Broker not found.');
     const result = await action(db, broker);
@@ -66,46 +86,41 @@ async function withBroker<T>(
   }
 }
 
-assetRoutes.get('/', async (req, res) => {
-  const values = [adminScope(req)];
+assetRoutes.get('/', async (_req, res) => {
   const brokers = (
     await pool.query<Omit<AssetBroker, 'personalLaptops' | 'companyLaptops'>>(
-      `SELECT b.id,b.admin_id AS "adminId",a.name AS "adminName",b.name,b.location
-     FROM asset_brokers b JOIN users a ON a.id=b.admin_id
-     WHERE ($1::uuid IS NULL OR b.admin_id=$1) ORDER BY b.name,b.id`,
-      values,
+      'SELECT id,name,location FROM asset_brokers ORDER BY name,id',
     )
   ).rows;
   const personal = (
     await pool.query<PersonalLaptop>(
-      `SELECT p.id,p.broker_id AS "brokerId",p.name,
+      `SELECT p.id,p.broker_id AS "brokerId",p.name,p.note,
       p.member_id AS "memberId",m.name AS "memberName",m.avatar AS "memberAvatar",
       p.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
       p.job_id AS "jobId",COALESCE(j.company,CASE WHEN p.job_id IS NOT NULL THEN 'Job unavailable' END) AS "jobCompany",
       j.role AS "jobRole",j.photo AS "jobPhoto",jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole"
-     FROM personal_laptops p JOIN asset_brokers b ON b.id=p.broker_id
-     LEFT JOIN users m ON m.id=p.member_id AND ($1::uuid IS NULL OR COALESCE(m.admin_id,m.id)=b.admin_id)
-     LEFT JOIN candidates c ON c.id=p.candidate_id AND ($1::uuid IS NULL OR EXISTS(
-       SELECT 1 FROM users o WHERE o.id=c.owner_id AND COALESCE(o.admin_id,o.id)=b.admin_id))
-     LEFT JOIN jobs j ON j.id=p.job_id AND ($1::uuid IS NULL OR EXISTS(
-       SELECT 1 FROM users o WHERE o.id=j.owner_id AND COALESCE(o.admin_id,o.id)=b.admin_id))
+     FROM personal_laptops p
+     LEFT JOIN users m ON m.id=p.member_id
+     LEFT JOIN candidates c ON c.id=p.candidate_id
+     LEFT JOIN jobs j ON j.id=p.job_id
      LEFT JOIN users jo ON jo.id=j.owner_id
-     WHERE ($1::uuid IS NULL OR b.admin_id=$1) ORDER BY p.name,p.id`,
-      values,
+     ORDER BY p.name,p.id`,
     )
   ).rows;
   const company = (
     await pool.query<CompanyLaptop>(
-      `SELECT l.id,l.broker_id AS "brokerId",l.name,
+      `SELECT l.id,l.broker_id AS "brokerId",l.name,l.note,
+      l.member_id AS "memberId",m.name AS "memberName",m.avatar AS "memberAvatar",
+      l.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
       l.job_id AS "jobId",COALESCE(j.company,'Job unavailable') AS company,COALESCE(j.role,'') AS role,j.photo AS "jobPhoto",
       jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole",
-      l.personal_laptop_id AS "personalLaptopId"
-     FROM company_laptops l JOIN asset_brokers b ON b.id=l.broker_id
-     LEFT JOIN jobs j ON j.id=l.job_id AND ($1::uuid IS NULL OR EXISTS(
-       SELECT 1 FROM users o WHERE o.id=j.owner_id AND COALESCE(o.admin_id,o.id)=b.admin_id))
+      l.personal_laptop_id AS "personalLaptopId",to_char(l.setup_date,'YYYY-MM-DD') AS "setupDate"
+     FROM company_laptops l
+     LEFT JOIN users m ON m.id=l.member_id
+     LEFT JOIN candidates c ON c.id=l.candidate_id
+     LEFT JOIN jobs j ON j.id=l.job_id
      LEFT JOIN users jo ON jo.id=j.owner_id
-     WHERE ($1::uuid IS NULL OR b.admin_id=$1) ORDER BY l.name,l.id`,
-      values,
+     ORDER BY l.name,l.id`,
     )
   ).rows;
   res.json(
@@ -117,29 +132,19 @@ assetRoutes.get('/', async (req, res) => {
   );
 });
 
-assetRoutes.get('/options', async (req, res) => {
-  const values = [adminScope(req)];
-  const admins = (
-    await pool.query(
-      `SELECT id,name FROM users WHERE role='ADMIN' AND account_status='ACTIVE'
-    AND ($1::uuid IS NULL OR id=$1) ORDER BY name,id`,
-      values,
-    )
-  ).rows;
+assetRoutes.get('/options', async (_req, res) => {
   const members = (
     await pool.query(
       `SELECT o.id,o.name,COALESCE(o.admin_id,o.id) AS "adminId" FROM users o
     WHERE o.role IN ('ADMIN','USER') AND o.account_status='ACTIVE'
-    AND ($1::uuid IS NULL OR COALESCE(o.admin_id,o.id)=$1) ORDER BY o.name,o.id`,
-      values,
+    ORDER BY o.name,o.id`,
     )
   ).rows;
   const candidates = (
     await pool.query(
       `SELECT c.id,c.name,o.name AS "ownerName",COALESCE(o.admin_id,o.id) AS "adminId"
     FROM candidates c JOIN users o ON o.id=c.owner_id
-    WHERE ($1::uuid IS NULL OR COALESCE(o.admin_id,o.id)=$1) ORDER BY c.name,c.id`,
-      values,
+    ORDER BY c.name,c.id`,
     )
   ).rows;
   const jobs = (
@@ -147,23 +152,19 @@ assetRoutes.get('/options', async (req, res) => {
       `SELECT j.id,j.company,j.role,j.status,o.name AS "ownerName",o.role AS "ownerRole",
     COALESCE(p.name,j.profile_name) AS "profileName",COALESCE(o.admin_id,o.id) AS "adminId"
     FROM jobs j JOIN users o ON o.id=j.owner_id LEFT JOIN profiles p ON p.id=j.profile_id
-    WHERE ($1::uuid IS NULL OR COALESCE(o.admin_id,o.id)=$1) ORDER BY j.company,j.role,j.id`,
-      values,
+    ORDER BY j.company,j.role,j.id`,
     )
   ).rows;
-  res.json({ admins, members, candidates, jobs });
+  res.json({ members, candidates, jobs });
 });
 
 assetRoutes.post('/brokers', async (req, res) => {
-  const data = brokerFields.extend({ adminId: uuid }).parse(req.body);
-  if (req.actor!.role === 'ADMIN' && data.adminId !== req.actor!.id)
-    throw new HttpError(403, 'Choose your own team.');
+  // Accept the retired team field from forms opened before this update.
+  const data = brokerFields.extend({ adminId: uuid.optional() }).parse(req.body);
   const result = await pool.query(
-    `INSERT INTO asset_brokers(name,location,admin_id)
-    SELECT $1,$2,id FROM users WHERE id=$3 AND role='ADMIN' AND account_status='ACTIVE' RETURNING id`,
-    [data.name, data.location, data.adminId],
+    'INSERT INTO asset_brokers(name,location) VALUES ($1,$2) RETURNING id',
+    [data.name, data.location],
   );
-  if (!result.rowCount) throw new HttpError(400, 'Choose an active admin team.');
   res.status(201).json(result.rows[0]);
 });
 
@@ -193,6 +194,11 @@ assetRoutes.delete('/brokers/:brokerId', async (req, res) => {
       )
     ).rowCount;
     if (used) throw new HttpError(409, 'Remove the laptops from this broker before deleting it.');
+    // Keep the final address when deletion clears the optional broker link.
+    await db.query('UPDATE jobs SET laptop_address=$1 WHERE laptop_broker_id=$2', [
+      formatBrokerAddress(broker),
+      broker.id,
+    ]);
     await db.query('DELETE FROM asset_brokers WHERE id=$1', [broker.id]);
   });
   res.json({ ok: true });
@@ -211,30 +217,28 @@ for (const kind of ['personal', 'company'] as const) {
       }
       const data =
         kind === 'personal' ? personalFields.parse(req.body) : companyFields.parse(req.body);
+      if ('personalLaptopId' in data && data.personalLaptopId) {
+        // Connecting replaces a standalone assignment, including for older open forms.
+        data.memberId = null;
+        data.candidateId = null;
+      }
       if ('memberId' in data && data.memberId) {
         const member = await db.query(
           `SELECT id FROM users WHERE id=$1 AND role IN ('ADMIN','USER')
-        AND account_status='ACTIVE' AND COALESCE(admin_id,id)=$2 FOR SHARE`,
-          [data.memberId, broker.admin_id],
+        AND account_status='ACTIVE' FOR SHARE`,
+          [data.memberId],
         );
-        if (!member.rowCount) throw new HttpError(400, "Choose a member from the broker's team.");
+        if (!member.rowCount) throw new HttpError(400, 'Choose an active member.');
       }
       if ('candidateId' in data && data.candidateId) {
-        const candidate = await db.query(
-          `SELECT c.id FROM candidates c JOIN users o ON o.id=c.owner_id
-        WHERE c.id=$1 AND COALESCE(o.admin_id,o.id)=$2 FOR SHARE OF c,o`,
-          [data.candidateId, broker.admin_id],
-        );
-        if (!candidate.rowCount)
-          throw new HttpError(400, "Choose a candidate from the broker's team.");
+        const candidate = await db.query('SELECT id FROM candidates WHERE id=$1 FOR SHARE', [
+          data.candidateId,
+        ]);
+        if (!candidate.rowCount) throw new HttpError(400, 'Choose an available candidate.');
       }
       if (data.jobId) {
-        const job = await db.query(
-          `SELECT j.id FROM jobs j JOIN users o ON o.id=j.owner_id
-        WHERE j.id=$1 AND COALESCE(o.admin_id,o.id)=$2 FOR SHARE OF j,o`,
-          [data.jobId, broker.admin_id],
-        );
-        if (!job.rowCount) throw new HttpError(400, "Choose a job from the broker's team.");
+        const job = await db.query('SELECT id FROM jobs WHERE id=$1 FOR SHARE', [data.jobId]);
+        if (!job.rowCount) throw new HttpError(400, 'Choose an available job.');
       }
       if (
         'personalLaptopId' in data &&

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ContactRound, Pencil, Plus } from 'lucide-react';
 import type { BidEntry } from '../../shared/types';
@@ -49,6 +49,15 @@ function BidForm({
   const count = draft?.date === date ? draft.count : String(selectedEntry?.count ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const countInput = useRef<HTMLInputElement>(null);
+  const focusedCount = useRef(false);
+  useEffect(() => {
+    // Autofocus on mount cannot focus the count while its saved value is loading.
+    if (ready && !focusedCount.current && countInput.current) {
+      countInput.current.focus();
+      focusedCount.current = true;
+    }
+  }, [ready]);
   const toast = useToast();
   return (
     <Modal
@@ -105,6 +114,7 @@ function BidForm({
           >
             <input
               autoFocus
+              ref={countInput}
               required
               type="number"
               aria-label="Bid count"

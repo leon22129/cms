@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { Laptop, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react';
-import type { AssetBroker, AssetOptions, CompanyLaptop, PersonalLaptop } from '../../shared/assets';
+import type {
+  AssetBroker,
+  AssetOptions,
+  CompanyLaptop,
+  LaptopAssignee,
+  PersonalLaptop,
+} from '../../shared/assets';
 import { personalJobConnections } from '../../shared/assets';
 import { labels, type Role } from '../../shared/types';
-import { useAuth, useData } from '../hooks';
+import { formatDate } from '../../shared/time';
+import { useData } from '../hooks';
 import {
   Avatar,
   Empty,
@@ -18,6 +25,7 @@ import {
 } from '../components';
 import { FormError, useSave } from '../forms';
 import { AssetConnections } from '../AssetConnections';
+import { AssetLaptopTile } from '../AssetLaptopTile';
 import '../assets.css';
 
 type Editor =
@@ -25,7 +33,7 @@ type Editor =
   | { kind: 'personal'; broker: AssetBroker; laptop?: PersonalLaptop }
   | { kind: 'company'; broker: AssetBroker; laptop?: CompanyLaptop };
 
-function assignee(laptop: PersonalLaptop) {
+function assignee(laptop: LaptopAssignee) {
   if (laptop.memberId) return `${laptop.memberName || 'Member unavailable'} · Member`;
   if (laptop.candidateId) return `${laptop.candidateName || 'Candidate unavailable'} · Candidate`;
   return 'Unassigned';
@@ -35,7 +43,7 @@ function AssetAssignee({
   laptop,
   jobs,
 }: {
-  laptop?: PersonalLaptop;
+  laptop?: LaptopAssignee;
   jobs: Pick<CompanyLaptop, 'jobOwnerName' | 'jobOwnerRole'>[];
 }) {
   const kind = laptop?.memberId ? 'Member' : laptop?.candidateId ? 'Candidate' : null;
@@ -115,23 +123,10 @@ function AssetJob({
   );
 }
 
-function BrokerForm({
-  broker,
-  options,
-  onClose,
-}: {
-  broker?: AssetBroker;
-  options: AssetOptions;
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
+function BrokerForm({ broker, onClose }: { broker?: AssetBroker; onClose: () => void }) {
   const op = useSave('assets/brokers', onClose, broker?.id);
   const [name, setName] = useState(broker?.name || '');
   const [location, setLocation] = useState(broker?.location || '');
-  const [adminId, setAdminId] = useState(
-    broker?.adminId ||
-      (user!.role === 'ADMIN' ? user!.id : options.admins.length === 1 ? options.admins[0].id : ''),
-  );
   return (
     <Modal
       title={broker ? 'Edit broker' : 'Add broker'}
@@ -140,7 +135,7 @@ function BrokerForm({
     >
       <form
         onSubmit={submitHandler(async () => {
-          if (!op.saving) await op.save({ name, location, ...(!broker ? { adminId } : {}) });
+          if (!op.saving) await op.save({ name, location });
         })}
       >
         <div className="modal-body asset-form">
@@ -162,24 +157,6 @@ function BrokerForm({
               placeholder="City, country or address"
             />
           </Field>
-          {!broker && user!.role === 'SUPER_ADMIN' && (
-            <Field label="Team *">
-              <select
-                aria-label="Team"
-                required
-                value={adminId}
-                onChange={(e) => setAdminId(e.target.value)}
-              >
-                <option value="">Select a team</option>
-                {options.admins.map((admin) => (
-                  <option key={admin.id} value={admin.id}>
-                    {admin.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {broker && <p className="muted">Team: {broker.adminName}</p>}
           <FormError error={op.error} />
         </div>
         <FormFooter
@@ -204,25 +181,26 @@ function LaptopForm({
 }) {
   const { broker, kind, laptop } = editor;
   const op = useSave(`assets/brokers/${broker.id}/${kind}-laptops`, onClose, laptop?.id);
-  const personal = editor.kind === 'personal' ? editor.laptop : undefined;
   const company = editor.kind === 'company' ? editor.laptop : undefined;
   const [name, setName] = useState(laptop?.name || '');
+  const [note, setNote] = useState(laptop?.note || '');
   const [assigneeType, setAssigneeType] = useState(
-    personal?.memberId ? 'member' : personal?.candidateId ? 'candidate' : 'none',
+    laptop?.memberId ? 'member' : laptop?.candidateId ? 'candidate' : 'none',
   );
-  const [assigneeId, setAssigneeId] = useState(personal?.memberId || personal?.candidateId || '');
+  const [assigneeId, setAssigneeId] = useState(laptop?.memberId || laptop?.candidateId || '');
   const [jobId, setJobId] = useState(laptop?.jobId || '');
   const [personalLaptopId, setPersonalLaptopId] = useState(company?.personalLaptopId || '');
-  const choices = (assigneeType === 'member' ? options.members : options.candidates).filter(
-    (choice) => choice.adminId === broker.adminId,
-  );
-  const jobs = options.jobs.filter((job) => job.adminId === broker.adminId);
+  const [setupDate, setSetupDate] = useState(company?.setupDate || '');
+  const assignDirectly = kind === 'personal' || !personalLaptopId;
+  const connectedPersonal = broker.personalLaptops.find((item) => item.id === personalLaptopId);
+  const choices = assigneeType === 'member' ? options.members : options.candidates;
+  const jobs = options.jobs;
   const selectedJob = jobs.find((job) => job.id === jobId);
   const label = `${kind} laptop`;
   return (
     <Modal
       title={`${laptop ? 'Edit' : 'Add'} ${label}`}
-      subtitle={`${broker.name} · ${broker.location || broker.adminName}`}
+      subtitle={broker.location ? `${broker.name} · ${broker.location}` : broker.name}
       onClose={onClose}
     >
       <form
@@ -230,13 +208,18 @@ function LaptopForm({
           if (op.saving) return;
           await op.save({
             name,
+            note,
+            memberId: assignDirectly && assigneeType === 'member' ? assigneeId : null,
+            candidateId: assignDirectly && assigneeType === 'candidate' ? assigneeId : null,
             ...(kind === 'personal'
               ? {
-                  memberId: assigneeType === 'member' ? assigneeId : null,
-                  candidateId: assigneeType === 'candidate' ? assigneeId : null,
                   jobId: jobId || null,
                 }
-              : { jobId, personalLaptopId: personalLaptopId || null }),
+              : {
+                  jobId,
+                  personalLaptopId: personalLaptopId || null,
+                  setupDate: setupDate || null,
+                }),
           });
         })}
       >
@@ -251,7 +234,31 @@ function LaptopForm({
               placeholder="e.g. Lenovo ThinkPad T14"
             />
           </Field>
-          {kind === 'personal' && (
+          {kind === 'company' && (
+            <Field
+              label="Connected personal laptop"
+              hint={
+                personalLaptopId
+                  ? 'The user comes from the connected personal laptop.'
+                  : 'Leave unconnected to assign a member or candidate directly.'
+              }
+            >
+              <select
+                aria-label="Connected personal laptop"
+                value={personalLaptopId}
+                onChange={(e) => setPersonalLaptopId(e.target.value)}
+              >
+                <option value="">Not connected</option>
+                {broker.personalLaptops.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {assignee(item)}
+                  </option>
+                ))}
+              </select>
+              {connectedPersonal && <small>Used by: {assignee(connectedPersonal)}</small>}
+            </Field>
+          )}
+          {assignDirectly && (
             <>
               <Field label="Used by">
                 <select
@@ -322,25 +329,27 @@ function LaptopForm({
           )}
           {kind === 'company' && (
             <>
-              <Field label="Connected personal laptop">
-                <select
-                  aria-label="Connected personal laptop"
-                  value={personalLaptopId}
-                  onChange={(e) => setPersonalLaptopId(e.target.value)}
-                >
-                  <option value="">Not connected</option>
-                  {broker.personalLaptops.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {assignee(item)}
-                    </option>
-                  ))}
-                </select>
+              <Field label="Setup date">
+                <input
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={setupDate}
+                  onChange={(e) => setSetupDate(e.target.value)}
+                />
               </Field>
-              {!broker.personalLaptops.length && (
-                <p className="muted">Add a personal laptop to this broker to connect it.</p>
-              )}
             </>
           )}
+          <Field label="Notes">
+            <textarea
+              aria-label="Notes"
+              rows={3}
+              maxLength={5000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Add a note about this laptop"
+            />
+          </Field>
           <FormError error={op.error} />
         </div>
         <FormFooter
@@ -355,7 +364,6 @@ function LaptopForm({
 }
 
 export function AssetsPage() {
-  const { user } = useAuth();
   const { data: brokers, loading, error, retry } = useData<AssetBroker[]>('/assets');
   const {
     data: options,
@@ -365,13 +373,10 @@ export function AssetsPage() {
   } = useData<AssetOptions>('/assets/options');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState('');
-  const [adminId, setAdminId] = useState('');
-  const visible = (brokers || []).filter(
-    (broker) =>
-      (!adminId || broker.adminId === adminId) &&
-      `${broker.name} ${broker.location} ${broker.adminName} ${broker.personalLaptops.map((l) => `${l.name} ${assignee(l)} ${l.jobCompany || ''} ${l.jobRole || ''} ${l.jobOwnerName || ''}`).join(' ')} ${broker.companyLaptops.map((l) => `${l.name} ${l.company} ${l.jobOwnerName || ''}`).join(' ')}`
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+  const visible = (brokers || []).filter((broker) =>
+    `${broker.name} ${broker.location} ${broker.personalLaptops.map((l) => `${l.name} ${assignee(l)} ${l.jobCompany || ''} ${l.jobRole || ''} ${l.jobOwnerName || ''}`).join(' ')} ${broker.companyLaptops.map((l) => `${l.name} ${assignee(l)} ${l.company} ${l.jobOwnerName || ''}`).join(' ')}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
   );
   return (
     <>
@@ -396,20 +401,6 @@ export function AssetsPage() {
           onChange={setSearch}
           placeholder="Search brokers, locations, laptops or people…"
         />
-        {user!.role === 'SUPER_ADMIN' && options && (
-          <select
-            aria-label="Filter assets by team"
-            value={adminId}
-            onChange={(e) => setAdminId(e.target.value)}
-          >
-            <option value="">All teams</option>
-            {options.admins.map((admin) => (
-              <option key={admin.id} value={admin.id}>
-                {admin.name}
-              </option>
-            ))}
-          </select>
-        )}
         <span className="muted">
           {visible.length} {visible.length === 1 ? 'broker' : 'brokers'}
         </span>
@@ -429,7 +420,7 @@ export function AssetsPage() {
           title={brokers?.length ? 'No matching brokers' : 'No brokers yet'}
           description={
             brokers?.length
-              ? 'Try another team or search.'
+              ? 'Try another search.'
               : 'Add a broker, then add their personal and company laptops.'
           }
         />
@@ -446,7 +437,6 @@ export function AssetsPage() {
                       <MapPin size={14} aria-hidden="true" />
                       {broker.location || 'Location not added'}
                     </p>
-                    {user!.role === 'SUPER_ADMIN' && <small>{broker.adminName}</small>}
                   </div>
                   <button
                     className="icon-button"
@@ -480,21 +470,15 @@ export function AssetsPage() {
                       );
                       const directJob = jobLinks.find((personal) => personal.id === laptop.id);
                       return (
-                        <div
+                        <AssetLaptopTile
                           className={`asset-laptop${connected.length || directJob ? ' is-connected' : ''}`}
                           key={laptop.id}
                           data-personal-id={laptop.id}
+                          name={laptop.name}
+                          note={laptop.note}
+                          editLabel={`Edit personal laptop ${laptop.name}`}
+                          onEdit={() => setEditor({ kind: 'personal', broker, laptop })}
                         >
-                          <div className="asset-laptop-heading">
-                            <h4>{laptop.name}</h4>
-                            <button
-                              className="icon-button"
-                              aria-label={`Edit personal laptop ${laptop.name}`}
-                              onClick={() => setEditor({ kind: 'personal', broker, laptop })}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          </div>
                           <div className="asset-laptop-details">
                             <AssetAssignee
                               laptop={laptop}
@@ -536,7 +520,7 @@ export function AssetsPage() {
                               )}
                             </div>
                           </div>
-                        </div>
+                        </AssetLaptopTile>
                       );
                     })}
                   </section>
@@ -562,21 +546,15 @@ export function AssetsPage() {
                         (item) => item.id === laptop.personalLaptopId,
                       );
                       return (
-                        <div
+                        <AssetLaptopTile
                           className={`asset-laptop${personal ? ' is-connected' : ''}`}
                           key={laptop.id}
                           data-company-id={laptop.id}
+                          name={laptop.name}
+                          note={laptop.note}
+                          editLabel={`Edit company laptop ${laptop.name}`}
+                          onEdit={() => setEditor({ kind: 'company', broker, laptop })}
                         >
-                          <div className="asset-laptop-heading">
-                            <h4>{laptop.name}</h4>
-                            <button
-                              className="icon-button"
-                              aria-label={`Edit company laptop ${laptop.name}`}
-                              onClick={() => setEditor({ kind: 'company', broker, laptop })}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          </div>
                           <p className="asset-company">
                             <AssetJob
                               company={laptop.company}
@@ -584,8 +562,20 @@ export function AssetsPage() {
                               photo={laptop.jobPhoto}
                             />
                           </p>
+                          {laptop.setupDate && (
+                            <p className="asset-setup-date">
+                              Setup:{' '}
+                              <time dateTime={laptop.setupDate}>
+                                {formatDate(laptop.setupDate, {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                })}
+                              </time>
+                            </p>
+                          )}
                           <div className="asset-laptop-details">
-                            <AssetAssignee laptop={personal} jobs={[laptop]} />
+                            <AssetAssignee laptop={personal || laptop} jobs={[laptop]} />
                             <div className="asset-connections">
                               <span className="asset-detail-label">
                                 <Link2 size={14} />
@@ -606,7 +596,7 @@ export function AssetsPage() {
                               )}
                             </div>
                           </div>
-                        </div>
+                        </AssetLaptopTile>
                       );
                     })}
                   </section>
@@ -619,7 +609,7 @@ export function AssetsPage() {
       {editor &&
         options &&
         (editor.kind === 'broker' ? (
-          <BrokerForm broker={editor.broker} options={options} onClose={() => setEditor(null)} />
+          <BrokerForm broker={editor.broker} onClose={() => setEditor(null)} />
         ) : (
           <LaptopForm editor={editor} options={options} onClose={() => setEditor(null)} />
         ))}

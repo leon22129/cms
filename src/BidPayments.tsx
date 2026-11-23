@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CheckCircle2, Copy, Eye, Plus, Wallet, XCircle } from 'lucide-react';
-import type { BidPaymentRequest } from '../shared/types';
-import { paymentAmount } from '../shared/financial';
+import { BellRing, CheckCircle2, Copy, Eye, Plus, Wallet, X, XCircle } from 'lucide-react';
+import type { BidPaymentMember, BidPaymentRequest } from '../shared/types';
+import { paymentAmount, paymentAmountPattern, sumPaymentAmounts } from '../shared/financial';
 import { formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
 import { useAuth, useData, useTimeZone, useToast } from './hooks';
 import { Empty, ErrorState, Field, FormFooter, Loading, Modal, submitHandler } from './components';
 import './financial.css';
 
-export function useBidPayments(path: string) {
-  const result = useData<BidPaymentRequest[]>(path);
+export function useBidPayments<T extends BidPaymentRequest = BidPaymentRequest>(path: string) {
+  const result = useData<T[]>(path);
   const retry = useRef(result.retry);
   retry.current = result.retry;
   useEffect(() => {
@@ -55,19 +55,34 @@ export function PaymentDetails({ payment }: { payment: BidPaymentRequest }) {
   return (
     <dl className="bid-payment-details">
       <div>
-        <dt>Username</dt>
+        <dt>Requested by</dt>
         <dd>
           <strong>{payment.requesterName}</strong>
           <small>{payment.requesterEmail}</small>
         </dd>
       </div>
       <div>
-        <dt>Payment</dt>
+        <dt>{payment.allocations.length > 1 ? 'Total payment' : 'Payment'}</dt>
         <dd>
           <strong>{paymentAmount(payment.amount, payment.currency)}</strong>
           <small>{payment.network}</small>
         </dd>
       </div>
+      {payment.allocations.length > 1 && (
+        <div className="bid-payment-breakdown">
+          <dt>Members and amounts</dt>
+          <dd>
+            <ul>
+              {payment.allocations.map((allocation) => (
+                <li key={allocation.id}>
+                  <span>{allocation.memberName}</span>
+                  <strong>{paymentAmount(allocation.amount, payment.currency)}</strong>
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      )}
       <div className="bid-payment-reason">
         <dt>Reason</dt>
         <dd>{payment.reason}</dd>
@@ -168,6 +183,7 @@ function PaymentSummary({ payment }: { payment: BidPaymentRequest }) {
         title={`${payment.requesterName} (${payment.requesterEmail})`}
       >
         {payment.requesterName}
+        {payment.allocations.length > 1 && ` + ${payment.allocations.length - 1}`}
       </span>
       <span className="bid-payment-value" title={paymentAmount(payment.amount, payment.currency)}>
         {paymentAmount(payment.amount, payment.currency)}
@@ -189,6 +205,7 @@ function PaymentSummary({ payment }: { payment: BidPaymentRequest }) {
 }
 
 function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] }) {
+  const { user } = useAuth();
   return (
     <div
       className="bid-payment-request-scroll"
@@ -241,6 +258,15 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
                 title={paymentAmount(payment.amount, payment.currency)}
               >
                 {paymentAmount(payment.amount, '').trim()}
+                {payment.allocations.length > 1 && (
+                  <small className="bid-payment-share">
+                    Your share:{' '}
+                    {paymentAmount(
+                      payment.allocations.find((row) => row.memberId === user!.id)?.amount || '0',
+                      '',
+                    ).trim()}
+                  </small>
+                )}
               </td>
               <td title={payment.currency}>{payment.currency}</td>
               <td title={payment.network}>{payment.network}</td>
@@ -278,6 +304,14 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
 
 function RequestPaymentForm({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
+  const {
+    data: choices,
+    loading: membersLoading,
+    error: membersError,
+    retry: reloadMembers,
+  } = useData<BidPaymentMember[]>('/bid-payment-members');
+  const [members, setMembers] = useState<{ key: number; memberId: string; amount: string }[]>([]);
+  const nextMemberKey = useRef(0);
   const [requestId] = useState(() => {
     // getRandomValues also works when the workspace is opened over a home LAN's HTTP URL.
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -297,6 +331,9 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
   const busy = useRef(false);
   const [error, setError] = useState('');
   const toast = useToast();
+  const total = sumPaymentAmounts([form.amount, ...members.map((member) => member.amount)]);
+  const updateMember = (key: number, field: 'memberId' | 'amount', value: string) =>
+    setMembers((rows) => rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
   const close = () => {
     if (!busy.current) onClose();
   };
@@ -304,14 +341,18 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
     <Modal title="Request bid payment" subtitle={`Requested by ${user!.name}`} onClose={close}>
       <form
         onSubmit={submitHandler(async () => {
-          if (busy.current) return;
+          if (busy.current || !total) return;
           busy.current = true;
           setSaving(true);
           setError('');
           try {
             await api('/bid-payment-requests', {
               method: 'POST',
-              body: JSON.stringify({ requestId, ...form }),
+              body: JSON.stringify({
+                requestId,
+                ...form,
+                members: members.map(({ memberId, amount }) => ({ memberId, amount })),
+              }),
             });
             refreshData();
             toast('Bid payment requested.');
@@ -326,12 +367,12 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
       >
         <div className="modal-body">
           <div className="form-grid">
-            <Field label="Payment amount *">
+            <Field label="Your amount *" hint={user!.name}>
               <input
                 required
                 inputMode="decimal"
                 aria-label="Payment amount"
-                pattern="(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,18})?"
+                pattern={paymentAmountPattern.source.slice(1, -1)}
                 placeholder="0.00"
                 value={form.amount}
                 disabled={saving}
@@ -349,6 +390,85 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
               />
             </Field>
+          </div>
+          <div className="bid-payment-members">
+            {members.map((member, index) => (
+              <div className="bid-payment-member-row" key={member.key}>
+                <Field label={`Member ${index + 2}`}>
+                  <select
+                    required
+                    aria-label={`Member ${index + 2}`}
+                    value={member.memberId}
+                    disabled={saving}
+                    onChange={(event) => updateMember(member.key, 'memberId', event.target.value)}
+                  >
+                    <option value="">Select a member</option>
+                    {(choices || [])
+                      .filter(
+                        (choice) =>
+                          choice.id === member.memberId ||
+                          !members.some((row) => row.memberId === choice.id),
+                      )
+                      .map((choice) => (
+                        <option key={choice.id} value={choice.id}>
+                          {choice.name}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                <Field label="Amount *">
+                  <input
+                    required
+                    aria-label={`Amount for member ${index + 2}`}
+                    inputMode="decimal"
+                    pattern={paymentAmountPattern.source.slice(1, -1)}
+                    placeholder="0.00"
+                    value={member.amount}
+                    disabled={saving}
+                    onChange={(event) => updateMember(member.key, 'amount', event.target.value)}
+                  />
+                </Field>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove member ${index + 2}`}
+                  disabled={saving}
+                  onClick={() => setMembers((rows) => rows.filter((row) => row.key !== member.key))}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn btn-small"
+              disabled={
+                saving ||
+                membersLoading ||
+                !choices?.length ||
+                members.length >= Math.min(49, choices.length)
+              }
+              onClick={() =>
+                setMembers((rows) => [
+                  ...rows,
+                  { key: nextMemberKey.current++, memberId: '', amount: '' },
+                ])
+              }
+            >
+              <Plus size={16} /> Add member
+            </button>
+            {membersError && <ErrorState message={membersError} retry={reloadMembers} />}
+            <div className="bid-payment-total">
+              <span>Total payment</span>
+              <output aria-label="Total payment">
+                {total ? paymentAmount(total, form.currency).trim() : '—'}
+              </output>
+            </div>
+            {members.length > 0 && (
+              <small>
+                One payment to the wallet below, with a separate record for each member.
+              </small>
+            )}
           </div>
           <Field label="Wallet network *">
             <input
@@ -388,7 +508,12 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
             </p>
           )}
         </div>
-        <FormFooter saving={saving} onClose={close} label="Submit request" />
+        <FormFooter
+          saving={saving}
+          disabled={!total || members.some((member) => !member.memberId)}
+          onClose={close}
+          label="Submit request"
+        />
       </form>
     </Modal>
   );

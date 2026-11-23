@@ -156,6 +156,7 @@ test('invalid payroll dates and mixed frequency fields are rejected', () => {
     status: 'ACTIVE',
     backgroundCheck: 'PENDING',
     laptopStatus: 'NOT_REQUESTED',
+    laptopBrokerId: null,
     laptopAddress: '',
     payFrequency: 'SEMI_MONTHLY',
     payDay1: 15,

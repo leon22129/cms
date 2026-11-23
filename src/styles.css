@@ -648,6 +648,40 @@ svg {
   min-width: 0;
   margin-left: var(--sidebar-width);
 }
+.sidebar-toggle {
+  flex-shrink: 0;
+}
+@media (min-width: 761px) {
+  .app-shell.sidebar-collapsed {
+    --sidebar-width: 72px;
+    --sidebar-padding: 12px;
+  }
+  .sidebar-collapsed .sidebar-header,
+  .sidebar-collapsed .sidebar-profile,
+  .sidebar-collapsed .sidebar nav a {
+    justify-content: center;
+  }
+  .sidebar-collapsed .brand-link,
+  .sidebar-collapsed .sidebar-profile,
+  .sidebar-collapsed .sidebar .sidebar-logout {
+    padding: 0;
+  }
+  .sidebar-collapsed .sidebar .brand > span:not(.brand-icon),
+  .sidebar-collapsed .nav-label,
+  .sidebar-collapsed .sidebar nav a > span,
+  .sidebar-collapsed .sidebar-profile > div,
+  .sidebar-collapsed .sidebar-logout > span {
+    display: none;
+  }
+  .sidebar-collapsed .sidebar nav a {
+    padding: 12px 0;
+  }
+  .sidebar-collapsed .team-nav + nav {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+}
 .topbar {
   position: sticky;
   top: 0;
@@ -3613,6 +3647,10 @@ svg {
   .topbar-date {
     display: none;
   }
+  .breadcrumbs > span,
+  .breadcrumbs > svg {
+    display: none;
+  }
   .topbar-right {
     gap: 10px;
   }
@@ -3691,6 +3729,9 @@ svg {
     display: inline-flex;
     width: 40px;
     height: 44px;
+  }
+  .sidebar-toggle {
+    display: none;
   }
   .brand-link {
     padding: 0;

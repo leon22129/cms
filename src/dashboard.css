@@ -189,24 +189,71 @@
   color: var(--muted);
 }
 .stat-grid.dashboard-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
 .dashboard-stats .stat-card {
+  min-width: 0;
   padding: 14px 16px;
 }
-.dashboard-stats .stat-icon {
-  width: 28px;
-  height: 28px;
+.dashboard-summary-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 12px;
+}
+.dashboard-period-summary h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dashboard-summary-date {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.dashboard-summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.dashboard-summary-metrics > div {
+  min-width: 0;
+}
+.dashboard-summary-metrics > div + div {
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.dashboard-summary-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.dashboard-summary-metrics dt svg {
   flex-shrink: 0;
 }
 .dashboard-stats .stat-value {
   font-size: 28px;
   line-height: 1.2;
-  margin: 6px 0 4px;
+  margin: 6px 0 0;
 }
 .dashboard-stats .stat-value .badge {
   font-size: inherit;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1050px) {
+  .stat-grid.dashboard-stats {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 540px) {
   .dashboard-activity .panel-heading {
@@ -224,6 +271,7 @@
   .dashboard-period button {
     padding-inline: 3px;
     font-size: 11px;
+    white-space: normal;
   }
   .dashboard-team-heading {
     padding: 0 12px 10px;

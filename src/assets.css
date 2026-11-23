@@ -5,17 +5,6 @@
   gap: 12px;
   margin-bottom: 20px;
 }
-.asset-toolbar > select {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--theme-surface, #fff);
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  max-width: 220px;
-}
 .asset-broker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
@@ -44,11 +33,6 @@
   margin-top: 6px;
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-.asset-broker-heading small {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
 }
 .asset-columns {
   position: relative;
@@ -148,6 +132,43 @@
   height: 26px;
   flex-shrink: 0;
 }
+.asset-laptop-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.asset-note-button {
+  color: var(--theme-blue-text, #28587a);
+}
+.asset-laptop:focus-visible {
+  outline: 2px solid var(--theme-accent, #60856b);
+  outline-offset: 2px;
+}
+.asset-note-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(280px, calc(100vh - 24px));
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-text, #344b3b);
+  box-shadow: 0 6px 24px #0003;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.asset-note-popover strong {
+  display: block;
+  margin-bottom: 5px;
+}
+.asset-note-popover p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .asset-company {
   margin-top: 6px;
   line-height: 1.5;
@@ -155,6 +176,22 @@
 }
 .asset-job {
   display: block;
+}
+.asset-setup-date {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 1px 4px;
+  border: 1px solid var(--theme-blue-border, #b8cedf);
+  border-radius: 3px;
+  background: var(--theme-blue-soft, #eaf2f8);
+  color: var(--theme-blue-text, #28587a);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 .asset-job small,
 .asset-job-owner {
@@ -296,9 +333,5 @@
   }
   .asset-broker-heading {
     padding: 14px;
-  }
-  .asset-toolbar > select {
-    width: 100%;
-    max-width: none;
   }
 }

@@ -27,9 +27,9 @@ test(
     };
     let viewer = user;
     let brokers = [
-      { id: 'broker-j', name: 'J', location: '', adminId: 'admin' },
-      { id: 'broker-k', name: 'K', location: 'Chicago, IL', adminId: 'admin' },
-      { id: 'broker-z', name: 'Z', location: 'Seattle, WA', adminId: 'other-admin' },
+      { id: 'broker-j', name: 'J', location: '' },
+      { id: 'broker-k', name: 'K', location: 'Chicago, IL' },
+      { id: 'broker-z', name: 'Z', location: 'Seattle, WA' },
     ];
     const original: Job = {
       id: 'job',
@@ -50,6 +50,7 @@ test(
       status: 'ACTIVE',
       backgroundCheck: 'PENDING',
       laptopStatus: 'NOT_REQUESTED',
+      laptopBrokerId: null,
       laptopAddress: '123 Existing Street',
       bankName: '',
       payFrequency: 'MONTHLY',
@@ -63,8 +64,12 @@ test(
       note: '',
     };
     const jobs: Job[] = [{ ...original }];
-    const saved: { companyDomain: string; headquartersAddress: string; laptopAddress: string }[] =
-      [];
+    const saved: {
+      companyDomain: string;
+      headquartersAddress: string;
+      laptopBrokerId: string | null;
+      laptopAddress: string;
+    }[] = [];
     const app = express();
     app.use(express.static(path.resolve('dist/client')));
     app.get('/{*path}', (_req, res) => res.sendFile(path.resolve('dist/client/index.html')));
@@ -102,19 +107,25 @@ test(
             profiles: [],
             candidates: [],
             interviewSteps: [],
-            brokers: brokers.filter(
-              (broker) =>
-                viewer.role === 'SUPER_ADMIN' ||
-                broker.adminId === (viewer.role === 'ADMIN' ? viewer.id : viewer.adminId),
-            ),
+            brokers,
           };
         else if (url.pathname.startsWith('/api/jobs')) {
-          if (route.request().method() === 'GET') body = jobs;
+          if (route.request().method() === 'GET')
+            body = jobs.map((job) => {
+              const broker = brokers.find((item) => item.id === job.laptopBrokerId);
+              return broker
+                ? {
+                    ...job,
+                    laptopAddress: `${broker.name} - ${broker.location || 'Location not added'}`,
+                  }
+                : job;
+            });
           else {
             const input = route.request().postDataJSON();
             saved.push({
               companyDomain: input.companyDomain,
               headquartersAddress: input.headquartersAddress,
+              laptopBrokerId: input.laptopBrokerId,
               laptopAddress: input.laptopAddress,
             });
             const data = {
@@ -152,12 +163,13 @@ test(
         name: 'Current laptop address',
         exact: true,
       });
-      await expect(addressPicker).toHaveValue('123 Existing Street');
+      await expect(addressPicker).toHaveValue('legacy-address');
       await expect(addressPicker.locator('option')).toHaveText([
         'Select a broker',
         'Current: 123 Existing Street',
         'J - Location not added',
         'K - Chicago, IL',
+        'Z - Seattle, WA',
       ]);
       const headquarters = '123 Main Street, Suite 400\nBoston, MA 02110, USA';
       await dialog.getByLabel('Company domain', { exact: true }).fill('example.com');
@@ -202,7 +214,7 @@ test(
       await page.getByRole('button', { name: 'Edit Example Company job', exact: true }).click();
       await expect(
         page.getByRole('combobox', { name: 'Current laptop address', exact: true }),
-      ).toHaveValue('K - Chicago, IL');
+      ).toHaveValue('broker-k');
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await page.getByRole('button', { name: 'Add job', exact: true }).click();
       const create = page.getByRole('dialog', { name: 'Add job', exact: true });
@@ -222,16 +234,39 @@ test(
         {
           companyDomain: 'example.com',
           headquartersAddress: headquarters,
+          laptopBrokerId: null,
           laptopAddress: '123 Existing Street',
         },
-        { companyDomain: '', headquartersAddress: '', laptopAddress: 'K - Chicago, IL' },
+        {
+          companyDomain: '',
+          headquartersAddress: '',
+          laptopBrokerId: 'broker-k',
+          laptopAddress: 'K - Chicago, IL',
+        },
         {
           companyDomain: 'new.example.com',
           headquartersAddress: '456 Market Street',
+          laptopBrokerId: 'broker-j',
           laptopAddress: 'J - Location not added',
         },
       ]);
-      // Super admins choose brokers belonging to the selected job owner's team.
+      // A changed broker label must keep the same selection when reopening and saving.
+      brokers[1].location = 'Boston, MA';
+      await page.reload();
+      await expect(row.locator('.address-preview')).toHaveText('K - Boston, MA');
+      await page.getByRole('button', { name: 'Edit Example Company job', exact: true }).click();
+      await expect(
+        page.getByRole('combobox', { name: 'Current laptop address', exact: true }),
+      ).toHaveValue('broker-k');
+      await expect(
+        page
+          .getByRole('combobox', { name: 'Current laptop address', exact: true })
+          .locator('option:checked'),
+      ).toHaveText('K - Boston, MA');
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(row.locator('.address-preview')).toHaveText('K - Boston, MA');
+      assert.equal(saved.at(-1)?.laptopBrokerId, 'broker-k');
+      // Shared brokers remain available when the job owner changes teams.
       viewer = { ...user, id: 'root', role: 'SUPER_ADMIN', adminId: null };
       await page.reload();
       await page.getByRole('button', { name: 'Add job', exact: true }).click();
@@ -243,23 +278,28 @@ test(
       await expect(newAddress.locator('option')).toHaveText([
         'Select a broker',
         'J - Location not added',
-        'K - Chicago, IL',
+        'K - Boston, MA',
+        'Z - Seattle, WA',
       ]);
-      await newAddress.selectOption('K - Chicago, IL');
+      await newAddress.selectOption('broker-k');
       await create.getByLabel('Owner', { exact: true }).selectOption('other-admin');
-      await expect(newAddress).toHaveValue('');
-      await expect(newAddress.locator('option')).toHaveText(['Select a broker', 'Z - Seattle, WA']);
+      await expect(newAddress).toHaveValue('broker-k');
+      await expect(newAddress.locator('option')).toHaveText([
+        'Select a broker',
+        'J - Location not added',
+        'K - Boston, MA',
+        'Z - Seattle, WA',
+      ]);
       await create.getByRole('button', { name: 'Cancel', exact: true }).click();
       // Removing a broker must not erase a job's saved address during unrelated edits.
       brokers = [];
+      for (const job of jobs) job.laptopBrokerId = null;
       await page.reload();
       await page.getByRole('button', { name: 'Edit Example Company job', exact: true }).click();
       await expect(
         page.getByRole('combobox', { name: 'Current laptop address', exact: true }),
-      ).toHaveValue('K - Chicago, IL');
-      await expect(
-        page.getByText('No brokers available for this team.', { exact: true }),
-      ).toBeVisible();
+      ).toHaveValue('legacy-address');
+      await expect(page.getByText('No brokers available.', { exact: true })).toBeVisible();
       await page
         .getByRole('combobox', { name: 'Current laptop address', exact: true })
         .selectOption('');

@@ -1,15 +1,19 @@
 import type { Role } from './types';
 
-export interface PersonalLaptop {
-  id: string;
-  brokerId: string;
-  name: string;
+export interface LaptopAssignee {
   memberId: string | null;
   memberName: string | null;
   memberAvatar: string | null;
   candidateId: string | null;
   candidateName: string | null;
   candidatePhoto: string | null;
+}
+
+export interface PersonalLaptop extends LaptopAssignee {
+  id: string;
+  brokerId: string;
+  name: string;
+  note: string;
   jobId: string | null;
   jobCompany: string | null;
   jobRole: string | null;
@@ -18,10 +22,11 @@ export interface PersonalLaptop {
   jobOwnerRole: Role | null;
 }
 
-export interface CompanyLaptop {
+export interface CompanyLaptop extends LaptopAssignee {
   id: string;
   brokerId: string;
   name: string;
+  note: string;
   jobId: string;
   company: string;
   role: string;
@@ -29,17 +34,19 @@ export interface CompanyLaptop {
   jobOwnerName: string | null;
   jobOwnerRole: Role | null;
   personalLaptopId: string | null;
+  setupDate: string | null;
 }
 
 export interface AssetBroker {
   id: string;
-  adminId: string;
-  adminName: string;
   name: string;
   location: string;
   personalLaptops: PersonalLaptop[];
   companyLaptops: CompanyLaptop[];
 }
+
+export const formatBrokerAddress = (broker: { name: string; location: string }) =>
+  `${broker.name} - ${broker.location || 'Location not added'}`;
 
 export function personalJobConnections(broker: AssetBroker) {
   return broker.personalLaptops.filter(
@@ -52,7 +59,6 @@ export function personalJobConnections(broker: AssetBroker) {
 }
 
 export interface AssetOptions {
-  admins: { id: string; name: string }[];
   members: { id: string; name: string; adminId: string }[];
   candidates: { id: string; name: string; ownerName: string; adminId: string }[];
   jobs: {

@@ -1,3 +1,56 @@
+.bid-payment-members {
+  margin-bottom: 16px;
+}
+.bid-payment-member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.bid-payment-member-row .field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.bid-payment-member-row .icon-button {
+  margin-bottom: 4px;
+}
+.bid-payment-total,
+.bid-payment-breakdown li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.bid-payment-total {
+  margin-top: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+.bid-payment-total output,
+.bid-payment-breakdown strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.bid-payment-members > small,
+.bid-payment-share {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bid-payment-breakdown {
+  grid-column: 1 / -1;
+}
+.bid-payment-breakdown ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bid-payment-breakdown li + li {
+  margin-top: 6px;
+}
 .bid-payment-panel,
 .financial-member-setting {
   margin-bottom: 12px;

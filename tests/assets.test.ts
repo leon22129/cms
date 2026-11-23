@@ -8,6 +8,16 @@ import { chromium, expect, type Browser, type Locator } from '@playwright/test';
 import type { AssetBroker, AssetOptions } from '../shared/assets';
 import type { User } from '../shared/types';
 
+const unassigned = {
+  note: '',
+  memberId: null,
+  memberName: null,
+  memberAvatar: null,
+  candidateId: null,
+  candidateName: null,
+  candidatePhoto: null,
+};
+
 const photos: Record<string, string> = Object.fromEntries(
   [
     ['alex', '#507da7'],
@@ -125,7 +135,7 @@ async function expectOwnersBelowUser(card: Locator, owners: string[]) {
 }
 
 test(
-  'asset tiles support assignments and connections, responsive layouts, and admin-only access',
+  'shared asset tiles support assignments and connections, responsive layouts, and admin-only access',
   { skip: !existsSync('dist/client/index.html'), timeout: 90_000 },
   async () => {
     const app = express();
@@ -146,10 +156,6 @@ test(
         ].find(existsSync);
       browser = await chromium.launch({ headless: true, executablePath });
       const options: AssetOptions = {
-        admins: [
-          { id: 'miracle', name: 'Miracle' },
-          { id: 'incredible', name: 'Incredible' },
-        ],
         members: [
           { id: 'alex', name: 'Alex Morgan', adminId: 'miracle' },
           { id: 'blair', name: 'Blair Chen', adminId: 'incredible' },
@@ -184,8 +190,6 @@ test(
       let brokers: AssetBroker[] = [
         {
           id: 'west',
-          adminId: 'incredible',
-          adminName: 'Incredible',
           name: 'West Coast Broker',
           location: 'Seattle, United States',
           personalLaptops: [
@@ -195,6 +199,7 @@ test(
               jobOwnerRole: null,
               brokerId: 'west',
               name: 'MacBook Pro 14',
+              note: '',
               memberId: 'blair',
               memberName: 'Blair Chen',
               memberAvatar: null,
@@ -212,6 +217,7 @@ test(
               jobOwnerRole: null,
               brokerId: 'west',
               name: 'Surface Laptop',
+              note: '',
               memberId: null,
               memberName: null,
               memberAvatar: null,
@@ -229,6 +235,7 @@ test(
               jobOwnerRole: 'ADMIN',
               brokerId: 'west',
               name: 'Acer Swift',
+              note: '',
               memberId: 'blair',
               memberName: 'Blair Chen',
               memberAvatar: null,
@@ -244,6 +251,8 @@ test(
           companyLaptops: [
             {
               id: 'west-company',
+              ...unassigned,
+              setupDate: '2026-11-01',
               jobOwnerName: 'Incredible',
               jobOwnerRole: 'ADMIN',
               jobPhoto: null,
@@ -256,6 +265,8 @@ test(
             },
             {
               id: 'west-company-2',
+              ...unassigned,
+              setupDate: null,
               jobOwnerName: 'Incredible',
               jobOwnerRole: 'ADMIN',
               jobPhoto: null,
@@ -268,6 +279,8 @@ test(
             },
             {
               id: 'west-company-3',
+              ...unassigned,
+              setupDate: null,
               jobOwnerName: 'Incredible',
               jobOwnerRole: 'ADMIN',
               jobPhoto: null,
@@ -280,6 +293,8 @@ test(
             },
             {
               id: 'west-company-spare',
+              ...unassigned,
+              setupDate: null,
               jobOwnerName: 'Incredible',
               jobOwnerRole: 'ADMIN',
               jobPhoto: null,
@@ -309,7 +324,10 @@ test(
           theme: 'light',
           calendarColor: 0,
         };
-        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+        const page = await browser.newPage({
+          viewport: { width: 1440, height: 1000 },
+          hasTouch: true,
+        });
         page.on('pageerror', (error) => errors.push(error.message));
         const requestedAssets: string[] = [];
         await page.route('**/api/**', async (route) => {
@@ -326,15 +344,13 @@ test(
           else if (url.pathname === '/api/dashboard') body = null;
           else if (url.pathname === '/api/assets/options') body = options;
           else if (url.pathname === '/api/assets' && method === 'GET') {
-            body = brokers
-              .filter((broker) => role === 'SUPER_ADMIN' || broker.adminId === user.id)
-              .sort((a, b) => a.name.localeCompare(b.name));
+            body = [...brokers].sort((a, b) => a.name.localeCompare(b.name));
           } else if (url.pathname === '/api/assets/brokers' && method === 'POST') {
             const data = request.postDataJSON();
+            assert.equal(Object.hasOwn(data, 'adminId'), false);
             const broker: AssetBroker = {
               ...data,
               id: `broker-${++nextId}`,
-              adminName: options.admins.find((admin) => admin.id === data.adminId)!.name,
               personalLaptops: [],
               companyLaptops: [],
             };
@@ -383,6 +399,11 @@ test(
               const job = options.jobs.find((item) => item.id === data.jobId);
               const updated = {
                 ...data,
+                memberName: options.members.find((item) => item.id === data.memberId)?.name || null,
+                memberAvatar: photos[data.memberId] || null,
+                candidateName:
+                  options.candidates.find((item) => item.id === data.candidateId)?.name || null,
+                candidatePhoto: photos[data.candidateId] || null,
                 id: laptopId,
                 brokerId,
                 company: job?.company,
@@ -423,21 +444,71 @@ test(
           .getByLabel('Broker name *', { exact: true })
           .fill(role === 'ADMIN' ? 'Admin Broker' : 'East Coast Broker');
         await dialog.getByLabel('Location', { exact: true }).fill('New York, United States');
-        if (role === 'SUPER_ADMIN')
-          await dialog.getByLabel('Team', { exact: true }).selectOption('miracle');
-        else {
-          await expect(dialog.getByLabel('Team', { exact: true })).toHaveCount(0);
-          await expect(page.getByLabel('Filter assets by team')).toHaveCount(0);
-          await expect(page.locator('[data-broker-id="west"]')).toHaveCount(0);
-        }
+        await expect(dialog.getByLabel('Team', { exact: true })).toHaveCount(0);
+        await expect(page.getByLabel('Filter assets by team')).toHaveCount(0);
+        await expect(page.locator('[data-broker-id="west"]')).toHaveCount(1);
         await dialog.getByRole('button', { name: 'Add broker', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         const broker = brokers.find(
           (item) => item.name === (role === 'ADMIN' ? 'Admin Broker' : 'East Coast Broker'),
         )!;
-        assert.equal(broker.adminId, 'miracle');
         const tile = page.locator(`[data-broker-id="${broker.id}"]`);
         await expect(tile).toContainText('New York, United States');
+        // A broker can have a company laptop assigned directly, with no personal laptop.
+        await tile
+          .getByRole('button', { name: `Add company laptop to ${broker.name}`, exact: true })
+          .click();
+        await dialog
+          .getByLabel('Laptop name / model *', { exact: true })
+          .fill('Company-only MacBook');
+        await expect(dialog.getByLabel('Connected personal laptop').locator('option')).toHaveText([
+          'Not connected',
+        ]);
+        await dialog.getByLabel('Job', { exact: true }).selectOption('beacon');
+        await dialog.getByLabel('Used by', { exact: true }).selectOption('member');
+        await dialog.getByLabel('Member', { exact: true }).selectOption('alex');
+        await dialog.getByRole('button', { name: 'Add company laptop', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        const standalone = tile.locator('[data-company-id]');
+        await expectAssignee(standalone, 'Alex Morgan', 'Member', photos.alex);
+        await expectOwnersBelowUser(standalone, []);
+        await expect(tile.locator('[data-personal-id]')).toHaveCount(0);
+        await expectConnections(tile, []);
+        await page.reload();
+        await standalone
+          .getByRole('button', { name: 'Edit company laptop Company-only MacBook', exact: true })
+          .click();
+        await expect(dialog.getByLabel('Member', { exact: true })).toHaveValue('alex');
+        await dialog.getByLabel('Used by', { exact: true }).selectOption('candidate');
+        await dialog.getByLabel('Candidate', { exact: true }).selectOption('sam');
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await page.reload();
+        await expectAssignee(standalone, 'Sam Taylor', 'Candidate', photos.sam);
+        await expectOwnersBelowUser(standalone, ['Owner: Incredible (Admin)']);
+        const standaloneSearch = page.getByPlaceholder(
+          'Search brokers, locations, laptops or people…',
+        );
+        await standaloneSearch.fill('Sam Taylor');
+        await expect(tile).toBeVisible();
+        await expect(page.locator('.asset-broker')).toHaveCount(1);
+        await standaloneSearch.fill('');
+        await standalone
+          .getByRole('button', { name: 'Edit company laptop Company-only MacBook', exact: true })
+          .click();
+        await expect(dialog.getByLabel('Candidate', { exact: true })).toHaveValue('sam');
+        await dialog.getByLabel('Used by', { exact: true }).selectOption('none');
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(standalone.locator('.asset-assignee')).toHaveText('Used byUnassigned');
+        await expectOwnersBelowUser(standalone, []);
+        await standalone
+          .getByRole('button', { name: 'Edit company laptop Company-only MacBook', exact: true })
+          .click();
+        page.once('dialog', (prompt) => void prompt.accept());
+        await dialog.getByRole('button', { name: 'Delete record', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(standalone).toHaveCount(0);
         await tile
           .getByRole('button', { name: `Add personal laptop to ${broker.name}`, exact: true })
           .click();
@@ -448,11 +519,14 @@ test(
         await expect(dialog.getByLabel('Member', { exact: true }).locator('option')).toHaveText([
           'Select a member',
           'Alex Morgan',
+          'Blair Chen',
         ]);
         await dialog.getByLabel('Member', { exact: true }).selectOption('alex');
+        await expect(dialog.getByLabel('Setup date', { exact: true })).toHaveCount(0);
         await expect(dialog.getByLabel('Job', { exact: true }).locator('option')).toHaveText([
           'No direct job',
           'Acme Systems · Owner: Alex Morgan (Member) · Software Engineer · Profile: Sam Taylor',
+          'Beacon Labs · Owner: Incredible (Admin) · Data Engineer · Profile: River Stone',
         ]);
         await dialog.getByLabel('Job', { exact: true }).selectOption('acme');
         await expect(dialog.locator('.asset-job-owner')).toHaveText('Owner: Alex Morgan (Member)');
@@ -494,17 +568,41 @@ test(
         await dialog
           .getByLabel('Laptop name / model *', { exact: true })
           .fill('Dell Latitude 5550');
+        await expect(dialog.getByLabel('Setup date', { exact: true })).toHaveValue('');
+        await dialog.getByLabel('Setup date', { exact: true }).fill('2026-11-23');
         await expect(dialog.getByLabel('Job', { exact: true }).locator('option')).toHaveText([
           'Select a job',
           'Acme Systems · Owner: Alex Morgan (Member) · Software Engineer · Profile: Sam Taylor',
+          'Beacon Labs · Owner: Incredible (Admin) · Data Engineer · Profile: River Stone',
         ]);
         await dialog.getByLabel('Job', { exact: true }).selectOption('acme');
         await dialog
           .getByLabel('Connected personal laptop')
           .selectOption(broker.personalLaptops[0].id);
+        await expect(dialog.getByLabel('Used by', { exact: true })).toHaveCount(0);
+        await expect(
+          dialog.getByText('Used by: Alex Morgan · Member', { exact: true }),
+        ).toBeVisible();
         await dialog.getByRole('button', { name: 'Add company laptop', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         const company = tile.locator('[data-company-id]');
+        await expect(company.locator('.asset-setup-date time')).toHaveAttribute(
+          'datetime',
+          '2026-11-23',
+        );
+        await expect(company.locator('.asset-setup-date')).toHaveText('Setup: Nov 23, 2026');
+        await page.reload();
+        await company
+          .getByRole('button', { name: 'Edit company laptop Dell Latitude 5550', exact: true })
+          .click();
+        await expect(dialog.getByLabel('Setup date', { exact: true })).toHaveValue('2026-11-23');
+        await dialog.getByLabel('Setup date', { exact: true }).fill('2026-11-22');
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(company.locator('.asset-setup-date time')).toHaveAttribute(
+          'datetime',
+          '2026-11-22',
+        );
         // A company laptop for the same job replaces the inline direct-job link.
         await expect(jobCard).toHaveCount(0);
         await expect(
@@ -532,12 +630,81 @@ test(
         ];
         await expectConnections(tile, pairs);
 
+        // Notes belong to each laptop and remain readable without expanding the cards.
+        const personalNote = 'Keep the spare charger.\nLabel: <b>personal laptop</b>.';
+        const companyNote = 'Company setup complete.\nReturn to the broker before shipping.';
+        await expect(personal.getByRole('button', { name: /^View notes/ })).toHaveCount(0);
+        await personal
+          .getByRole('button', { name: 'Edit personal laptop Lenovo ThinkPad T14', exact: true })
+          .click();
+        await expect(dialog.getByLabel('Notes', { exact: true })).toHaveValue('');
+        await dialog.getByLabel('Notes', { exact: true }).fill(personalNote);
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await page.reload();
+        const tooltip = page.getByRole('tooltip');
+        await personal.locator('h4').hover();
+        await expect(tooltip).toBeVisible();
+        assert.equal(await tooltip.locator('p').textContent(), personalNote);
+        await expect(tooltip.locator('b')).toHaveCount(0);
+        await tooltip.hover();
+        await expect(tooltip).toBeVisible();
+        await page.mouse.move(0, 0);
+        await expect(tooltip).toHaveCount(0);
+        await personal.focus();
+        await expect(tooltip).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(tooltip).toHaveCount(0);
+        await company
+          .getByRole('button', { name: 'Edit company laptop Dell Latitude 5550', exact: true })
+          .click();
+        await dialog.getByLabel('Notes', { exact: true }).fill(companyNote);
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await page.reload();
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 1000 });
+          await company
+            .getByRole('button', { name: 'View notes for Dell Latitude 5550', exact: true })
+            .tap();
+          await expect(tooltip).toBeVisible();
+          assert.equal(await tooltip.locator('p').textContent(), companyNote);
+          assert.ok(
+            await tooltip.evaluate((element) => {
+              const bounds = element.getBoundingClientRect();
+              return (
+                bounds.left >= 0 &&
+                bounds.right <= innerWidth &&
+                bounds.top >= 0 &&
+                bounds.bottom <= innerHeight
+              );
+            }),
+            'Notes must stay inside the viewport.',
+          );
+          await expectConnections(tile, pairs);
+          if (role === 'SUPER_ADMIN')
+            await page.screenshot({ path: `.tmp/assets-layout/laptop-notes-${width}.png` });
+          await page.keyboard.press('Escape');
+          await expect(tooltip).toHaveCount(0);
+        }
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await personal
+          .getByRole('button', { name: 'Edit personal laptop Lenovo ThinkPad T14', exact: true })
+          .click();
+        await expect(tooltip).toHaveCount(0);
+        await expect(dialog.getByLabel('Notes', { exact: true })).toHaveValue(personalNote);
+        await dialog.getByLabel('Notes', { exact: true }).fill('');
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(personal.getByRole('button', { name: /^View notes/ })).toHaveCount(0);
+
         // Editing through the connection updates the assignee on both sides.
         await company.locator('.asset-connection').click();
         await dialog.getByLabel('Used by', { exact: true }).selectOption('candidate');
         await expect(dialog.getByLabel('Candidate', { exact: true }).locator('option')).toHaveText([
           'Select a candidate',
           'Sam Taylor · Miracle',
+          'River Stone · Blair Chen',
         ]);
         await dialog.getByLabel('Candidate', { exact: true }).selectOption('sam');
         await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -644,9 +811,7 @@ test(
             });
             await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
           }
-          await page.getByLabel('Filter assets by team').selectOption('incredible');
-          await expect(page.locator('.asset-broker')).toHaveCount(1);
-          await expect(page.locator('.asset-broker')).toContainText('West Coast Broker');
+          await expect(page.locator('.asset-broker')).toHaveCount(2);
           await expectConnections(west, westPairs);
           // Reassigning a company laptop must move the line to its new personal laptop.
           for (const personalId of ['west-personal-2', 'west-personal']) {
@@ -678,7 +843,6 @@ test(
               ...westPairs.slice(1),
             ]);
           }
-          await page.getByLabel('Filter assets by team').selectOption('');
           const search = page.getByPlaceholder('Search brokers, locations, laptops or people…');
           await search.fill('Sam Taylor');
           await expect(page.locator('.asset-broker')).toHaveCount(1);
@@ -690,11 +854,39 @@ test(
           await search.fill('');
         }
 
+        // Both roles can assign another team's candidate to an existing shared laptop/job.
+        const sharedPersonal = page.locator('[data-personal-id="west-direct"]');
+        for (const assignee of ['candidate', 'member']) {
+          await sharedPersonal
+            .getByRole('button', { name: 'Edit personal laptop Acer Swift', exact: true })
+            .click();
+          await dialog.getByLabel('Used by', { exact: true }).selectOption(assignee);
+          await dialog
+            .getByLabel(assignee === 'candidate' ? 'Candidate' : 'Member', { exact: true })
+            .selectOption(assignee === 'candidate' ? 'river' : 'blair');
+          await expect(dialog.getByLabel('Job', { exact: true })).toHaveValue('beacon');
+          await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+          await expectAssignee(
+            sharedPersonal,
+            assignee === 'candidate' ? 'River Stone' : 'Blair Chen',
+            assignee === 'candidate' ? 'Candidate' : 'Member',
+          );
+          await expectOwnersBelowUser(
+            sharedPersonal,
+            assignee === 'candidate' ? ['Owner: Incredible (Admin)'] : [],
+          );
+        }
+
         await personal.locator('.asset-connection').click();
+        await expect(dialog.getByLabel('Setup date', { exact: true })).toHaveValue('2026-11-22');
+        await dialog.getByLabel('Setup date', { exact: true }).fill('');
         await dialog.getByLabel('Connected personal laptop').selectOption('');
         await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         await expect(company).toContainText('Not connected');
+        await expect(company.locator('.asset-setup-date')).toHaveCount(0);
+        assert.equal(broker.companyLaptops[0].setupDate, null);
         // The direct job remains available if the company laptop is disconnected.
         await expect(jobCard).toContainText('Acme Systems');
         await expectAssignee(personal, 'Sam Taylor', 'Candidate', photos.sam);

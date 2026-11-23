@@ -198,6 +198,7 @@ test(
                 activity: {
                   date: '2026-11-20',
                   yesterday: '2026-11-19',
+                  lastWorkDay: '2026-11-18',
                   timeZone: 'UTC',
                   weekFrom: '2026-11-16',
                   weekTo: '2026-11-22',
@@ -213,12 +214,14 @@ test(
                       adminName: role === 'SUPER_ADMIN' ? otherAdmin.name : teamAdmin.name,
                       role: 'USER',
                       bidsToday: 999,
-                      bidsYesterday: 99,
+                      bidsYesterday: 0,
+                      bidsLastWorkDay: 99,
                       bidsWeek: 100,
                       bidsLastWeek: 20,
                       bidsMonth: 200,
                       interviewsToday: 20,
-                      interviewsYesterday: 2,
+                      interviewsYesterday: 0,
+                      interviewsLastWorkDay: 2,
                       interviewsWeek: 9,
                       interviewsLastWeek: 3,
                       interviewsMonth: 4,
@@ -233,10 +236,12 @@ test(
                       bidsToday: 0,
                       bidsYesterday: 0,
                       bidsWeek: 150,
+                      bidsLastWorkDay: 0,
                       bidsLastWeek: 50,
                       bidsMonth: 300,
                       interviewsToday: 50,
-                      interviewsYesterday: 5,
+                      interviewsYesterday: 0,
+                      interviewsLastWorkDay: 5,
                       interviewsWeek: 7,
                       interviewsLastWeek: 6,
                       interviewsMonth: 10,
@@ -250,11 +255,13 @@ test(
                       bidsToday: 0,
                       bidsYesterday: 0,
                       bidsWeek: 0,
+                      bidsLastWorkDay: 0,
                       bidsLastWeek: 0,
                       bidsMonth: 0,
                       interviewsToday: 0,
                       interviewsYesterday: 0,
                       interviewsWeek: 0,
+                      interviewsLastWorkDay: 0,
                       interviewsLastWeek: 0,
                       interviewsMonth: 0,
                     },
@@ -265,12 +272,14 @@ test(
                       adminName: role === 'SUPER_ADMIN' ? otherAdmin.name : teamAdmin.name,
                       role: 'USER',
                       bidsToday: 1,
-                      bidsYesterday: 1,
+                      bidsYesterday: 0,
+                      bidsLastWorkDay: 1,
                       bidsWeek: 10,
                       bidsLastWeek: 100,
                       bidsMonth: 400,
                       interviewsToday: 20,
-                      interviewsYesterday: 2,
+                      interviewsYesterday: 0,
+                      interviewsLastWorkDay: 2,
                       interviewsWeek: 8,
                       interviewsLastWeek: 1,
                       interviewsMonth: 8,
@@ -371,9 +380,16 @@ test(
                 .getByRole('button', { name: 'Add bids for Assigned profile', exact: true })
                 .click();
               const dialog = page.getByRole('dialog');
-              await dialog.getByLabel('Bid date', { exact: true }).fill('2026-11-19');
-              await expect(dialog.getByLabel('Bid count', { exact: true })).toBeEnabled();
-              await dialog.getByLabel('Bid count', { exact: true }).fill('12');
+              const bidCount = dialog.getByLabel('Bid count', { exact: true });
+              const bidDate = dialog.getByLabel('Bid date', { exact: true });
+              await expect(bidCount).toBeFocused();
+              await page.keyboard.type('7');
+              await expect(bidCount).toHaveValue('7');
+              await bidDate.focus();
+              await bidDate.fill('2026-11-19');
+              await expect(bidCount).toBeEnabled();
+              await expect(bidDate).toBeFocused();
+              await bidCount.fill('12');
               await dialog.getByRole('button', { name: 'Save bids', exact: true }).click();
               await expect(dialog).toHaveCount(0);
               await expect(daily.locator('.bid-tree-facts dd .badge')).toHaveText('12');
@@ -381,6 +397,7 @@ test(
                 .getByRole('button', { name: 'Edit bids for Assigned profile', exact: true })
                 .click();
               await expect(dialog.getByLabel('Bid count', { exact: true })).toHaveValue('12');
+              await expect(bidCount).toBeFocused();
               await dialog.getByLabel('Bid count', { exact: true }).fill('0');
               await dialog.getByRole('button', { name: 'Save bids', exact: true }).click();
               await expect(dialog).toHaveCount(0);
@@ -403,8 +420,28 @@ test(
               .toBe(true);
             await page.goto(origin);
             await expect(page.locator('.dashboard-activity')).toBeVisible();
-            await expect(page.locator('.dashboard-stats .stat-card')).toHaveCount(4);
-            await expect(page.locator('.dashboard-stats')).toContainText("Yesterday's bids");
+            const overview = page.locator('.dashboard-stats');
+            await expect(overview.locator('.stat-card')).toHaveCount(3);
+            await expect(overview.getByRole('heading')).toHaveText([
+              'Last work day',
+              'This week',
+              'Last week',
+            ]);
+            for (const group of ['Last work day', 'This week', 'Last week']) {
+              await expect(
+                overview.getByRole('region', { name: group, exact: true }).locator('dt'),
+              ).toHaveText(['Bid count', 'Interview count']);
+            }
+            await expect(overview.locator('time')).toHaveAttribute('datetime', '2026-11-18');
+            await expect(overview.locator('time')).toHaveText('Nov 18, 2026');
+            await expect(overview.locator('.stat-value')).toHaveText([
+              '100',
+              '9',
+              '260',
+              '24',
+              '170',
+              '10',
+            ]);
             await expect(
               page.getByRole('heading', { name: 'Bids & interviews by user', exact: true }),
             ).toBeVisible();
@@ -420,16 +457,16 @@ test(
               exact: true,
             });
             await expect(activityPeriod.getByRole('button')).toHaveText([
-              'Yesterday',
+              'Last work day',
               'This week',
               'Last week',
               'This month',
             ]);
             await expect(
-              activityPeriod.getByRole('button', { name: 'Yesterday', exact: true }),
+              activityPeriod.getByRole('button', { name: 'Last work day', exact: true }),
             ).toHaveAttribute('aria-pressed', 'true');
             await expect(page.locator('.dashboard-activity .panel-heading p')).toHaveText(
-              'Nov 19 · UTC',
+              'Nov 18, 2026 · UTC',
             );
             const avatar = page.locator('.dashboard-user-tile[data-owner-id="alex"] .avatar img');
             await expect(avatar).toBeVisible();
@@ -458,8 +495,8 @@ test(
               bidTotal,
             } of [
               {
-                period: 'Yesterday',
-                label: "Yesterday's interviews",
+                period: 'Last work day',
+                label: 'Last work day interviews',
                 names: ['Alex', 'Blair', 'Teammate', 'Casey'],
                 counts: ['5', '2', '2', '0'],
                 bids: ['0', '1', '99', '0'],
@@ -570,16 +607,15 @@ test(
                 total,
                 bidTotal,
               ]);
-              const summary = page
-                .locator('.dashboard-stats .stat-card')
-                .filter({ hasText: label });
-              await expect(summary.locator('.stat-value')).toHaveText(total);
-              await expect(
-                page
-                  .locator('.dashboard-stats .stat-card')
-                  .filter({ hasText: label.replace('interviews', 'bids') })
-                  .locator('.stat-value'),
-              ).toHaveText(bidTotal);
+              // All three summary periods stay visible while the user tiles change periods.
+              await expect(overview.locator('.stat-value')).toHaveText([
+                '100',
+                '9',
+                '260',
+                '24',
+                '170',
+                '10',
+              ]);
             }
             await expect(
               activityPeriod.getByRole('button', { name: 'This month', exact: true }),

@@ -29,7 +29,9 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
   j.company_domain AS "companyDomain", j.headquarters_address AS "headquartersAddress",
   j.profile_id AS "profileId", COALESCE(p.name,j.profile_name) AS "profileName", j.employment_type AS "employmentType", o.avatar AS "ownerAvatar",
   o.name AS "ownerName", a.id AS "adminId", a.name AS "adminName", j.status, j.background_check AS "backgroundCheck", j.bank_name AS "bankName",
-  j.laptop_status AS "laptopStatus", j.laptop_address AS "laptopAddress", j.pay_frequency AS "payFrequency",
+  j.laptop_status AS "laptopStatus", j.laptop_broker_id AS "laptopBrokerId",
+  CASE WHEN b.id IS NOT NULL THEN b.name || ' - ' || COALESCE(NULLIF(b.location,''),'Location not added')
+    ELSE j.laptop_address END AS "laptopAddress", j.pay_frequency AS "payFrequency",
   j.pay_day_1 AS "payDay1", j.pay_day_2 AS "payDay2", to_char(j.pay_anchor, 'YYYY-MM-DD') AS "payAnchor",
   to_char(j.start_date, 'YYYY-MM-DD') AS "startDate", j.note,
   to_char(j.payment_tracking_start_date, 'YYYY-MM-DD') AS "paymentTrackingStartDate",
@@ -38,7 +40,8 @@ export const jobSelect = `SELECT j.id, j.company, j.photo, j.role, j.candidate_i
     'updatedAt', p.updated_at, 'updatedByName', reviewer.name, 'rejectionComment', p.rejection_comment
   ) ORDER BY p.pay_date DESC) FROM job_payments p LEFT JOIN users reviewer ON reviewer.id=p.updated_by
     WHERE p.job_id=j.id), '[]'::jsonb) AS payments
-  FROM jobs j LEFT JOIN profiles p ON p.id=j.profile_id LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
+  FROM jobs j LEFT JOIN asset_brokers b ON b.id=j.laptop_broker_id
+    LEFT JOIN profiles p ON p.id=j.profile_id LEFT JOIN candidates c ON c.id=j.candidate_id JOIN users o ON o.id=j.owner_id JOIN users a ON a.id=COALESCE(o.admin_id,o.id)`;
 
 export type Filters = { adminId?: string; ownerId?: string; from?: string; to?: string };
 /** Super admins have global access. Each admin's scope includes their own records and their team's. */
@@ -130,16 +133,10 @@ export async function candidateOptions(user: User) {
   ).rows;
 }
 
-export async function brokerOptions(user: User) {
-  const teamId = adminTeamId(user);
-  if (user.role !== 'SUPER_ADMIN' && !teamId) return [];
+export async function brokerOptions() {
   // Jobs need broker locations; asset inventories remain restricted to admins.
   return (
-    await pool.query<BrokerOption>(
-      `SELECT id,name,location,admin_id AS "adminId" FROM asset_brokers
-       WHERE ($1::uuid IS NULL OR admin_id=$1) ORDER BY name,id`,
-      [user.role === 'SUPER_ADMIN' ? null : teamId],
-    )
+    await pool.query<BrokerOption>('SELECT id,name,location FROM asset_brokers ORDER BY name,id')
   ).rows;
 }
 export async function userOptions(user: User) {

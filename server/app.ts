@@ -20,6 +20,7 @@ import { financialRoutes } from './financial';
 import { notificationRoutes } from './notifications';
 import { dashboardActivity } from './dashboard';
 import { assetRoutes } from './assets';
+import { resolveJobBroker } from './job-brokers';
 import { profileRoutes, profileOptions, assertProfileOwner, resolveJobProfile } from './profiles';
 import { trustedOrigins } from './network';
 import {
@@ -349,7 +350,7 @@ export function createApp() {
       candidateOptions(me),
       interviewSteps(),
       profileOptions(me),
-      brokerOptions(me),
+      brokerOptions(),
     ]);
     // Every candidate selector puts the signed-in user's candidates before teammates'.
     // Stable sorting retains the existing newest-first order within each group.
@@ -660,6 +661,7 @@ export function createApp() {
     const owner = await assertOwner(actor(req), data.ownerId);
     if (data.candidateId) await assertCandidateTeam(data.candidateId, owner);
     Object.assign(data, await resolveJobProfile(data));
+    Object.assign(data, await resolveJobBroker(data));
     res.status(201).json(await saveRecord('jobs', data));
   });
   app.put('/api/jobs/:id', async (req, res) => {
@@ -671,6 +673,7 @@ export function createApp() {
     const candidateId = data.candidateId === undefined ? previous.candidate_id : data.candidateId;
     if (candidateId) await assertCandidateTeam(candidateId, owner);
     Object.assign(data, await resolveJobProfile(data, previous));
+    Object.assign(data, await resolveJobBroker(data, previous));
     res.json(await saveRecord('jobs', data, id));
   });
   for (const table of ['candidates', 'interviews', 'jobs'] as const) {

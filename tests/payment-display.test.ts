@@ -45,6 +45,7 @@ test(
       status: 'ACTIVE',
       backgroundCheck: 'CLEARED',
       laptopStatus: 'NOT_REQUESTED',
+      laptopBrokerId: null,
       laptopAddress: '',
       bankName: '',
       payFrequency: 'WEEKLY',
@@ -61,6 +62,7 @@ test(
       activity: {
         date: '2026-11-20',
         yesterday: '2026-11-19',
+        lastWorkDay: null,
         timeZone: user.timeZone!,
         weekFrom: '2026-11-16',
         weekTo: '2026-11-22',
@@ -146,6 +148,14 @@ test(
         if (route === '/jobs') {
           await expect(page.getByRole('row').filter({ hasText: 'Backlog Company' })).toContainText(
             'Unconfirmed: Nov 19, 2026',
+          );
+        } else {
+          const lastWorkDay = page.getByRole('region', { name: 'Last work day', exact: true });
+          await expect(lastWorkDay).toContainText('No previous work recorded');
+          await expect(lastWorkDay.locator('time')).toHaveCount(0);
+          await expect(lastWorkDay.locator('.stat-value')).toHaveText(['0', '0']);
+          await expect(page.locator('.dashboard-activity .panel-heading p')).toContainText(
+            'No previous work recorded',
           );
         }
       }

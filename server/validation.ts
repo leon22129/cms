@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isTimeZone } from '../shared/time';
 import { candidateStatuses, profileStatuses } from '../shared/types';
+import { paymentAmountPattern } from '../shared/financial';
 
 const short = (max: number) => z.string().trim().max(max);
 const required = (max: number) => short(max).min(1, 'This field is required.');
@@ -120,7 +121,7 @@ export const interviewSchema = z
         message: 'Choose either a candidate or the scheduler as the interview handler.',
       });
   });
-const date = z
+export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date.')
   .refine((s) => {
@@ -149,6 +150,7 @@ export const jobSchema = z
       'DELIVERED',
       'RETURNED',
     ]),
+    laptopBrokerId: uuid.nullable().optional(),
     laptopAddress: short(1000),
     bankName: short(160).optional(),
     payFrequency: z.enum(['WEEKLY', 'SEMI_MONTHLY', 'BI_WEEKLY', 'MONTHLY']),
@@ -243,6 +245,11 @@ export const financialMemberSchema = z
     expectedMemberId: uuid.nullable(),
   })
   .strict();
+const bidPaymentAmountSchema = z
+  .string()
+  .trim()
+  .regex(paymentAmountPattern, 'Enter a positive amount with up to 18 decimal places.')
+  .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero.');
 export const bidPaymentRequestSchema = z
   .object({
     requestId: uuid,
@@ -251,14 +258,11 @@ export const bidPaymentRequestSchema = z
       (value) => !/\s/.test(value),
       'Wallet addresses cannot contain spaces.',
     ),
-    amount: z
-      .string()
-      .trim()
-      .regex(
-        /^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/,
-        'Enter a positive amount with up to 18 decimal places.',
-      )
-      .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero.'),
+    amount: bidPaymentAmountSchema,
+    members: z
+      .array(z.object({ memberId: uuid, amount: bidPaymentAmountSchema }).strict())
+      .max(49)
+      .default([]),
     currency: z
       .string()
       .trim()

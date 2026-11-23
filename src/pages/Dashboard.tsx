@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BriefcaseBusiness, CalendarDays, Plus, Send, UsersRound } from 'lucide-react';
+import { CalendarDays, Plus, Send } from 'lucide-react';
 import type { Dashboard, Options } from '../../shared/types';
 import { useAuth, useCurrentTime, useData, useTimeZone } from '../hooks';
-import { dateInZone } from '../../shared/time';
+import { dateInZone, formatDate } from '../../shared/time';
 import { queryString } from '../api';
 import { ErrorState, Loading, PageHeader, ScopeFilters } from '../components';
 import { CandidateForm, InterviewForm } from '../forms';
@@ -27,36 +27,12 @@ export function DashboardPage() {
   const { data: options } = useData<Options>('/options');
   const [add, setAdd] = useState<'candidate' | 'interview' | null>(null);
   const activity = data?.activity.users || [];
-  const stats = [
-    {
-      label: bidPeriods[period].label,
-      value: activity.reduce((sum, row) => sum + row[bidPeriods[period].key], 0),
-      icon: Send,
-      color: 'green',
-      note: bidPeriods[period].note,
-    },
-    {
-      label: interviewPeriods[period].label,
-      value: activity.reduce((sum, row) => sum + row[interviewPeriods[period].key], 0),
-      icon: CalendarDays,
-      color: 'purple',
-      note: interviewPeriods[period].note,
-    },
-    {
-      label: 'Users in view',
-      value: activity.length,
-      icon: UsersRound,
-      color: 'orange',
-      note: 'Users included in the current filters',
-    },
-    {
-      label: 'Active placements',
-      value: data?.stats.activeJobs || 0,
-      icon: BriefcaseBusiness,
-      color: 'blue',
-      note: 'Great people doing great work',
-    },
-  ];
+  const summaries = (['day', 'week', 'lastWeek'] as const).map((range) => ({
+    range,
+    label: interviewPeriods[range].button,
+    bids: activity.reduce((sum, row) => sum + row[bidPeriods[range].key], 0),
+    interviews: activity.reduce((sum, row) => sum + row[interviewPeriods[range].key], 0),
+  }));
   return (
     <>
       <PageHeader
@@ -91,19 +67,51 @@ export function DashboardPage() {
         data && (
           <>
             <div className="stat-grid dashboard-stats">
-              {stats.map(({ label, value, icon: Icon, color, note }) => (
-                <div className="stat-card" key={label}>
-                  <div className="stat-top">
-                    <span>{label}</span>
-                    <span className={`stat-icon ${color}`}>
-                      <Icon size={19} />
-                    </span>
+              {summaries.map(({ range, label, bids, interviews }) => (
+                <section
+                  className="stat-card dashboard-period-summary"
+                  key={range}
+                  aria-labelledby={`dashboard-overview-${range}`}
+                >
+                  <div className="dashboard-summary-heading">
+                    <h3 id={`dashboard-overview-${range}`}>{label}</h3>
+                    {range === 'day' && (
+                      <span className="dashboard-summary-date">
+                        {data.activity.lastWorkDay ? (
+                          <time dateTime={data.activity.lastWorkDay}>
+                            {formatDate(data.activity.lastWorkDay, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </time>
+                        ) : (
+                          'No previous work recorded'
+                        )}
+                      </span>
+                    )}
                   </div>
-                  <strong className="stat-value">
-                    <ProfileValueBadge value={value} />
-                  </strong>
-                  <div className="stat-note">{note}</div>
-                </div>
+                  <dl className="dashboard-summary-metrics">
+                    <div>
+                      <dt>
+                        <Send size={14} aria-hidden="true" />
+                        Bid count
+                      </dt>
+                      <dd className="stat-value">
+                        <ProfileValueBadge value={bids} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>
+                        <CalendarDays size={14} aria-hidden="true" />
+                        Interview count
+                      </dt>
+                      <dd className="stat-value">
+                        <ProfileValueBadge value={interviews} />
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
               ))}
             </div>
             <DashboardActivity

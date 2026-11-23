@@ -32,11 +32,13 @@ model User {
   bidUpdates             ProfileBid[]
   financialAssignment    FinancialSettings?
   bidPaymentRequests     BidPaymentRequest[]
+  bidPaymentAllocations  BidPaymentAllocation[]
   bidPaymentTransactions BidPaymentTransaction[]
   bidPaymentRejections   BidPaymentRejection[]
   notifications          UserNotification[]
   assetBrokers           AssetBroker[]
   personalLaptops        PersonalLaptop[]
+  companyLaptops         CompanyLaptop[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
@@ -65,6 +67,7 @@ model Candidate {
   interviews      Interview[]
   jobs            Job[]
   personalLaptops PersonalLaptop[]
+  companyLaptops  CompanyLaptop[]
 
   @@index([ownerId], map: "candidates_owner_idx")
   @@map("candidates")
@@ -124,6 +127,7 @@ model Job {
   status                   String    @default("ACTIVE")
   backgroundCheck          String    @default("PENDING") @map("background_check")
   laptopStatus             String    @default("NOT_REQUESTED") @map("laptop_status")
+  laptopBrokerId           String?   @map("laptop_broker_id") @db.Uuid
   laptopAddress            String    @default("") @map("laptop_address")
   bankName                 String    @default("") @map("bank_name") @db.VarChar(160)
   payFrequency             String    @map("pay_frequency")
@@ -140,24 +144,28 @@ model Job {
   payments       JobPayment[]
   profile        Profile?        @relation(fields: [profileId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "jobs_profile_owner_fkey")
   companyLaptops CompanyLaptop[]
+  laptopBroker   AssetBroker?    @relation(fields: [laptopBrokerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   personalLaptops PersonalLaptop[]
 
   @@index([ownerId], map: "jobs_owner_idx")
   @@index([candidateId], map: "jobs_candidate_idx")
   @@index([profileId], map: "jobs_profile_idx")
+  @@index([laptopBrokerId], map: "jobs_laptop_broker_idx")
   @@map("jobs")
 }
 
 model AssetBroker {
   id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  adminId         String           @map("admin_id") @db.Uuid
+  // Legacy attribution only; brokers and their assets are shared across teams.
+  adminId         String?          @map("admin_id") @db.Uuid
   name            String           @db.VarChar(160)
   location        String           @default("") @db.VarChar(500)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  admin           User             @relation(fields: [adminId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  admin           User?            @relation(fields: [adminId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   personalLaptops PersonalLaptop[]
   companyLaptops  CompanyLaptop[]
+  jobs            Job[]
 
   @@index([adminId], map: "asset_brokers_admin_idx")
   @@map("asset_brokers")
@@ -167,6 +175,7 @@ model PersonalLaptop {
   id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   brokerId       String          @map("broker_id") @db.Uuid
   name           String          @db.VarChar(160)
+  note           String          @default("") @db.VarChar(5000)
   serialNumber   String          @default("") @map("serial_number") @db.VarChar(160)
   memberId       String?         @map("member_id") @db.Uuid
   candidateId    String?         @map("candidate_id") @db.Uuid
@@ -190,17 +199,25 @@ model CompanyLaptop {
   id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   brokerId         String          @map("broker_id") @db.Uuid
   name             String          @db.VarChar(160)
+  note             String          @default("") @db.VarChar(5000)
   serialNumber     String          @default("") @map("serial_number") @db.VarChar(160)
   jobId            String          @map("job_id") @db.Uuid
   personalLaptopId String?         @map("personal_laptop_id") @db.Uuid
+  memberId         String?         @map("member_id") @db.Uuid
+  candidateId      String?         @map("candidate_id") @db.Uuid
+  setupDate        DateTime?       @map("setup_date") @db.Date
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   broker           AssetBroker     @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   job              Job             @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   personalLaptop   PersonalLaptop? @relation(fields: [personalLaptopId, brokerId], references: [id, brokerId], onDelete: Restrict, onUpdate: NoAction, map: "company_laptops_personal_broker_fkey")
+  member           User?           @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  candidate        Candidate?      @relation(fields: [candidateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([brokerId], map: "company_laptops_broker_idx")
   @@index([jobId], map: "company_laptops_job_idx")
   @@index([personalLaptopId, brokerId], map: "company_laptops_personal_idx")
+  @@index([memberId], map: "company_laptops_member_idx")
+  @@index([candidateId], map: "company_laptops_candidate_idx")
   @@map("company_laptops")
 }
 
@@ -280,25 +297,49 @@ model BidPaymentRequest {
   network        String                 @db.VarChar(80)
   createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   requester      User?                  @relation(fields: [requesterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  transaction    BidPaymentTransaction?
+  transactions   BidPaymentTransaction[]
+  allocations    BidPaymentAllocation[]
   rejection      BidPaymentRejection?
-  notification   UserNotification?
+  notifications  UserNotification[]
 
   @@index([requesterId, createdAt], map: "bid_payment_requests_requester_idx")
   @@map("bid_payment_requests")
 }
 
+model BidPaymentAllocation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId   String   @map("request_id") @db.Uuid
+  memberId    String?  @map("member_id") @db.Uuid
+  memberKey   String   @map("member_key") @db.Uuid
+  memberName  String   @map("member_name") @db.VarChar(120)
+  memberEmail String   @map("member_email") @db.VarChar(254)
+  amount      Decimal  @db.Decimal(36, 18)
+  position    Int
+  request     BidPaymentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  member      User? @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  transactions BidPaymentTransaction[]
+
+  @@unique([requestId, memberKey], map: "bid_payment_allocations_request_id_member_key_key")
+  @@unique([requestId, position], map: "bid_payment_allocations_request_id_position_key")
+  @@unique([id, requestId], map: "bid_payment_allocations_id_request_id_key")
+  @@index([memberId], map: "bid_payment_allocations_member_idx")
+  @@map("bid_payment_allocations")
+}
+
 model BidPaymentTransaction {
   id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requestId            String            @unique @map("request_id") @db.Uuid
+  requestId            String            @map("request_id") @db.Uuid
+  allocationId         String            @unique @map("allocation_id") @db.Uuid
   processedById        String?           @map("processed_by_id") @db.Uuid
   processedByName      String            @map("processed_by_name") @db.VarChar(120)
   transactionReference String            @default("") @map("transaction_reference") @db.VarChar(250)
   processedAt          DateTime          @default(now()) @map("processed_at") @db.Timestamptz(6)
   request              BidPaymentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  allocation           BidPaymentAllocation @relation(fields: [allocationId, requestId], references: [id, requestId], onDelete: Restrict, onUpdate: NoAction, map: "bid_payment_transactions_allocation_request_fkey")
   processor            User?             @relation(fields: [processedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([processedAt], map: "bid_payment_transactions_date_idx")
+  @@index([requestId], map: "bid_payment_transactions_request_idx")
   @@map("bid_payment_transactions")
 }
 
@@ -318,7 +359,7 @@ model BidPaymentRejection {
 model UserNotification {
   id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId     String             @map("user_id") @db.Uuid
-  requestId  String?            @unique @map("request_id") @db.Uuid
+  requestId  String?            @map("request_id") @db.Uuid
   jobId      String?            @map("job_id") @db.Uuid
   jobPayDate DateTime?          @map("job_pay_date") @db.Date
   title      String             @db.VarChar(120)
@@ -330,6 +371,7 @@ model UserNotification {
   jobPayment JobPayment?        @relation(fields: [jobId, jobPayDate], references: [jobId, payDate], onDelete: Cascade, onUpdate: NoAction, map: "user_notifications_job_payment_fkey")
 
   @@index([userId, createdAt], map: "user_notifications_user_date_idx")
+  @@unique([userId, requestId], map: "user_notifications_user_request_key")
   @@index([jobId, jobPayDate], map: "user_notifications_job_payment_idx")
   @@map("user_notifications")
 }

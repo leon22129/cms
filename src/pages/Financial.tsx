@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { BidPaymentTransaction } from '../../shared/types';
 import { canViewFinancial, paymentAmount } from '../../shared/financial';
 import { formatInZone } from '../../shared/time';
 import { useAuth, useTimeZone } from '../hooks';
@@ -31,13 +32,17 @@ export function FinancialPage() {
 }
 
 function FinancialTransactions() {
-  const { data, loading, error, retry } = useBidPayments('/financial/bid-payment-transactions');
+  const { data, loading, error, retry } = useBidPayments<BidPaymentTransaction>(
+    '/financial/bid-payment-transactions',
+  );
   const [search, setSearch] = useState('');
   const timeZone = useTimeZone();
   const rows = data?.filter((payment) =>
     [
       payment.requesterName,
       payment.requesterEmail,
+      payment.memberName,
+      payment.memberEmail,
       payment.reason,
       payment.walletAddress,
       payment.currency,
@@ -80,7 +85,7 @@ function FinancialTransactions() {
             <table className="data-table financial-table" aria-label="Bid payment transactions">
               <thead>
                 <tr>
-                  <th>Username</th>
+                  <th>Member</th>
                   <th>Reason</th>
                   <th>Payment</th>
                   <th>Wallet address</th>
@@ -91,9 +96,12 @@ function FinancialTransactions() {
               <tbody>
                 {rows.map((payment) => (
                   <tr key={payment.transactionId}>
-                    <td data-label="Username">
-                      <strong>{payment.requesterName}</strong>
-                      <small>{payment.requesterEmail}</small>
+                    <td data-label="Member">
+                      <strong>{payment.memberName}</strong>
+                      <small>{payment.memberEmail}</small>
+                      {payment.allocations.length > 1 && (
+                        <small>Requested by {payment.requesterName}</small>
+                      )}
                     </td>
                     <td data-label="Reason">{payment.reason}</td>
                     <td data-label="Payment">
