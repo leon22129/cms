@@ -26,6 +26,7 @@ import {
 import { FormError, useSave } from '../forms';
 import { AssetConnections } from '../AssetConnections';
 import { AssetLaptopTile } from '../AssetLaptopTile';
+import { AssetPaymentReminders } from '../AssetPaymentReminders';
 import '../assets.css';
 
 type Editor =
@@ -329,8 +330,12 @@ function LaptopForm({
           )}
           {kind === 'company' && (
             <>
-              <Field label="Setup date">
+              <Field
+                label="Setup date"
+                hint="Payment is due on this day each month, starting on the setup date. Shorter months use their last day."
+              >
                 <input
+                  aria-label="Setup date"
                   type="date"
                   min="0001-01-01"
                   max="9999-12-31"
@@ -395,6 +400,12 @@ export function AssetsPage() {
           </button>
         }
       />
+      {brokers && !error && (
+        <AssetPaymentReminders
+          brokers={brokers}
+          onOpen={(broker, laptop) => setEditor({ kind: 'company', broker, laptop })}
+        />
+      )}
       <div className="asset-toolbar">
         <SearchBox
           value={search}
