@@ -8,14 +8,16 @@ import { pool } from './db';
 import { HttpError, userOptions } from './data';
 import {
   bidPaymentRequestSchema,
+  editBidPaymentRequestSchema,
   financialMemberSchema,
+  pendingBidPaymentSchema,
   processBidPaymentSchema,
   rejectBidPaymentSchema,
 } from './validation';
 
 const paymentColumns = (
   amount = 'r.amount',
-) => `r.id,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
+) => `r.id,r.version,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
   r.requester_email AS "requesterEmail",r.reason,r.wallet_address AS "walletAddress",${amount}::text AS amount,
   r.currency,r.network,r.created_at AS "createdAt",
   CASE WHEN t.id IS NOT NULL THEN 'PROCESSED' WHEN d.id IS NOT NULL THEN 'DENIED' ELSE 'PENDING' END AS status,
@@ -59,18 +61,80 @@ async function processorName(client: PoolClient, userId: string) {
 
 type PaymentToDecide = Pick<
   BidPaymentRequest,
-  'id' | 'requesterId' | 'amount' | 'currency' | 'reason'
+  'id' | 'version' | 'requesterId' | 'amount' | 'currency' | 'reason'
 >;
 async function lockRequest(client: PoolClient, id: string) {
   const request = (
     await client.query<PaymentToDecide>(
-      `SELECT id,requester_id AS "requesterId",amount::text,currency,reason
+      `SELECT id,version,requester_id AS "requesterId",amount::text,currency,reason
      FROM bid_payment_requests WHERE id=$1 FOR UPDATE`,
       [id],
     )
   ).rows[0];
   if (!request) throw new HttpError(404, 'Payment request not found.');
   return request;
+}
+
+function checkVersion(request: PaymentToDecide, expectedVersion?: number) {
+  if (expectedVersion !== undefined && request.version !== expectedVersion)
+    throw new HttpError(409, 'This payment request has changed. Refresh and open it again.');
+}
+
+async function lockOwnPendingRequest(
+  client: PoolClient,
+  id: string,
+  actor: User,
+  expectedVersion: number,
+) {
+  if (actor.role !== 'ADMIN' && actor.role !== 'USER')
+    throw new HttpError(
+      403,
+      'Only admins and users can change their own pending payment requests.',
+    );
+  const request = await lockRequest(client, id);
+  if (request.requesterId !== actor.id) throw new HttpError(404, 'Payment request not found.');
+  const decided = await client.query(
+    `SELECT id FROM bid_payment_transactions WHERE request_id=$1
+     UNION ALL SELECT id FROM bid_payment_rejections WHERE request_id=$1`,
+    [id],
+  );
+  if (decided.rowCount)
+    throw new HttpError(409, 'Only pending payment requests can be edited or removed.');
+  checkVersion(request, expectedVersion);
+}
+
+function requestAmounts(
+  actor: User,
+  data: z.infer<typeof editBidPaymentRequestSchema> | z.infer<typeof bidPaymentRequestSchema>,
+) {
+  const members = [{ memberId: actor.id, amount: data.amount }, ...data.members];
+  if (new Set(members.map((member) => member.memberId)).size !== members.length)
+    throw new HttpError(400, 'Include each member only once. Your own amount is already included.');
+  const total = sumPaymentAmounts(members.map((member) => member.amount));
+  if (!total) throw new HttpError(400, 'The combined payment amount is too large.');
+  return { members, total };
+}
+
+async function insertAllocations(
+  client: PoolClient,
+  requestId: string,
+  actor: User,
+  members: { memberId: string; amount: string }[],
+) {
+  const allowed = await client.query(
+    `SELECT id FROM users WHERE id=ANY($1::uuid[]) AND role IN ('ADMIN','USER')
+     AND account_status='ACTIVE' AND (id=$2 OR admin_id=$2) ORDER BY id FOR SHARE`,
+    [members.map((member) => member.memberId), adminTeamId(actor)],
+  );
+  if (allowed.rowCount !== members.length)
+    throw new HttpError(400, 'Choose active members from your team.');
+  await client.query(
+    `INSERT INTO bid_payment_allocations(request_id,member_id,member_key,member_name,member_email,amount,position)
+     SELECT $1,u.id,u.id,u.name,u.email,items.amount,items.position-1
+     FROM unnest($2::uuid[],$3::numeric[]) WITH ORDINALITY AS items(member_id,amount,position)
+     JOIN users u ON u.id=items.member_id`,
+    [requestId, members.map((member) => member.memberId), members.map((member) => member.amount)],
+  );
 }
 
 async function notifyDecision(
@@ -173,11 +237,7 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
   if (actor.role !== 'ADMIN' && actor.role !== 'USER')
     throw new HttpError(403, 'Only admins and users can request bid payments.');
   const data = bidPaymentRequestSchema.parse(req.body);
-  const members = [{ memberId: actor.id, amount: data.amount }, ...data.members];
-  if (new Set(members.map((member) => member.memberId)).size !== members.length)
-    throw new HttpError(400, 'Include each member only once. Your own amount is already included.');
-  const total = sumPaymentAmounts(members.map((member) => member.amount));
-  if (!total) throw new HttpError(400, 'The combined payment amount is too large.');
+  const { members, total } = requestAmounts(actor, data);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -198,24 +258,7 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
       ],
     );
     if (inserted.rowCount) {
-      const allowed = await client.query(
-        `SELECT id FROM users WHERE id=ANY($1::uuid[]) AND role IN ('ADMIN','USER')
-       AND account_status='ACTIVE' AND (id=$2 OR admin_id=$2) ORDER BY id FOR SHARE`,
-        [members.map((member) => member.memberId), adminTeamId(actor)],
-      );
-      if (allowed.rowCount !== members.length)
-        throw new HttpError(400, 'Choose active members from your team.');
-      await client.query(
-        `INSERT INTO bid_payment_allocations(request_id,member_id,member_key,member_name,member_email,amount,position)
-       SELECT $1,u.id,u.id,u.name,u.email,items.amount,items.position-1
-       FROM unnest($2::uuid[],$3::numeric[]) WITH ORDINALITY AS items(member_id,amount,position)
-       JOIN users u ON u.id=items.member_id`,
-        [
-          data.requestId,
-          members.map((member) => member.memberId),
-          members.map((member) => member.amount),
-        ],
-      );
+      await insertAllocations(client, data.requestId, actor, members);
     }
     const request = (
       await client.query<BidPaymentRequest>(
@@ -257,6 +300,52 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
   }
 });
 
+financialRoutes.put('/bid-payment-requests/:id', async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const data = editBidPaymentRequestSchema.parse(req.body);
+  const actor = req.actor!;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockOwnPendingRequest(client, id, actor, data.expectedVersion);
+    const { members, total } = requestAmounts(actor, data);
+    await client.query(
+      `UPDATE bid_payment_requests SET reason=$2,wallet_address=$3,amount=$4,currency=$5,
+       network=$6,version=version+1 WHERE id=$1`,
+      [id, data.reason, data.walletAddress, total, data.currency, data.network],
+    );
+    await client.query('DELETE FROM bid_payment_allocations WHERE request_id=$1', [id]);
+    await insertAllocations(client, id, actor, members);
+    const request = (await client.query<BidPaymentRequest>(`${paymentSelect} WHERE r.id=$1`, [id]))
+      .rows[0];
+    await client.query('COMMIT');
+    res.json(request);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+financialRoutes.delete('/bid-payment-requests/:id', async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const data = pendingBidPaymentSchema.parse(req.body);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockOwnPendingRequest(client, id, req.actor!, data.expectedVersion);
+    await client.query('DELETE FROM bid_payment_requests WHERE id=$1', [id]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
 financialRoutes.get('/financial/bid-payment-requests', async (req, res) => {
   if (!canViewFinancial(req.actor!) || !req.actor!.isFinancial)
     throw new HttpError(403, 'Only the designated finance member can view bid payment reminders.');
@@ -288,6 +377,7 @@ financialRoutes.post('/financial/bid-payment-requests/:id/process', async (req, 
     await client.query('BEGIN');
     const name = await processorName(client, req.actor!.id);
     const request = await lockRequest(client, id);
+    checkVersion(request, data.expectedVersion);
     if (
       (await client.query('SELECT id FROM bid_payment_rejections WHERE request_id=$1', [id]))
         .rowCount
@@ -347,6 +437,7 @@ financialRoutes.post('/financial/bid-payment-requests/:id/reject', async (req, r
     await client.query('BEGIN');
     const name = await processorName(client, req.actor!.id);
     const request = await lockRequest(client, id);
+    checkVersion(request, data.expectedVersion);
     if (
       (await client.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [id]))
         .rowCount

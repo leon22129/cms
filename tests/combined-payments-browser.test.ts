@@ -12,7 +12,7 @@ test(
   'browser: one request with added members creates separate payment transactions',
   {
     skip: !process.env.TEST_DATABASE_URL || !existsSync('dist/client/index.html'),
-    timeout: 90_000,
+    timeout: 120_000,
   },
   async () => {
     const url = new URL(process.env.TEST_DATABASE_URL!);
@@ -115,6 +115,10 @@ test(
         exact: true,
       });
       await expect(included).toContainText('Your share: 200.2');
+      await expect(included.getByRole('button', { name: /^Edit payment request/ })).toHaveCount(0);
+      await expect(included.getByRole('button', { name: /^Remove payment request/ })).toHaveCount(
+        0,
+      );
       await finance.goto(`${origin}/financial`);
       const reminders = finance.getByRole('region', { name: /^Bid payment reminders/ });
       await expect(reminders.locator('.bid-payment-list > li')).toHaveCount(1);
@@ -127,10 +131,68 @@ test(
         'Nora Williams100.1 USDT',
         'Eli Bennett200.2 USDT',
       ]);
+
+      // The requester can update every field, including the allocation amounts.
+      await own
+        .getByRole('button', { name: 'Edit payment request for Nora Williams', exact: true })
+        .click();
+      const edit = requester.getByRole('dialog', { name: 'Edit payment request', exact: true });
+      await expect(edit.getByLabel('Payment amount', { exact: true })).toHaveValue('100.1');
+      await expect(edit.getByLabel('Amount for member 2', { exact: true })).toHaveValue('200.2');
+      await expect(edit.getByLabel('Member 2', { exact: true })).toHaveValue(ids.userA2);
+      await expect(edit.getByLabel('Wallet address *', { exact: true })).toHaveValue(
+        'CombinedBrowserWallet',
+      );
+      await edit.getByLabel('Payment amount', { exact: true }).fill('110.10');
+      await edit.getByLabel('Amount for member 2', { exact: true }).fill('210.20');
+      await edit.getByLabel('Payment currency', { exact: true }).fill('USDC');
+      await edit.getByLabel('Wallet network *', { exact: true }).fill('ERC20');
+      await edit.getByLabel('Wallet address *', { exact: true }).fill('UpdatedCombinedWallet');
+      await edit.getByLabel('Reason *', { exact: true }).fill('Corrected shared bid credits');
+      await expect(edit.getByLabel('Total payment', { exact: true })).toHaveText('320.3 USDC');
+      for (const width of [1440, 390, 320]) {
+        await requester.setViewportSize({ width, height: 1000 });
+        assert.equal(
+          await requester.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+          false,
+        );
+        await requester.screenshot({ path: `.tmp/financial/edit-request-${width}.png` });
+      }
+      await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(edit).toHaveCount(0);
+      await requester.reload();
+      await expect(own.locator('tbody tr')).toHaveCount(1);
+      await expect(own).toContainText('Your share: 110.1');
+      await expect(own).toContainText('Corrected shared bid credits');
+      await expect(own).toContainText('UpdatedCombinedWallet');
+      await expect(own).toContainText('ERC20');
+      await participant.reload();
+      await expect(included).toContainText('Your share: 210.2');
+
+      // A finance form opened before an edit cannot record the previous details.
+      await processForm.getByRole('checkbox', { name: /I have sent 300.3 USDT/ }).check();
+      await processForm.getByRole('button', { name: 'Process', exact: true }).click();
+      await expect(processForm.getByRole('alert')).toContainText(
+        'This payment request has changed',
+      );
+      assert.equal(
+        (await db.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [requestId]))
+          .rowCount,
+        0,
+      );
+      await processForm.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(reminders).toContainText('320.3 USDC');
+      await reminders
+        .getByRole('button', { name: 'Process payment for Nora Williams', exact: true })
+        .click();
+      await expect(processForm.locator('.bid-payment-breakdown li')).toHaveText([
+        'Nora Williams110.1 USDC',
+        'Eli Bennett210.2 USDC',
+      ]);
       await processForm
         .getByLabel('Transaction reference', { exact: false })
         .fill('one-combined-reference');
-      await processForm.getByRole('checkbox', { name: /I have sent 300.3 USDT/ }).check();
+      await processForm.getByRole('checkbox', { name: /I have sent 320.3 USDC/ }).check();
       await processForm.getByRole('button', { name: 'Process', exact: true }).click();
       await expect(processForm).toHaveCount(0);
       await expect(reminders).toContainText('No pending bid payments');
@@ -144,14 +206,14 @@ test(
       assert.deepEqual(
         saved.map((row) => [row.member_id, row.amount, row.transaction_reference]),
         [
-          [ids.userA, '100.100000000000000000', 'one-combined-reference'],
-          [ids.userA2, '200.200000000000000000', 'one-combined-reference'],
+          [ids.userA, '110.100000000000000000', 'one-combined-reference'],
+          [ids.userA2, '210.200000000000000000', 'one-combined-reference'],
         ],
       );
       const history = finance.getByRole('table', { name: 'Bid payment transactions', exact: true });
       await expect(history.locator('tbody tr')).toHaveCount(2);
       await expect(history.locator('tbody tr').filter({ hasText: 'Eli Bennett' })).toContainText(
-        '200.2 USDT',
+        '210.2 USDC',
       );
       await expect(history.locator('tbody tr').filter({ hasText: 'Eli Bennett' })).toContainText(
         'Requested by Nora Williams',
@@ -165,10 +227,57 @@ test(
         await expect(
           page.getByRole('region', { name: 'My bid payment requests', exact: true }),
         ).toContainText('Processed');
+        await expect(page.getByRole('button', { name: /^Edit payment request/ })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /^Remove payment request/ })).toHaveCount(0);
         const inbox = await (await page.request.get(`${origin}/api/notifications`)).json();
         assert.equal(
           inbox.items.filter((item: { requestId: string }) => item.requestId === requestId).length,
           1,
+        );
+      }
+      const admin = (await login('maya@workspace.local')).page;
+      for (const page of [requester, admin]) {
+        const session = await (await page.request.get(`${origin}/api/auth/session`)).json();
+        const created = await page.request.post(`${origin}/api/bid-payment-requests`, {
+          headers: { 'X-CSRF-Token': session.csrfToken },
+          data: {
+            requestId: crypto.randomUUID(),
+            amount: '12',
+            currency: 'USDT',
+            network: 'TRC20',
+            walletAddress: 'RemoveTestWallet',
+            reason: 'Request to remove',
+            members: [{ memberId: ids.userA2, amount: '8' }],
+          },
+        });
+        assert.equal(created.status(), 201);
+        const pendingId = (await created.json()).id;
+        await page.goto(`${origin}/financial`);
+        const row = page.getByRole('row').filter({ hasText: 'Request to remove' });
+        await row.getByRole('button', { name: /^Edit payment request/ }).click();
+        const editing = page.getByRole('dialog', { name: 'Edit payment request', exact: true });
+        await editing.getByLabel('Payment amount', { exact: true }).fill('15');
+        await editing.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(editing).toHaveCount(0);
+        await expect(row).toContainText('Your share: 15');
+        await row.getByRole('button', { name: /^Remove payment request/ }).click();
+        const remove = page.getByRole('dialog', { name: 'Remove payment request', exact: true });
+        await expect(remove).toContainText('23 USDT');
+        await remove.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(row).toHaveCount(1);
+        await row.getByRole('button', { name: /^Remove payment request/ }).click();
+        await remove.getByRole('button', { name: 'Remove request', exact: true }).click();
+        await expect(remove).toHaveCount(0);
+        await expect(row).toHaveCount(0);
+        await page.reload();
+        await expect(row).toHaveCount(0);
+        await participant.reload();
+        await expect(included).not.toContainText('Request to remove');
+        await finance.reload();
+        await expect(reminders).toContainText('No pending bid payments');
+        assert.equal(
+          (await db.query('SELECT id FROM bid_payment_requests WHERE id=$1', [pendingId])).rowCount,
+          0,
         );
       }
       assert.deepEqual(errors, []);

@@ -189,6 +189,7 @@ export interface BidPaymentMember {
 }
 export interface BidPaymentRequest {
   id: string;
+  version: number;
   requesterId: string | null;
   requesterName: string;
   requesterEmail: string;

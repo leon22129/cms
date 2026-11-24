@@ -301,6 +301,7 @@ model FinancialSettings {
 
 model BidPaymentRequest {
   id             String                 @id @db.Uuid
+  version        Int                    @default(1)
   requesterId    String?                @map("requester_id") @db.Uuid
   requesterName  String                 @map("requester_name") @db.VarChar(120)
   requesterEmail String                 @map("requester_email") @db.VarChar(254)

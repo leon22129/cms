@@ -685,6 +685,191 @@ check(
   },
 );
 
+check('pending bid payments can only be edited or removed by their requester', async () => {
+  const requestIds: string[] = [];
+  const fields = {
+    amount: '10.100000000000000001',
+    currency: 'USDT',
+    network: 'TRC20',
+    walletAddress: 'OriginalWallet',
+    reason: 'Original payment request',
+    members: [{ memberId: ids.userA2, amount: '20.2' }],
+  };
+  const create = async (login = userA) => {
+    const requestId = crypto.randomUUID();
+    requestIds.push(requestId);
+    return (await post(login, '/api/bid-payment-requests', { requestId, ...fields }).expect(201))
+      .body;
+  };
+  const remove = (login: Login, id: string, expectedVersion = 1) =>
+    login.agent
+      .delete(`/api/bid-payment-requests/${id}`)
+      .set('X-CSRF-Token', login.csrf)
+      .send({ expectedVersion });
+  const read = async (login: Login, id: string) =>
+    (await login.agent.get('/api/bid-payment-requests').expect(200)).body.find(
+      (row: { id: string }) => row.id === id,
+    );
+  try {
+    await put(root, '/api/financial-member', {
+      memberId: ids.userB,
+      expectedMemberId: null,
+    }).expect(200);
+    const original = await create();
+    const path = `/api/bid-payment-requests/${original.id}`;
+    const changes = {
+      ...fields,
+      expectedVersion: original.version,
+      amount: '0.100000000000000001',
+      currency: 'BTC',
+      network: 'Bitcoin',
+      walletAddress: 'UpdatedWallet',
+      reason: 'Corrected payment request',
+      members: [{ memberId: ids.adminA, amount: '0.2' }],
+    };
+    const anonymous = supertest.agent(app);
+    const anonymousSession = await anonymous.get('/api/auth/session').expect(200);
+    await anonymous
+      .put(path)
+      .set('X-CSRF-Token', anonymousSession.body.csrfToken)
+      .send(changes)
+      .expect(401);
+    await userA.agent.put(path).send(changes).expect(403);
+    await userA.agent.delete(path).send({ expectedVersion: 1 }).expect(403);
+    for (const login of [userA2, adminA, userB, root]) {
+      const status = login === root ? 403 : 404;
+      await put(login, path, changes).expect(status);
+      await remove(login, original.id).expect(status);
+    }
+    await put(userA, '/api/bid-payment-requests/not-an-id', changes).expect(400);
+    await remove(userA, crypto.randomUUID()).expect(404);
+    for (const invalid of [
+      { amount: '0' },
+      { amount: '-1' },
+      { walletAddress: 'not a wallet' },
+      { reason: '' },
+      { requesterId: ids.adminA },
+      { expectedVersion: 0 },
+      { expectedVersion: undefined },
+      { members: [{ memberId: ids.userB, amount: '1' }] },
+      { members: [{ memberId: ids.userA, amount: '1' }] },
+      {
+        members: [
+          { memberId: ids.userA2, amount: '1' },
+          { memberId: ids.userA2, amount: '2' },
+        ],
+      },
+      { amount: '999999999999999999', members: [{ memberId: ids.userA2, amount: '1' }] },
+    ]) {
+      await put(userA, path, { ...changes, ...invalid }).expect(400);
+      assert.deepEqual(await read(userA, original.id), original);
+    }
+    const updated = (await put(userA, path, changes).expect(200)).body;
+    assert.equal(updated.id, original.id);
+    assert.equal(updated.createdAt, original.createdAt);
+    assert.equal(updated.version, 2);
+    assert.equal(updated.status, 'PENDING');
+    assert.equal(updated.amount, '0.300000000000000001');
+    for (const field of ['currency', 'network', 'walletAddress', 'reason'] as const)
+      assert.equal(updated[field], changes[field]);
+    assert.deepEqual(
+      updated.allocations.map((row: { memberId: string }) => row.memberId),
+      [ids.userA, ids.adminA],
+    );
+    assert.equal(await read(userA2, original.id), undefined);
+    assert.equal((await read(adminA, original.id)).amount, updated.amount);
+    const reminder = (
+      await userB.agent.get('/api/financial/bid-payment-requests').expect(200)
+    ).body.find((row: { id: string }) => row.id === original.id);
+    assert.deepEqual(reminder, updated);
+    await put(userA, path, changes).expect(409);
+    await remove(userA, original.id).expect(409);
+    await post(userB, `/api/financial/bid-payment-requests/${original.id}/process`, {
+      expectedVersion: 1,
+    }).expect(409);
+    await post(userB, `/api/financial/bid-payment-requests/${original.id}/reject`, {
+      expectedVersion: 1,
+      note: 'Stale review',
+    }).expect(409);
+    await remove(userA, original.id, 2).expect(200);
+    for (const login of [userA, adminA]) assert.equal(await read(login, original.id), undefined);
+    assert.equal(
+      (await db.query('SELECT id FROM bid_payment_allocations WHERE request_id=$1', [original.id]))
+        .rowCount,
+      0,
+    );
+    assert.ok(
+      !(await userB.agent.get('/api/financial/bid-payment-requests')).body.some(
+        (row: { id: string }) => row.id === original.id,
+      ),
+    );
+    await post(userB, `/api/financial/bid-payment-requests/${original.id}/process`, {}).expect(404);
+
+    const adminRequest = await create(adminA);
+    const adminUpdated = (
+      await put(adminA, `/api/bid-payment-requests/${adminRequest.id}`, {
+        ...fields,
+        expectedVersion: 1,
+        amount: '15',
+        members: [],
+      }).expect(200)
+    ).body;
+    assert.equal(adminUpdated.allocations.length, 1);
+    assert.equal(adminUpdated.amount, '15.000000000000000000');
+    await remove(adminA, adminRequest.id, 2).expect(200);
+
+    for (const decision of ['process', 'reject']) {
+      const request = await create();
+      await post(userB, `/api/financial/bid-payment-requests/${request.id}/${decision}`, {
+        expectedVersion: 1,
+        ...(decision === 'reject' ? { note: 'Already reviewed' } : {}),
+      }).expect(201);
+      const decided = await read(userA, request.id);
+      await put(userA, `/api/bid-payment-requests/${request.id}`, {
+        ...fields,
+        expectedVersion: 1,
+        amount: '99',
+      }).expect(409);
+      await remove(userA, request.id).expect(409);
+      assert.deepEqual(await read(userA, request.id), decided);
+    }
+
+    for (const action of ['edit', 'remove']) {
+      const request = await create();
+      const results = await Promise.all([
+        action === 'edit'
+          ? put(userA, `/api/bid-payment-requests/${request.id}`, {
+              ...fields,
+              expectedVersion: 1,
+              amount: '99',
+            })
+          : remove(userA, request.id),
+        post(userB, `/api/financial/bid-payment-requests/${request.id}/process`, {
+          expectedVersion: 1,
+        }),
+      ]);
+      assert.ok(
+        (results[0].status === 200 && results[1].status === (action === 'edit' ? 409 : 404)) ||
+          (results[0].status === 409 && results[1].status === 201),
+        `Unexpected ${action}/process results: ${results.map((result) => result.status)}`,
+      );
+      const transactions = (
+        await db.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [request.id])
+      ).rowCount;
+      assert.equal(transactions, results[1].status === 201 ? 2 : 0);
+    }
+  } finally {
+    await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
+    await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
+      requestIds,
+    ]);
+    await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
+      requestIds,
+    ]);
+    await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
+  }
+});
+
 check(
   'bulk daily bids save atomically and preserve owner, status and conflict checks',
   async () => {

@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CheckCircle2, Copy, Eye, Plus, Wallet, X, XCircle } from 'lucide-react';
+import {
+  BellRing,
+  CheckCircle2,
+  Copy,
+  Eye,
+  Pencil,
+  Plus,
+  Trash2,
+  Wallet,
+  X,
+  XCircle,
+} from 'lucide-react';
 import type { BidPaymentMember, BidPaymentRequest } from '../shared/types';
 import { paymentAmount, paymentAmountPattern, sumPaymentAmounts } from '../shared/financial';
 import { formatInZone } from '../shared/time';
@@ -204,7 +215,15 @@ function PaymentSummary({ payment }: { payment: BidPaymentRequest }) {
   );
 }
 
-function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] }) {
+function MyPaymentRequestsTable({
+  payments,
+  onEdit,
+  onRemove,
+}: {
+  payments: BidPaymentRequest[];
+  onEdit: (payment: BidPaymentRequest) => void;
+  onRemove: (payment: BidPaymentRequest) => void;
+}) {
   const { user } = useAuth();
   return (
     <div
@@ -223,7 +242,7 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
           <col />
           <col className="request-date-column" />
           <col className="request-status-column" />
-          <col className="request-details-column" />
+          <col className="request-actions-column" />
         </colgroup>
         <thead>
           <tr>
@@ -240,7 +259,7 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
               Status
             </th>
             <th scope="col">
-              <span className="visually-hidden">Details</span>
+              <span className="visually-hidden">Actions</span>
             </th>
           </tr>
         </thead>
@@ -292,7 +311,31 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
                 </span>
               </td>
               <td>
-                <PaymentDetailsButton payment={payment} />
+                <div className="bid-payment-request-actions">
+                  <PaymentDetailsButton payment={payment} />
+                  {payment.status === 'PENDING' && payment.requesterId === user?.id && (
+                    <>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Edit payment request"
+                        aria-label={`Edit payment request for ${payment.requesterName}`}
+                        onClick={() => onEdit(payment)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button btn-danger-text"
+                        title="Remove payment request"
+                        aria-label={`Remove payment request for ${payment.requesterName}`}
+                        onClick={() => onRemove(payment)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </>
+                  )}
+                </div>
               </td>
             </tr>
           ))}
@@ -302,7 +345,13 @@ function MyPaymentRequestsTable({ payments }: { payments: BidPaymentRequest[] })
   );
 }
 
-function RequestPaymentForm({ onClose }: { onClose: () => void }) {
+function RequestPaymentForm({
+  payment,
+  onClose,
+}: {
+  payment?: BidPaymentRequest;
+  onClose: () => void;
+}) {
   const { user } = useAuth();
   const {
     data: choices,
@@ -310,8 +359,16 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
     error: membersError,
     retry: reloadMembers,
   } = useData<BidPaymentMember[]>('/bid-payment-members');
-  const [members, setMembers] = useState<{ key: number; memberId: string; amount: string }[]>([]);
-  const nextMemberKey = useRef(0);
+  const [members, setMembers] = useState<{ key: number; memberId: string; amount: string }[]>(() =>
+    (payment?.allocations || [])
+      .filter((allocation) => allocation.memberId !== user!.id)
+      .map((allocation, key) => ({
+        key,
+        memberId: allocation.memberId || allocation.id,
+        amount: paymentAmount(allocation.amount, '').trim(),
+      })),
+  );
+  const nextMemberKey = useRef(members.length);
   const [requestId] = useState(() => {
     // getRandomValues also works when the workspace is opened over a home LAN's HTTP URL.
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -321,11 +378,14 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   });
   const [form, setForm] = useState({
-    amount: '',
-    currency: '',
-    network: '',
-    walletAddress: '',
-    reason: '',
+    amount: paymentAmount(
+      payment?.allocations.find((row) => row.memberId === user!.id)?.amount || '',
+      '',
+    ).trim(),
+    currency: payment?.currency || '',
+    network: payment?.network || '',
+    walletAddress: payment?.walletAddress || '',
+    reason: payment?.reason || '',
   });
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -338,7 +398,11 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
     if (!busy.current) onClose();
   };
   return (
-    <Modal title="Request bid payment" subtitle={`Requested by ${user!.name}`} onClose={close}>
+    <Modal
+      title={payment ? 'Edit payment request' : 'Request bid payment'}
+      subtitle={`Requested by ${user!.name}`}
+      onClose={close}
+    >
       <form
         onSubmit={submitHandler(async () => {
           if (busy.current || !total) return;
@@ -346,19 +410,20 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
           setSaving(true);
           setError('');
           try {
-            await api('/bid-payment-requests', {
-              method: 'POST',
+            await api(payment ? `/bid-payment-requests/${payment.id}` : '/bid-payment-requests', {
+              method: payment ? 'PUT' : 'POST',
               body: JSON.stringify({
-                requestId,
+                ...(payment ? { expectedVersion: payment.version } : { requestId }),
                 ...form,
                 members: members.map(({ memberId, amount }) => ({ memberId, amount })),
               }),
             });
             refreshData();
-            toast('Bid payment requested.');
+            toast(payment ? 'Payment request updated.' : 'Bid payment requested.');
             onClose();
           } catch (e) {
             setError((e as Error).message);
+            if (payment) refreshData();
           } finally {
             busy.current = false;
             setSaving(false);
@@ -403,6 +468,15 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
                     onChange={(event) => updateMember(member.key, 'memberId', event.target.value)}
                   >
                     <option value="">Select a member</option>
+                    {member.memberId &&
+                      !choices?.some((choice) => choice.id === member.memberId) && (
+                        <option value={member.memberId} disabled>
+                          {payment?.allocations.find(
+                            (row) => (row.memberId || row.id) === member.memberId,
+                          )?.memberName || 'Member'}
+                          {membersLoading ? '' : ' (unavailable)'}
+                        </option>
+                      )}
                     {(choices || [])
                       .filter(
                         (choice) =>
@@ -483,6 +557,7 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
           <Field label="Wallet address *">
             <textarea
               required
+              aria-label="Wallet address *"
               maxLength={500}
               rows={2}
               spellCheck={false}
@@ -494,6 +569,7 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
           <Field label="Reason *">
             <textarea
               required
+              aria-label="Reason *"
               maxLength={2000}
               rows={3}
               placeholder="What is this bid payment for?"
@@ -512,8 +588,64 @@ function RequestPaymentForm({ onClose }: { onClose: () => void }) {
           saving={saving}
           disabled={!total || members.some((member) => !member.memberId)}
           onClose={close}
-          label="Submit request"
+          label={payment ? 'Save changes' : 'Submit request'}
         />
+      </form>
+    </Modal>
+  );
+}
+
+function RemovePaymentForm({
+  payment,
+  onClose,
+}: {
+  payment: BidPaymentRequest;
+  onClose: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const [error, setError] = useState('');
+  const toast = useToast();
+  const close = () => {
+    if (!busy.current) onClose();
+  };
+  return (
+    <Modal title="Remove payment request" onClose={close}>
+      <form
+        onSubmit={submitHandler(async () => {
+          if (busy.current) return;
+          busy.current = true;
+          setSaving(true);
+          setError('');
+          try {
+            await api(`/bid-payment-requests/${payment.id}`, {
+              method: 'DELETE',
+              body: JSON.stringify({ expectedVersion: payment.version }),
+            });
+            refreshData();
+            toast('Payment request removed.');
+            onClose();
+          } catch (e) {
+            setError((e as Error).message);
+            refreshData();
+          } finally {
+            busy.current = false;
+            setSaving(false);
+          }
+        })}
+      >
+        <div className="modal-body">
+          <PaymentDetails payment={payment} />
+          <p>
+            This removes the pending request for all included members. This action cannot be undone.
+          </p>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <FormFooter saving={saving} onClose={close} label="Remove request" />
       </form>
     </Modal>
   );
@@ -550,7 +682,10 @@ function ProcessPaymentForm({
           try {
             await api(`/financial/bid-payment-requests/${payment.id}/process`, {
               method: 'POST',
-              body: JSON.stringify({ transactionReference: reference }),
+              body: JSON.stringify({
+                transactionReference: reference,
+                expectedVersion: payment.version,
+              }),
             });
             refreshData();
             toast('Payment processed and transaction saved.');
@@ -632,7 +767,7 @@ function RejectPaymentForm({
           try {
             await api(`/financial/bid-payment-requests/${payment.id}/reject`, {
               method: 'POST',
-              body: JSON.stringify({ note }),
+              body: JSON.stringify({ note, expectedVersion: payment.version }),
             });
             refreshData();
             toast('Payment request denied and requester notified.');
@@ -750,6 +885,8 @@ export function BidPaymentReminders() {
 export function MyBidPaymentRequests() {
   const { data, loading, error, retry } = useBidPayments('/bid-payment-requests');
   const [requesting, setRequesting] = useState(false);
+  const [editing, setEditing] = useState<BidPaymentRequest | null>(null);
+  const [removing, setRemoving] = useState<BidPaymentRequest | null>(null);
   return (
     <>
       <section
@@ -780,10 +917,12 @@ export function MyBidPaymentRequests() {
             description="Add the payment amount, wallet address, and reason to submit a request."
           />
         ) : (
-          <MyPaymentRequestsTable payments={data} />
+          <MyPaymentRequestsTable payments={data} onEdit={setEditing} onRemove={setRemoving} />
         )}
       </section>
       {requesting && <RequestPaymentForm onClose={() => setRequesting(false)} />}
+      {editing && <RequestPaymentForm payment={editing} onClose={() => setEditing(null)} />}
+      {removing && <RemovePaymentForm payment={removing} onClose={() => setRemoving(null)} />}
     </>
   );
 }

@@ -221,8 +221,13 @@
 .bid-payment-request-table .request-status-column {
   width: 92px;
 }
-.bid-payment-request-table .request-details-column {
-  width: 42px;
+.bid-payment-request-table .request-actions-column {
+  width: 104px;
+}
+.bid-payment-request-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
 }
 .bid-payment-request-table th,
 .bid-payment-request-table td {
@@ -269,7 +274,7 @@
   min-width: 76px;
   justify-content: center;
 }
-.bid-payment-request-table td > .icon-button,
+.bid-payment-request-actions > .icon-button,
 .bid-payment-request-table .bid-payment-summary-wallet > .icon-button {
   min-width: 26px;
   width: 26px;

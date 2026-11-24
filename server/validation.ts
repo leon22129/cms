@@ -284,12 +284,24 @@ export const bidPaymentRequestSchema = z
     network: required(80),
   })
   .strict();
+export const pendingBidPaymentSchema = z
+  .object({ expectedVersion: z.number().int().positive() })
+  .strict();
+export const editBidPaymentRequestSchema = bidPaymentRequestSchema
+  .omit({ requestId: true })
+  .extend(pendingBidPaymentSchema.shape);
 export const processBidPaymentSchema = z
   .object({
     transactionReference: short(250).default(''),
+    expectedVersion: pendingBidPaymentSchema.shape.expectedVersion.optional(),
   })
   .strict();
-export const rejectBidPaymentSchema = z.object({ note: required(2000) }).strict();
+export const rejectBidPaymentSchema = z
+  .object({
+    note: required(2000),
+    expectedVersion: pendingBidPaymentSchema.shape.expectedVersion.optional(),
+  })
+  .strict();
 export const analyticsFiltersSchema = z
   .object({
     usesBidder: z.enum(['true', 'false']).optional(),
