@@ -75,6 +75,15 @@ export function CalendarPage() {
     setEditor('new');
   };
   const [eventPanel, setEventPanel] = useState<InterviewEventPanel | null>(null);
+  useEffect(() => {
+    if (params.get('new') !== 'interview') return;
+    setSelectedSlot(undefined);
+    setEventPanel(null);
+    setEditor('new');
+    const next = new URLSearchParams(params);
+    next.delete('new');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   const closeEvent = useCallback(() => setEventPanel(null), []);
   const calendarQuery = params.toString();
   useEffect(closeEvent, [calendarQuery, timeZone, closeEvent]);

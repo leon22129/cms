@@ -376,6 +376,8 @@ model UserNotification {
   requestId  String?            @map("request_id") @db.Uuid
   jobId      String?            @map("job_id") @db.Uuid
   jobPayDate DateTime?          @map("job_pay_date") @db.Date
+  reminderDate DateTime?        @map("reminder_date") @db.Date
+  reminderPeriod String?        @map("reminder_period")
   title      String             @db.VarChar(120)
   message    String
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -386,6 +388,7 @@ model UserNotification {
 
   @@index([userId, createdAt], map: "user_notifications_user_date_idx")
   @@unique([userId, requestId], map: "user_notifications_user_request_key")
+  @@unique([userId, reminderDate, reminderPeriod], map: "user_notifications_daily_reminder_key")
   @@index([jobId, jobPayDate], map: "user_notifications_job_payment_idx")
   @@map("user_notifications")
 }

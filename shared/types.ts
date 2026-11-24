@@ -219,6 +219,8 @@ export interface UserNotification {
   requestId: string | null;
   jobId: string | null;
   jobPayDate: string | null;
+  reminderDate?: string | null;
+  reminderPeriod?: 'MORNING' | 'EVENING' | null;
   title: string;
   message: string;
   createdAt: string;

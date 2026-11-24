@@ -12,6 +12,7 @@ import { assertOwner, assertRecord, HttpError, scope, type Filters } from './dat
 import {
   profileSchema,
   bidSchema,
+  bulkBidSchema,
   bidFiltersSchema,
   filtersSchema,
   analyticsFiltersSchema,
@@ -175,45 +176,64 @@ profileRoutes.get('/bids', async (req, res) => {
     ).rows,
   );
 });
-profileRoutes.put('/bids', async (req, res) => {
-  const data = bidSchema.parse(req.body);
+async function saveBids(actor: User, entries: z.infer<typeof bidSchema>[]) {
+  if (!['ADMIN', 'USER'].includes(actor.role))
+    throw new HttpError(403, 'Only profile owners can add or edit bids.');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const s = scope(req.actor!);
-    const profile = (
-      await client.query(
-        `SELECT p.status,p.owner_id AS "ownerId" FROM profiles p JOIN users o ON o.id=p.owner_id
+    // Lock profiles in a stable order for both single and multi-profile saves.
+    for (const data of [...entries].sort((a, b) => a.profileId.localeCompare(b.profileId))) {
+      const s = scope(actor);
+      const profile = (
+        await client.query(
+          `SELECT p.status,p.owner_id AS "ownerId" FROM profiles p JOIN users o ON o.id=p.owner_id
       WHERE ${s.where} AND p.id=$${s.values.length + 1} FOR UPDATE OF p`,
-        [...s.values, data.profileId],
-      )
-    ).rows[0];
-    if (!profile) throw new HttpError(404, 'Profile not found.');
-    if (profile.ownerId !== req.actor!.id)
-      throw new HttpError(403, 'Only the profile owner can add or edit bids.');
-    if (profile.status.trim().toLowerCase() !== 'active')
-      throw new HttpError(400, 'Only active profiles accept bid entries.');
-    const previous = (
-      await client.query('SELECT count FROM profile_bids WHERE profile_id=$1 AND bid_date=$2', [
-        data.profileId,
-        data.date,
-      ])
-    ).rows[0];
-    if ((previous?.count ?? null) !== data.expectedCount)
-      throw new HttpError(409, 'This bid count has changed. Refresh the page before saving again.');
-    await client.query(
-      `INSERT INTO profile_bids(profile_id,bid_date,count,updated_by) VALUES($1,$2,$3,$4)
+          [...s.values, data.profileId],
+        )
+      ).rows[0];
+      if (!profile) throw new HttpError(404, 'Profile not found.');
+      if (profile.ownerId !== actor.id)
+        throw new HttpError(403, 'Only the profile owner can add or edit bids.');
+      if (profile.status.trim().toLowerCase() !== 'active')
+        throw new HttpError(400, 'Only active profiles accept bid entries.');
+      const previous = (
+        await client.query('SELECT count FROM profile_bids WHERE profile_id=$1 AND bid_date=$2', [
+          data.profileId,
+          data.date,
+        ])
+      ).rows[0];
+      if ((previous?.count ?? null) !== data.expectedCount)
+        throw new HttpError(
+          409,
+          'This bid count has changed. Refresh the page before saving again.',
+        );
+      await client.query(
+        `INSERT INTO profile_bids(profile_id,bid_date,count,updated_by) VALUES($1,$2,$3,$4)
       ON CONFLICT(profile_id,bid_date) DO UPDATE SET count=EXCLUDED.count,updated_by=EXCLUDED.updated_by,updated_at=now()`,
-      [data.profileId, data.date, data.count, req.actor!.id],
-    );
+        [data.profileId, data.date, data.count, actor.id],
+      );
+    }
     await client.query('COMMIT');
-    res.json({ profileId: data.profileId, date: data.date, count: data.count });
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
   } finally {
     client.release();
   }
+}
+profileRoutes.put('/bids', async (req, res) => {
+  const data = bidSchema.parse(req.body);
+  await saveBids(req.actor!, [data]);
+  res.json({ profileId: data.profileId, date: data.date, count: data.count });
+});
+profileRoutes.put('/bids/bulk', async (req, res) => {
+  const data = bulkBidSchema.parse(req.body);
+  await saveBids(
+    req.actor!,
+    data.entries.map((entry) => ({ ...entry, date: data.date })),
+  );
+  res.json({ date: data.date, saved: data.entries.length });
 });
 profileRoutes.get('/profile-analytics', async (req, res) => {
   const filters = analyticsFiltersSchema.parse(req.query);

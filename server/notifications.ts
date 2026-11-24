@@ -2,15 +2,46 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from './db';
 import { HttpError } from './data';
+import type { User } from '../shared/types';
+import { dailyReminders } from '../shared/daily-reminders';
+import { isTimeZone } from '../shared/time';
+
+export async function ensureDailyReminders(user: User, timeZone: string, now: Date = new Date()) {
+  if (!['ADMIN', 'USER'].includes(user.role) || user.accountStatus !== 'ACTIVE') return;
+  for (const reminder of dailyReminders(now, user.timeZone || timeZone)) {
+    await pool.query(
+      `INSERT INTO user_notifications(user_id,reminder_date,reminder_period,title,message,created_at)
+       VALUES($1,$2,$3,$4,$5,$6)
+       ON CONFLICT(user_id,reminder_date,reminder_period) DO NOTHING`,
+      [
+        user.id,
+        reminder.date,
+        reminder.period,
+        `${reminder.period === 'MORNING' ? 'Morning' : 'Evening'} update reminder`,
+        'Add or update your daily bid counts and add your interviews to the calendar.',
+        reminder.scheduledAt,
+      ],
+    );
+  }
+}
 
 export const notificationRoutes = Router();
 
 notificationRoutes.get('/notifications', async (req, res) => {
   const userId = req.actor!.id;
+  // The browser supplies its timezone when the account has no saved preference.
+  const timeZone = z
+    .string()
+    .refine(isTimeZone, 'Choose a valid timezone.')
+    .optional()
+    .parse(req.query.timeZone);
+  if (timeZone) await ensureDailyReminders(req.actor!, timeZone);
   const [items, unread] = await Promise.all([
     pool.query(
       `SELECT id,request_id AS "requestId",job_id AS "jobId",
-       to_char(job_pay_date,'YYYY-MM-DD') AS "jobPayDate",title,message,created_at AS "createdAt",read_at AS "readAt"
+       to_char(job_pay_date,'YYYY-MM-DD') AS "jobPayDate",
+       to_char(reminder_date,'YYYY-MM-DD') AS "reminderDate",reminder_period AS "reminderPeriod",
+       title,message,created_at AS "createdAt",read_at AS "readAt"
        FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50`,
       [userId],
     ),

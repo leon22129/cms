@@ -57,6 +57,19 @@ test(
         await page.getByLabel('Password', { exact: true }).fill(password);
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         await expect(page.getByRole('heading', { name: /^Welcome back,/ })).toBeVisible();
+        // Keep payment unread-count assertions independent of today's daily reminders.
+        const session = await (await page.request.get(`${origin}/api/auth/session`)).json();
+        const reminderZone =
+          session.user.timeZone ||
+          (await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+        await page.request.get(
+          `${origin}/api/notifications?timeZone=${encodeURIComponent(reminderZone)}`,
+        );
+        await page.request.post(`${origin}/api/notifications/read-all`, {
+          headers: { 'X-CSRF-Token': session.csrfToken },
+          data: {},
+        });
+        await page.evaluate(() => window.dispatchEvent(new Event('workspace:refresh')));
         return page;
       };
       const go = async (page: Page, name: string) =>

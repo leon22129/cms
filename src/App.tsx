@@ -328,6 +328,7 @@ function Shell() {
           </div>
         </header>
         <main className="main-content">
+          <div id="daily-reminder-slot" />
           <Routes>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/candidates" element={<CandidatesPage />} />

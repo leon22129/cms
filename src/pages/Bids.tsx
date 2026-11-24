@@ -20,6 +20,7 @@ import { ProfileOwnerTree } from '../ProfileOwnerTree';
 import { ProfileValueBadge } from '../ProfileValueBadge';
 import { ProfileStatus } from './Profiles';
 import { BidderBadge, BidderFilter } from '../BidderStatus';
+import { BulkBidForm } from '../BulkBidForm';
 
 function BidForm({
   entry,
@@ -246,15 +247,28 @@ function DailyBidsSection() {
   const { user } = useAuth();
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
-  const [selectedDate, setDate] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const initialDate = params.get('date');
+  const [selectedDate, setDate] = useState<string | null>(
+    validDateKey(initialDate) ? initialDate : null,
+  );
   const date = selectedDate ?? today;
-  const [params] = useSearchParams();
   const usesBidder = params.get('usesBidder') || undefined;
   const { data, loading, error, retry } = useData<BidEntry[]>(
     `/bids${queryString({ date, usesBidder, ownerId: user!.id })}`,
   );
   const entries = data?.filter((item) => item.ownerId === user!.id);
   const [entry, setEntry] = useState<BidEntry | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  useEffect(() => {
+    if (params.get('entry') !== 'all') return;
+    const requestedDate = params.get('date');
+    if (validDateKey(requestedDate)) setDate(requestedDate);
+    setBulkOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete('entry');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   return (
     <>
       <section className="panel daily-bids">
@@ -266,6 +280,9 @@ function DailyBidsSection() {
             </p>
             <p>Enter daily bids for profiles assigned to you.</p>
           </div>
+          <button type="button" className="btn btn-primary" onClick={() => setBulkOpen(true)}>
+            <Pencil size={16} /> Add / edit all bids
+          </button>
         </div>
         <div className="table-toolbar">
           <Field label="Bid date">
@@ -315,6 +332,16 @@ function DailyBidsSection() {
           onSaved={(savedDate) => {
             setDate(savedDate === today ? null : savedDate);
             setEntry(null);
+          }}
+        />
+      )}
+      {bulkOpen && (
+        <BulkBidForm
+          initialDate={date}
+          onClose={() => setBulkOpen(false)}
+          onSaved={(savedDate) => {
+            setDate(savedDate === today ? null : savedDate);
+            setBulkOpen(false);
           }}
         />
       )}

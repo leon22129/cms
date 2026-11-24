@@ -239,6 +239,19 @@ export const bidFiltersSchema = z.object({
   ownerId: uuid.optional(),
   date,
 });
+export const bulkBidSchema = z
+  .object({
+    date,
+    entries: z
+      .array(bidSchema.omit({ date: true }))
+      .min(1)
+      .max(1000)
+      .refine(
+        (entries) => new Set(entries.map((entry) => entry.profileId)).size === entries.length,
+        'Each profile can appear only once.',
+      ),
+  })
+  .strict();
 export const financialMemberSchema = z
   .object({
     memberId: uuid.nullable(),

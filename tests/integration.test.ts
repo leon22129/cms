@@ -686,6 +686,131 @@ check(
 );
 
 check(
+  'bulk daily bids save atomically and preserve owner, status and conflict checks',
+  async () => {
+    const profileIds: string[] = [];
+    const date = '2026-11-23';
+    try {
+      for (const ownerId of [ids.userA, ids.userA, ids.userA, ids.userB])
+        profileIds.push(
+          (await post(root, '/api/profiles', { name: 'Bulk entry profile', ownerId }).expect(201))
+            .body.id,
+        );
+      const [first, second, inactive, other] = profileIds;
+      await db.query("UPDATE profiles SET status='Deprecated' WHERE id=$1", [inactive]);
+      const entry = (profileId: string, count: number, expectedCount: number | null = null) => ({
+        profileId,
+        count,
+        expectedCount,
+      });
+      const save = (login: Login, entries: object[]) =>
+        put(login, '/api/bids/bulk', { date, entries });
+      const counts = async () =>
+        (
+          await db.query(
+            'SELECT profile_id,count FROM profile_bids WHERE profile_id=ANY($1::uuid[]) AND bid_date=$2 ORDER BY profile_id',
+            [profileIds, date],
+          )
+        ).rows;
+      await save(userA, [entry(first, 12), entry(second, 0)]).expect(200);
+      const initial = await counts();
+      assert.equal(initial.length, 2);
+      for (const login of [adminA, root]) await save(login, [entry(first, 99, 12)]).expect(403);
+      await userA.agent
+        .put('/api/bids/bulk')
+        .send({ date, entries: [entry(first, 99, 12)] })
+        .expect(403);
+      for (const entries of [
+        [],
+        [entry(first, -1, 12)],
+        [entry(first, 1.5, 12)],
+        [entry(first, 1000001, 12)],
+        [entry(first, 1, 12), entry(first, 2, 12)],
+      ])
+        await save(userA, entries).expect(400);
+      await save(userA, [entry(first, 20, 12), entry(inactive, 4)]).expect(400);
+      await save(userA, [entry(first, 20, 12), entry(other, 4)]).expect(404);
+      await save(userA, [entry(first, 20, 12), entry(second, 30, null)]).expect(409);
+      assert.deepEqual(await counts(), initial, 'Any failed row must roll back the whole batch.');
+      const concurrent = await Promise.all([
+        save(userA, [entry(first, 20, 12), entry(second, 30, 0)]),
+        save(userA, [entry(second, 40, 0), entry(first, 50, 12)]),
+      ]);
+      assert.deepEqual(concurrent.map((response) => response.status).sort(), [200, 409]);
+      const totals = new Map((await counts()).map((row) => [row.profile_id, row.count]));
+      assert.ok(
+        (totals.get(first) === 20 && totals.get(second) === 30) ||
+          (totals.get(first) === 50 && totals.get(second) === 40),
+      );
+      await put(userA, '/api/bids/bulk', {
+        date: '2026-11-20',
+        entries: [entry(first, 3), entry(second, 5)],
+      }).expect(200);
+      assert.equal(
+        (
+          await db.query(
+            'SELECT sum(count)::int AS count FROM profile_bids WHERE profile_id=ANY($1::uuid[]) AND bid_date=$2',
+            [profileIds, '2026-11-20'],
+          )
+        ).rows[0].count,
+        8,
+      );
+    } finally {
+      await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
+      await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
+    }
+  },
+);
+
+check(
+  'daily reminders persist once per period and respect timezone, account role and read state',
+  async () => {
+    const { ensureDailyReminders } = await import('../server/notifications');
+    const user = (await userA.agent.get('/api/auth/session').expect(200)).body.user;
+    const actor = { ...user, timeZone: 'America/New_York' };
+    const read = async () =>
+      (await userA.agent.get('/api/notifications').expect(200)).body.items.filter(
+        (item: { reminderDate?: string }) => item.reminderDate,
+      );
+    try {
+      await ensureDailyReminders(actor, 'Asia/Tokyo', new Date('2026-11-23T13:59:59Z'));
+      assert.deepEqual(await read(), []);
+      await Promise.all(
+        Array.from({ length: 3 }, () =>
+          ensureDailyReminders(actor, 'Asia/Tokyo', new Date('2026-11-23T14:00:00Z')),
+        ),
+      );
+      const [morning] = await read();
+      assert.equal((await read()).length, 1);
+      assert.equal(morning.reminderPeriod, 'MORNING');
+      assert.equal(morning.reminderDate, '2026-11-23');
+      await post(userA2, `/api/notifications/${morning.id}/read`, {}).expect(404);
+      await post(userA, `/api/notifications/${morning.id}/read`, {}).expect(200);
+      await ensureDailyReminders(actor, 'UTC', new Date('2026-11-23T22:59:59Z'));
+      assert.ok((await read())[0].readAt);
+      await ensureDailyReminders(actor, 'UTC', new Date('2026-11-23T23:00:00Z'));
+      const notices = await read();
+      assert.equal(notices.length, 2);
+      assert.equal(notices[0].reminderPeriod, 'EVENING');
+      assert.equal(notices[0].readAt, null);
+      for (const restricted of [
+        { ...actor, role: 'SUPER_ADMIN' },
+        { ...actor, accountStatus: 'PENDING' },
+      ])
+        await ensureDailyReminders(restricted, 'UTC', new Date('2026-11-25T23:00:00Z'));
+      assert.equal((await read()).length, 2);
+      await userA.agent.get('/api/notifications?timeZone=Not-A-Timezone').expect(400);
+      await userA.agent.get('/api/notifications?timeZone=America%2FNew_York').expect(200);
+    } finally {
+      await db.query(
+        'DELETE FROM user_notifications WHERE user_id=$1 AND reminder_date IS NOT NULL',
+        [user.id],
+      );
+    }
+  },
+);
+
+check(
   'daily bid entry is personal while reports show all teams to super admins and one team to admins',
   async () => {
     const profileIds: string[] = [];

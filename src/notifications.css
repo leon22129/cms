@@ -2,6 +2,41 @@
   position: relative;
   flex-shrink: 0;
 }
+.daily-work-reminder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--theme-blue-border, #c7d9e7);
+  border-radius: 10px;
+  background: var(--theme-blue-soft, #edf4fa);
+  color: var(--theme-text, #284f3e);
+}
+.daily-work-reminder-copy {
+  flex: 1;
+  min-width: min(220px, 100%);
+}
+.daily-work-reminder-copy strong {
+  font-size: 13px;
+}
+.daily-work-reminder-copy p {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.daily-work-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.notification-item .daily-work-reminder-actions {
+  margin-top: 12px;
+}
+.daily-work-reminder > .form-error {
+  width: 100%;
+}
 .topbar .notification-trigger {
   position: relative;
   width: var(--header-control-height);
