@@ -314,43 +314,44 @@ test(
               await expect(page.getByRole('button', { name: /(?:Add|Edit) bids/ })).toHaveCount(0);
               await expect(report.getByLabel('Filter by owner', { exact: true })).toBeVisible();
               await expect(
-                report.getByRole('link', { name: 'Teammate profile', exact: true }),
+                report.locator('.bid-chart-member[data-owner-id="teammate"]'),
               ).toBeVisible();
-              await expect(report.locator('.profile-branch')).toHaveCount(1);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.profile-branch')).toHaveCount(3);
-              await expect(report.locator('.profile-owner')).toHaveCount(3);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
+              await expect(report.getByLabel('Bid and interview totals').locator('dd')).toHaveText([
+                '122',
+                '6',
+              ]);
               await expect(
-                report.getByLabel('Bid and interview totals').locator('dd .badge'),
-              ).toHaveText(['122', '6']);
-              await expect(
-                report.locator('[data-owner-id="teammate"] .profile-owner-detail .badge'),
+                report.locator('[data-owner-id="teammate"] .bid-chart-bar-total'),
               ).toHaveText(['99', '2']);
               await expect(
-                report.locator('[data-owner-id="other-owner"] .analytics-tree-facts dd .badge'),
+                report.locator('[data-owner-id="other-owner"] .bid-chart-bar-total'),
               ).toHaveText(['23', '3']);
               await page.reload();
               await expect(
-                report.getByRole('link', { name: 'Assigned profile', exact: true }),
+                report.locator(`.bid-chart-member[data-owner-id="${assignedOwner.id}"]`),
               ).toBeVisible();
-              await expect(report.locator('.profile-branch')).toHaveCount(3);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
               await report
                 .getByLabel('Filter by admin', { exact: true })
                 .selectOption(otherAdmin.id);
-              await expect(report.locator('.profile-branch')).toHaveCount(1);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await expect(
-                report.getByRole('link', { name: 'Other team profile', exact: true }),
+                report.locator('.bid-chart-member[data-owner-id="other-owner"]'),
               ).toBeVisible();
-              await expect(
-                report.getByLabel('Bid and interview totals').locator('dd .badge'),
-              ).toHaveText(['23', '3']);
+              await expect(report.getByLabel('Bid and interview totals').locator('dd')).toHaveText([
+                '23',
+                '3',
+              ]);
               await report
                 .getByLabel('Filter by owner', { exact: true })
                 .selectOption('other-owner');
               await expect(page).toHaveURL(/ownerId=other-owner/);
-              await expect(report.locator('.profile-branch')).toHaveCount(1);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.profile-branch')).toHaveCount(3);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
               await expect(daily).toHaveCount(0);
               assert.equal(dailyRequests.length, 0);
             } else {
@@ -366,13 +367,13 @@ test(
               await expect(daily.getByLabel('Daily bid totals')).not.toContainText('99');
               if (role === 'ADMIN') {
                 await expect(
-                  report.getByRole('link', { name: 'Teammate profile', exact: true }),
+                  report.locator('.bid-chart-member[data-owner-id="teammate"]'),
                 ).toBeVisible();
                 await report.getByLabel('Filter by owner', { exact: true }).selectOption('');
-                await expect(report.locator('.profile-branch')).toHaveCount(2);
-                await expect(report).not.toContainText('Other team profile');
+                await expect(report.locator('.bid-chart-member')).toHaveCount(2);
+                await expect(report.locator('[data-owner-id="other-owner"]')).toHaveCount(0);
                 await expect(
-                  report.getByLabel('Bid and interview totals').locator('dd .badge'),
+                  report.getByLabel('Bid and interview totals').locator('dd'),
                 ).toHaveText(['99', '3']);
                 await expect(daily.locator('.profile-branch')).toHaveCount(1);
               }

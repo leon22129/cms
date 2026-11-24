@@ -1,0 +1,272 @@
+.bid-interview-chart {
+  --chart-own-bids: #2563eb;
+  --chart-bidder-bids: #93c5fd;
+  --chart-self-interviews: #dc2626;
+  --chart-candidate-interviews: #fca5a5;
+  padding: 0 24px 20px;
+  min-width: 0;
+}
+.bid-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.bid-chart-totals {
+  display: flex;
+  gap: 32px;
+  margin: 0;
+}
+.bid-chart-totals dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bid-chart-totals dd {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bid-chart-bid-total {
+  color: var(--theme-info-text, #2563eb);
+}
+.bid-chart-interview-total {
+  color: var(--theme-danger-text, #dc2626);
+}
+.bid-chart-scale {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.bid-chart-scale select {
+  width: auto;
+  min-height: 36px;
+  font-size: 14px;
+}
+.bid-chart-legend {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 10px 22px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.bid-chart-legend li,
+.bid-chart-detail dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.bid-chart-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.bid-interview-chart .ownBids {
+  background: var(--chart-own-bids);
+  color: #fff;
+}
+.bid-interview-chart .bidderBids {
+  background: var(--chart-bidder-bids);
+  color: #172554;
+}
+.bid-interview-chart .selfInterviews {
+  background: var(--chart-self-interviews);
+  color: #fff;
+}
+.bid-interview-chart .candidateInterviews {
+  background: var(--chart-candidate-interviews);
+  color: #450a0a;
+}
+.bid-chart-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 14px 0 0;
+}
+.bid-chart-axes {
+  display: flex;
+  margin-top: 20px;
+}
+.bid-chart-y-axis {
+  flex: 0 0 72px;
+  position: relative;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bid-chart-axis-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.bid-chart-y-ticks {
+  position: absolute;
+  top: 34px;
+  right: 10px;
+  left: 0;
+  height: 280px;
+}
+.bid-chart-y-ticks > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-variant-numeric: tabular-nums;
+}
+.bid-chart-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.bid-chart-plot {
+  position: relative;
+  padding-top: 34px;
+}
+.bid-chart-grid {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  right: 0;
+  height: 280px;
+  pointer-events: none;
+  border-left: 1px solid var(--border);
+}
+.bid-chart-grid > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.bid-chart-members {
+  display: flex;
+  position: relative;
+}
+.bid-chart-member {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 156px;
+  min-width: 0;
+  padding: 0 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.bid-chart-member[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.bid-chart-member:focus-visible,
+.bid-chart-scroll:focus-visible {
+  outline: 2px solid var(--chart-own-bids);
+  outline-offset: -2px;
+}
+.bid-chart-bars {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 12px;
+  height: 280px;
+  width: 100%;
+}
+.bid-chart-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  position: relative;
+  width: 52px;
+}
+.bid-chart-bar-total {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bid-chart-segment {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  overflow: hidden;
+}
+.bid-chart-member-name,
+.bid-chart-member-team {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.bid-chart-member-name {
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bid-chart-member-team {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bid-chart-x-title {
+  margin: 10px 0 20px 72px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.bid-chart-detail {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.bid-chart-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+.bid-chart-detail-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bid-chart-detail dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0 0;
+}
+.bid-chart-detail dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 7px 0 0 17px;
+  font-variant-numeric: tabular-nums;
+}
+.bid-chart-detail dd strong {
+  font-size: 20px;
+}
+.bid-chart-detail dd span {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .bid-interview-chart {
+    padding: 0 16px 16px;
+  }
+  .bid-chart-detail dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

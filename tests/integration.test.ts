@@ -1580,17 +1580,17 @@ check(
         assert.equal(rows[0].ownerId, ids.userA);
       }
       await userA.agent.get('/api/bids?date=2026-11-18&usesBidder=invalid').expect(400);
-      for (const [startsAt, status] of [
-        ['2026-11-18T04:59:00Z', 'COMPLETED'],
-        ['2026-11-18T05:00:00Z', 'COMPLETED'],
-        ['2026-11-19T04:59:00Z', 'FAILED'],
-        ['2026-11-18T15:00:00Z', 'CANCELLED'],
-        ['2026-11-19T05:00:00Z', 'SCHEDULED'],
+      for (const [startsAt, status, candidateId] of [
+        ['2026-11-18T04:59:00Z', 'COMPLETED', null],
+        ['2026-11-18T05:00:00Z', 'COMPLETED', null],
+        ['2026-11-19T04:59:00Z', 'FAILED', ids.candidates[0]],
+        ['2026-11-18T15:00:00Z', 'CANCELLED', ids.candidates[0]],
+        ['2026-11-19T05:00:00Z', 'SCHEDULED', null],
       ]) {
         interviewIds.push(
           (
             await post(userA, '/api/interviews', {
-              ...interviewData(null, ids.userA),
+              ...interviewData(candidateId, ids.userA),
               profileId,
               startsAt,
               status,
@@ -1653,6 +1653,8 @@ check(
         assert.deepEqual(result.body.ownerAvatars, { [ids.userA]: gifData });
         assert.equal(result.body.profiles[0].usesBidder, true);
         assert.equal(result.body.profiles[0].bids, 20);
+        assert.equal(result.body.profiles[0].selfInterviews, 1);
+        assert.equal(result.body.profiles[0].candidateInterviews, 1);
         assert.equal('bidderGroups' in result.body, false);
       }
       for (const period of ['day', 'week', 'month']) {

@@ -369,7 +369,7 @@ export function BidsPage() {
         showBidderFilter={reportOnly}
         initialPeriod="day"
         title="Bid & interview counts"
-        layout="tree"
+        layout="chart"
       />
     </div>
   );

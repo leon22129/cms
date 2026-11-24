@@ -12,6 +12,7 @@ import { ProfileOwnerTree } from './ProfileOwnerTree';
 import { BidderBadge, BidderFilter } from './BidderStatus';
 import { BidInterviewRate } from './BidInterviewRate';
 import { ProfileAnalyticsTiles } from './ProfileAnalyticsTiles';
+import { BidInterviewChart } from './BidInterviewChart';
 import './profiles.css';
 
 export function ProfileAnalyticsPanel({
@@ -25,7 +26,7 @@ export function ProfileAnalyticsPanel({
   profileId?: string;
   showScope?: boolean;
   title?: string;
-  layout?: 'table' | 'tree' | 'tiles';
+  layout?: 'table' | 'tree' | 'tiles' | 'chart';
   initialPeriod?: AnalyticsPeriod;
   showBidderFilter?: boolean;
 }) {
@@ -45,6 +46,7 @@ export function ProfileAnalyticsPanel({
   };
   const [params] = useSearchParams();
   const [period, setPeriod] = useState<keyof typeof presets>(initialPeriod);
+  const [interviewScale, setInterviewScale] = useState(20);
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const { from, to } = range ?? presets[period];
   const { data: options } = useData<Options>('/options');
@@ -113,6 +115,12 @@ export function ProfileAnalyticsPanel({
         <ErrorState message={error} retry={retry} />
       ) : !data?.profiles.length ? (
         <Empty title="No profiles to show" description="No profiles match the current selection." />
+      ) : layout === 'chart' ? (
+        <BidInterviewChart
+          data={data}
+          interviewScale={interviewScale}
+          onInterviewScaleChange={setInterviewScale}
+        />
       ) : layout === 'tiles' ? (
         <ProfileAnalyticsTiles data={data} />
       ) : layout === 'tree' ? (

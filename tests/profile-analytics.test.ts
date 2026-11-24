@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProfileAnalytics, metrics } from '../shared/profile-analytics';
+import { buildMemberAnalytics, buildProfileAnalytics, metrics } from '../shared/profile-analytics';
 const profiles = [
   {
     id: 'a',
@@ -97,4 +97,51 @@ test('profile analytics combine activity across bidder settings without changing
     assert.equal(result.profiles[0].usesBidder, true);
     assert.equal(changed.profiles[0].usesBidder, false);
   }
+});
+
+test('member chart combines profiles by owner ID and splits sources within inclusive dates', () => {
+  const report = buildProfileAnalytics(
+    profiles.map((profile) => ({ ...profile, ownerName: 'Same member name' })),
+    [
+      { profileId: 'a', date: '2026-12-30', bids: 999, interviews: 999, handler: 'MEMBER' },
+      { profileId: 'a', date: '2026-12-31', bids: 30, interviews: 1, handler: 'MEMBER' },
+      { profileId: 'empty', date: '2027-01-01', bids: 10, interviews: 3, handler: 'CANDIDATE' },
+      { profileId: 'a', date: '2027-01-02', bids: 999, interviews: 999, handler: 'CANDIDATE' },
+      { profileId: 'hidden', date: '2027-01-01', bids: 999, interviews: 999, handler: 'MEMBER' },
+    ],
+    '2026-12-31',
+    '2027-01-01',
+    'day',
+  );
+  const members = buildMemberAnalytics(report.profiles);
+  assert.equal(members.length, 2);
+  assert.deepEqual(members[0], {
+    id: 'owner-a',
+    name: 'Same member name',
+    adminName: 'Team',
+    bids: 40,
+    ownBids: 10,
+    bidderBids: 30,
+    interviews: 4,
+    selfInterviews: 1,
+    candidateInterviews: 3,
+  });
+  assert.deepEqual(members[1], {
+    id: 'owner-b',
+    name: 'Same member name',
+    adminName: 'Team',
+    bids: 0,
+    ownBids: 0,
+    bidderBids: 0,
+    interviews: 0,
+    selfInterviews: 0,
+    candidateInterviews: 0,
+  });
+  const reclassified = buildMemberAnalytics(
+    report.profiles.map((profile) => ({ ...profile, usesBidder: false })),
+  );
+  assert.equal(reclassified[0].ownBids, 40);
+  assert.equal(reclassified[0].bidderBids, 0);
+  assert.equal(reclassified[0].selfInterviews, 1);
+  assert.equal(reclassified[0].candidateInterviews, 3);
 });

@@ -21,11 +21,25 @@ export interface AnalyticsFact {
   date: string;
   bids: number;
   interviews: number;
+  handler?: 'CANDIDATE' | 'MEMBER' | null;
+}
+export interface InterviewBreakdown {
+  selfInterviews: number;
+  candidateInterviews: number;
+}
+export interface MemberAnalytics extends InterviewBreakdown {
+  id: string;
+  name: string;
+  adminName: string;
+  bids: number;
+  interviews: number;
+  ownBids: number;
+  bidderBids: number;
 }
 export interface ProfileAnalytics {
   totals: ProfileMetrics;
   ownerAvatars: Record<string, string>;
-  profiles: (AnalyticsProfile & ProfileMetrics)[];
+  profiles: (AnalyticsProfile & ProfileMetrics & InterviewBreakdown)[];
   series: (ProfileMetrics & { period: string })[];
   breakdown: (ProfileMetrics & { period: string; profileId: string })[];
   unlinkedInterviews: number;
@@ -52,7 +66,19 @@ export function buildProfileAnalytics(
   const byProfile = new Map(
     profiles.map(({ id, name, ownerId, ownerName, adminId, adminName, usesBidder }) => [
       id,
-      { id, name, ownerId, ownerName, adminId, adminName, usesBidder, bids: 0, interviews: 0 },
+      {
+        id,
+        name,
+        ownerId,
+        ownerName,
+        adminId,
+        adminName,
+        usesBidder,
+        bids: 0,
+        interviews: 0,
+        selfInterviews: 0,
+        candidateInterviews: 0,
+      },
     ]),
   );
   const byPeriod = new Map<string, { bids: number; interviews: number }>();
@@ -70,6 +96,8 @@ export function buildProfileAnalytics(
   for (const fact of facts) {
     const profile = byProfile.get(fact.profileId);
     if (!profile || fact.date < from || fact.date > to) continue;
+    if (fact.handler === 'MEMBER') profile.selfInterviews += Number(fact.interviews);
+    else profile.candidateInterviews += Number(fact.interviews);
     const start = periodStart(fact.date, period);
     const bucket = byPeriod.get(start)!;
     const key = `${start}:${fact.profileId}`;
@@ -99,4 +127,30 @@ export function buildProfileAnalytics(
       .map((p) => ({ ...p, ...metrics(p.bids, p.interviews) })),
     unlinkedInterviews: 0,
   };
+}
+
+export function buildMemberAnalytics(profiles: ProfileAnalytics['profiles']): MemberAnalytics[] {
+  const members = new Map<string, MemberAnalytics>();
+  for (const profile of profiles) {
+    const member = members.get(profile.ownerId) ?? {
+      id: profile.ownerId,
+      name: profile.ownerName,
+      adminName: profile.adminName,
+      bids: 0,
+      interviews: 0,
+      ownBids: 0,
+      bidderBids: 0,
+      selfInterviews: 0,
+      candidateInterviews: 0,
+    };
+    member.bids += profile.bids;
+    member.interviews += profile.interviews;
+    member[profile.usesBidder ? 'bidderBids' : 'ownBids'] += profile.bids;
+    member.selfInterviews += profile.selfInterviews;
+    member.candidateInterviews += profile.candidateInterviews;
+    members.set(member.id, member);
+  }
+  return [...members.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
 }

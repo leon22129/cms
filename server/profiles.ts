@@ -254,12 +254,12 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
   const until = dayBoundary(addDays(filters.to, 1), filters.timeZone);
   const facts = (
     await pool.query<AnalyticsFact>(
-      `SELECT profile_id AS "profileId",to_char(bid_date,'YYYY-MM-DD') AS date,count AS bids,0 AS interviews
+      `SELECT profile_id AS "profileId",to_char(bid_date,'YYYY-MM-DD') AS date,count AS bids,0 AS interviews,NULL::text AS handler
     FROM profile_bids WHERE profile_id=ANY($1::uuid[]) AND bid_date BETWEEN $2::date AND $3::date
     UNION ALL
-    SELECT profile_id AS "profileId",to_char(starts_at AT TIME ZONE $4,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews
+    SELECT profile_id AS "profileId",to_char(starts_at AT TIME ZONE $4,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews,handler
     FROM interviews WHERE profile_id=ANY($1::uuid[]) AND starts_at >= $5::timestamptz AND starts_at < $6::timestamptz AND status<>'CANCELLED'
-    GROUP BY profile_id,date`,
+    GROUP BY profile_id,date,handler`,
       [visible.map((p) => p.id), filters.from, filters.to, filters.timeZone, from, until],
     )
   ).rows;
