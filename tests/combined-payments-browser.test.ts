@@ -235,7 +235,63 @@ test(
           1,
         );
       }
+      const financeSession = await (await finance.request.get(`${origin}/api/auth/session`)).json();
+      const outsideRequestId = crypto.randomUUID();
+      const outsideRequest = await finance.request.post(`${origin}/api/bid-payment-requests`, {
+        headers: { 'X-CSRF-Token': financeSession.csrfToken },
+        data: {
+          requestId: outsideRequestId,
+          amount: '900',
+          currency: 'USDT',
+          network: 'TRC20',
+          walletAddress: 'OtherGroupWallet',
+          reason: 'Other group payment',
+        },
+      });
+      assert.equal(outsideRequest.status(), 201);
+      const outsideProcessed = await finance.request.post(
+        `${origin}/api/financial/bid-payment-requests/${outsideRequestId}/process`,
+        {
+          headers: { 'X-CSRF-Token': financeSession.csrfToken },
+          data: { transactionReference: 'other-group-reference' },
+        },
+      );
+      assert.equal(outsideProcessed.status(), 201);
+
       const admin = (await login('maya@workspace.local')).page;
+      await admin.goto(`${origin}/financial`);
+      const groupHistory = admin.getByRole('table', { name: 'Group payment history', exact: true });
+      await expect(groupHistory.locator('tbody tr')).toHaveCount(2);
+      await expect(groupHistory).toContainText('Nora Williams');
+      await expect(groupHistory).toContainText('Eli Bennett');
+      await expect(groupHistory).toContainText('210.2 USDC');
+      await expect(groupHistory).not.toContainText('Other group payment');
+      await expect(admin.getByRole('region', { name: /^Bid payment reminders/ })).toHaveCount(0);
+      const groupSection = admin.getByRole('region', {
+        name: 'Group payment history',
+        exact: true,
+      });
+      await groupSection.getByRole('textbox').fill('Eli Bennett');
+      await expect(groupHistory.locator('tbody tr')).toHaveCount(1);
+      await expect(groupHistory).toContainText('210.2 USDC');
+      await groupSection.getByRole('textbox').fill('');
+      await admin.setViewportSize({ width: 390, height: 900 });
+      await expect(groupHistory).toBeVisible();
+      assert.equal(
+        await admin.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+        false,
+      );
+      await admin.screenshot({
+        path: '.tmp/financial/admin-group-history-mobile.png',
+        fullPage: true,
+        animations: 'disabled',
+      });
+      await admin.setViewportSize({ width: 1440, height: 1000 });
+      await admin.screenshot({
+        path: '.tmp/financial/admin-group-history.png',
+        fullPage: true,
+        animations: 'disabled',
+      });
       for (const page of [requester, admin]) {
         const session = await (await page.request.get(`${origin}/api/auth/session`)).json();
         const created = await page.request.post(`${origin}/api/bid-payment-requests`, {
@@ -280,6 +336,28 @@ test(
           0,
         );
       }
+      const designated = await root.page.request.put(`${origin}/api/financial-member`, {
+        headers: { 'X-CSRF-Token': root.csrf },
+        data: { memberId: ids.adminA, expectedMemberId: ids.userB },
+      });
+      assert.equal(designated.status(), 200);
+      await admin.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(
+        admin
+          .getByRole('table', { name: 'Bid payment transactions', exact: true })
+          .locator('tbody tr'),
+      ).toHaveCount(3);
+      const revoked = await root.page.request.put(`${origin}/api/financial-member`, {
+        headers: { 'X-CSRF-Token': root.csrf },
+        data: { memberId: null, expectedMemberId: ids.adminA },
+      });
+      assert.equal(revoked.status(), 200);
+      await admin.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(groupHistory.locator('tbody tr')).toHaveCount(2);
+      await expect(
+        admin.getByRole('table', { name: 'Bid payment transactions', exact: true }),
+      ).toHaveCount(0);
+      await expect(admin.locator('.main-content')).not.toContainText('other-group-reference');
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

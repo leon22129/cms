@@ -9,7 +9,12 @@ import { spawn } from 'node:child_process';
 import pg from 'pg';
 import supertest from 'supertest';
 import type { Express } from 'express';
-import type { CandidateWithInterviewCounts, DashboardActivity, Job } from '../shared/types';
+import type {
+  BidPaymentTransaction,
+  CandidateWithInterviewCounts,
+  DashboardActivity,
+  Job,
+} from '../shared/types';
 import { dateInZone } from '../shared/time';
 import type { seedDemo as seedType } from '../server/demo-data';
 import { gifData, largeSvgData } from './helpers/image-fixtures';
@@ -172,7 +177,9 @@ check(
     try {
       for (const login of [adminA, userA, userA2, userB]) {
         await login.agent.get('/api/financial/bid-payment-requests').expect(403);
-        await login.agent.get('/api/financial/bid-payment-transactions').expect(403);
+        await login.agent
+          .get('/api/financial/bid-payment-transactions')
+          .expect(login === adminA ? 200 : 403);
         await assign(login, ids.userB, null).expect(403);
       }
       await assign(root, ids.root, null).expect(400);
@@ -311,7 +318,10 @@ check(
       );
       await assign(root, null, ids.adminA).expect(200);
       await adminA.agent.get('/api/financial/bid-payment-requests').expect(403);
-      await adminA.agent.get('/api/financial/bid-payment-transactions').expect(403);
+      assert.equal(
+        (await adminA.agent.get('/api/financial/bid-payment-transactions').expect(200)).body.length,
+        2,
+      );
       assert.equal(
         (await root.agent.get('/api/financial/bid-payment-transactions')).body.length,
         2,
@@ -681,6 +691,142 @@ check(
       ]);
       await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
       if (temporaryMember) await db.query('DELETE FROM users WHERE id=$1', [temporaryMember]);
+    }
+  },
+);
+
+check(
+  'admin bid payment history is restricted to their current group and visible member amounts',
+  async () => {
+    const requestIds: string[] = [];
+    const otherAdmin = await signIn('oliver@workspace.local');
+    const path = '/api/financial/bid-payment-transactions';
+    const history = async (login: Login, query = '') =>
+      (await login.agent.get(`${path}${query}`).expect(200)).body as BidPaymentTransaction[];
+    const create = async (login: Login, overrides: object = {}) => {
+      const requestId = crypto.randomUUID();
+      requestIds.push(requestId);
+      await post(login, '/api/bid-payment-requests', {
+        requestId,
+        amount: '10.100000000000000001',
+        currency: 'USDT',
+        network: 'TRC20',
+        walletAddress: 'GroupHistoryWallet',
+        reason: 'Group payment history',
+        ...overrides,
+      }).expect(201);
+      return requestId;
+    };
+    const originalName = (await db.query('SELECT name FROM users WHERE id=$1', [ids.userA])).rows[0]
+      .name;
+    try {
+      await put(root, '/api/financial-member', {
+        memberId: ids.userB,
+        expectedMemberId: null,
+      }).expect(200);
+      const combined = await create(userA, { members: [{ memberId: ids.userA2, amount: '20.2' }] });
+      const own = await create(adminA, { reason: 'Admin own payment' });
+      const outside = await create(userB, { reason: 'Other group payment', amount: '900' });
+      for (const id of [combined, own, outside])
+        await post(userB, `/api/financial/bid-payment-requests/${id}/process`, {
+          transactionReference: `reference-${id}`,
+        }).expect(201);
+      const pending = await create(userA, { reason: 'Pending group payment' });
+      const denied = await create(userA, { reason: 'Denied group payment' });
+      await post(userB, `/api/financial/bid-payment-requests/${denied}/reject`, {
+        note: 'Please correct the request',
+      }).expect(201);
+
+      await supertest(app).get(path).expect(401);
+      for (const login of [userA, userA2]) await login.agent.get(path).expect(403);
+      const rows = await history(adminA);
+      assert.equal(rows.length, 3);
+      assert.deepEqual(
+        new Set(rows.map((row) => row.memberId)),
+        new Set([ids.adminA, ids.userA, ids.userA2]),
+      );
+      assert.ok(
+        rows.every((row) => row.status === 'PROCESSED' && row.processedAt && row.transactionId),
+      );
+      const combinedRows = rows.filter((row) => row.id === combined);
+      assert.equal(combinedRows.length, 2);
+      assert.deepEqual(
+        combinedRows.map((row) => row.amount),
+        ['10.100000000000000001', '20.200000000000000000'],
+      );
+      assert.ok(
+        combinedRows.every(
+          (row) => row.requestAmount === '30.300000000000000001' && row.allocations.length === 2,
+        ),
+      );
+      assert.deepEqual(await history(adminA, `?adminId=${ids.adminB}&ownerId=${ids.userB}`), rows);
+      assert.deepEqual(
+        (await history(otherAdmin)).map((row) => row.id),
+        [outside],
+      );
+      for (const login of [root, userB]) assert.equal((await history(login)).length, 4);
+      await adminA.agent.get('/api/financial/bid-payment-requests').expect(403);
+      await post(adminA, `/api/financial/bid-payment-requests/${pending}/process`, {}).expect(403);
+      await post(adminA, `/api/financial/bid-payment-requests/${pending}/reject`, {
+        note: 'Unauthorized',
+      }).expect(403);
+
+      await db.query("UPDATE users SET name='Renamed group member' WHERE id=$1", [ids.userA]);
+      assert.equal(
+        (await history(adminA)).find((row) => row.memberId === ids.userA)!.memberName,
+        originalName,
+      );
+
+      // Transfers change access to each member's payment, including nested amounts.
+      await db.query('UPDATE users SET admin_id=$1 WHERE id=$2', [ids.adminB, ids.userA2]);
+      const groupA = await history(adminA);
+      const groupB = await history(otherAdmin);
+      assert.equal(groupA.length, 2);
+      assert.equal(groupB.length, 2);
+      const visibleA = groupA.find((row) => row.id === combined)!;
+      const visibleB = groupB.find((row) => row.id === combined)!;
+      assert.equal(visibleA.requestAmount, '10.100000000000000001');
+      assert.equal(visibleB.requestAmount, '20.200000000000000000');
+      assert.deepEqual(
+        visibleA.allocations.map((row) => row.memberId),
+        [ids.userA],
+      );
+      assert.deepEqual(
+        visibleB.allocations.map((row) => row.memberId),
+        [ids.userA2],
+      );
+      assert.ok(groupA.every((row) => row.memberId !== ids.userA2 && row.memberId !== ids.userB));
+      assert.ok(groupB.every((row) => row.memberId !== ids.userA && row.memberId !== ids.adminA));
+      assert.ok(
+        (await history(root))
+          .filter((row) => row.id === combined)
+          .every((row) => row.allocations.length === 2),
+      );
+
+      // An admin designated as finance keeps global history only while designated.
+      await put(root, '/api/financial-member', {
+        memberId: ids.adminA,
+        expectedMemberId: ids.userB,
+      }).expect(200);
+      assert.equal((await history(adminA)).length, 4);
+      await userB.agent.get(path).expect(403);
+      await put(root, '/api/financial-member', {
+        memberId: null,
+        expectedMemberId: ids.adminA,
+      }).expect(200);
+      assert.deepEqual(await history(adminA), groupA);
+      assert.equal((await history(root)).length, 4);
+    } finally {
+      await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
+      await db.query('UPDATE users SET admin_id=$1 WHERE id=$2', [ids.adminA, ids.userA2]);
+      await db.query('UPDATE users SET name=$1 WHERE id=$2', [originalName, ids.userA]);
+      await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
+        requestIds,
+      ]);
+      await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
+        requestIds,
+      ]);
+      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
     }
   },
 );

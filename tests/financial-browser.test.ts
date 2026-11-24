@@ -110,10 +110,10 @@ test(
       ).toBeVisible();
 
       const requester = await login('maya@workspace.local');
-      const privilegedReads: string[] = [];
+      const reminderReads: string[] = [];
       requester.on('request', (request) => {
-        if (new URL(request.url()).pathname.startsWith('/api/financial/'))
-          privilegedReads.push(request.url());
+        if (new URL(request.url()).pathname === '/api/financial/bid-payment-requests')
+          reminderReads.push(request.url());
       });
       await go(requester, 'Bids');
       await expect(
@@ -175,12 +175,12 @@ test(
       await expect(requester).toHaveURL(`${origin}/financial`);
       await expect(own).toContainText('Bid credits for November 20');
       await expect(
-        requester.getByRole('heading', { name: 'Bid payment transactions', exact: true }),
-      ).toHaveCount(0);
-      assert.deepEqual(privilegedReads, []);
+        requester.getByRole('heading', { name: 'Group payment history', exact: true }),
+      ).toBeVisible();
+      assert.deepEqual(reminderReads, []);
       assert.equal(
         (await requester.request.get(`${origin}/api/financial/bid-payment-transactions`)).status(),
-        403,
+        200,
       );
 
       await go(root, 'Bids');

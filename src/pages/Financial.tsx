@@ -11,6 +11,7 @@ export function FinancialPage() {
   const { user } = useAuth();
   const canViewTransactions = canViewFinancial(user);
   const canReviewRequests = canViewTransactions && user?.isFinancial === true;
+  const groupOnly = user?.role === 'ADMIN' && !user.isFinancial;
   const canRequest = user?.role === 'ADMIN' || user?.role === 'USER';
   return (
     <>
@@ -19,24 +20,29 @@ export function FinancialPage() {
         description={
           canReviewRequests
             ? 'Review payment requests, reminders, and transactions across all teams.'
-            : canViewTransactions
-              ? 'Review bid payment transactions across all teams.'
-              : 'Request bid payments and track their status.'
+            : groupOnly
+              ? 'Request bid payments and review payment history for your group.'
+              : canViewTransactions
+                ? 'Review bid payment transactions across all teams.'
+                : 'Request bid payments and track their status.'
         }
       />
       {canReviewRequests && <BidPaymentReminders />}
       {canRequest && <MyBidPaymentRequests key={user.id} />}
-      {canViewTransactions && <FinancialTransactions />}
+      {canViewTransactions && (
+        <FinancialTransactions key={`${user!.id}:${groupOnly}`} groupOnly={groupOnly} />
+      )}
     </>
   );
 }
 
-function FinancialTransactions() {
+function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
   const { data, loading, error, retry } = useBidPayments<BidPaymentTransaction>(
     '/financial/bid-payment-transactions',
   );
   const [search, setSearch] = useState('');
   const timeZone = useTimeZone();
+  const title = groupOnly ? 'Group payment history' : 'Bid payment transactions';
   const rows = data?.filter((payment) =>
     [
       payment.requesterName,
@@ -57,11 +63,19 @@ function FinancialTransactions() {
   );
   return (
     <>
-      <section className="panel financial-transactions" id="bid-payment-transactions">
+      <section
+        className="panel financial-transactions"
+        id="bid-payment-transactions"
+        aria-labelledby="bid-payment-transactions-title"
+      >
         <div className="panel-heading">
           <div>
-            <h2>Bid payment transactions</h2>
-            <p>Each record preserves the request, payment details, and processing history.</p>
+            <h2 id="bid-payment-transactions-title">{title}</h2>
+            <p>
+              {groupOnly
+                ? 'Processed bid payments for you and your group members.'
+                : 'Each record preserves the request, payment details, and processing history.'}
+            </p>
           </div>
         </div>
         <div className="table-toolbar">
@@ -77,12 +91,14 @@ function FinancialTransactions() {
             description={
               search
                 ? 'Try another name, wallet address, or reference.'
-                : 'Processed bid payments will appear here.'
+                : groupOnly
+                  ? 'Processed payments for your group will appear here.'
+                  : 'Processed bid payments will appear here.'
             }
           />
         ) : (
           <div className="table-scroll">
-            <table className="data-table financial-table" aria-label="Bid payment transactions">
+            <table className="data-table financial-table" aria-label={title}>
               <thead>
                 <tr>
                   <th>Member</th>

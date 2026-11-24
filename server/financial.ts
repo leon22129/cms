@@ -17,6 +17,7 @@ import {
 
 const paymentColumns = (
   amount = 'r.amount',
+  allocationScope = 'TRUE',
 ) => `r.id,r.version,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
   r.requester_email AS "requesterEmail",r.reason,r.wallet_address AS "walletAddress",${amount}::text AS amount,
   r.currency,r.network,r.created_at AS "createdAt",
@@ -26,7 +27,7 @@ const paymentColumns = (
   d.denied_at AS "deniedAt",d.note AS "denialNote",
   (SELECT jsonb_agg(jsonb_build_object('id',a.id,'memberId',a.member_id,'memberName',a.member_name,
     'memberEmail',a.member_email,'amount',a.amount::text) ORDER BY a.position)
-   FROM bid_payment_allocations a WHERE a.request_id=r.id) AS allocations`;
+   FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope}) AS allocations`;
 
 // A combined request appears once in the queue and personal request history.
 const paymentSelect = `SELECT ${paymentColumns()} FROM bid_payment_requests r
@@ -36,11 +37,20 @@ const paymentSelect = `SELECT ${paymentColumns()} FROM bid_payment_requests r
   ) t ON TRUE
   LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
 
-const transactionSelect = `SELECT ${paymentColumns('a.amount')},r.amount::text AS "requestAmount",
+const teamAllocationScope = 'a.member_id IN (SELECT id FROM users WHERE id=$1 OR admin_id=$1)';
+function transactionSelect(groupOnly: boolean) {
+  const allocationScope = groupOnly ? teamAllocationScope : 'TRUE';
+  // A member may move teams after a combined payment. Apply the same scope to
+  // the rows, breakdown and total so an admin cannot see another team's shares.
+  const requestAmount = groupOnly
+    ? `(SELECT sum(a.amount) FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope})`
+    : 'r.amount';
+  return `SELECT ${paymentColumns('a.amount', allocationScope)},${requestAmount}::text AS "requestAmount",
   a.member_id AS "memberId",a.member_name AS "memberName",a.member_email AS "memberEmail"
   FROM bid_payment_transactions t JOIN bid_payment_requests r ON r.id=t.request_id
   JOIN bid_payment_allocations a ON a.id=t.allocation_id
-  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
+  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id WHERE ${allocationScope}`;
+}
 
 async function processorName(client: PoolClient, userId: string) {
   // Lock the designation so a stale browser cannot race finance reassignment.
@@ -168,7 +178,7 @@ function requireFinancial(actor: User) {
   if (!canViewFinancial(actor))
     throw new HttpError(
       403,
-      'Financial access is restricted to super admins and the designated finance member.',
+      'Payment history is available to admins, super admins and the designated finance member.',
     );
 }
 
@@ -359,11 +369,14 @@ financialRoutes.get('/financial/bid-payment-requests', async (req, res) => {
 });
 
 financialRoutes.get('/financial/bid-payment-transactions', async (req, res) => {
-  requireFinancial(req.actor!);
+  const actor = req.actor!;
+  requireFinancial(actor);
+  const groupOnly = actor.role === 'ADMIN' && !actor.isFinancial;
   res.json(
     (
       await pool.query<BidPaymentTransaction>(
-        `${transactionSelect} ORDER BY t.processed_at DESC,t.request_id,a.position`,
+        `${transactionSelect(groupOnly)} ORDER BY t.processed_at DESC,t.request_id,a.position`,
+        groupOnly ? [actor.id] : [],
       )
     ).rows,
   );

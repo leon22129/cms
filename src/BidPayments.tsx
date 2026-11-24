@@ -16,6 +16,7 @@ import type { BidPaymentMember, BidPaymentRequest } from '../shared/types';
 import { paymentAmount, paymentAmountPattern, sumPaymentAmounts } from '../shared/financial';
 import { formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
+import { copyText } from './clipboard';
 import { useAuth, useData, useTimeZone, useToast } from './hooks';
 import { Empty, ErrorState, Field, FormFooter, Loading, Modal, submitHandler } from './components';
 import './financial.css';
@@ -48,9 +49,9 @@ function CopyWalletButton({ payment }: { payment: BidPaymentRequest }) {
       className="icon-button"
       title="Copy wallet address"
       aria-label={`Copy wallet address for ${payment.requesterName}`}
-      onClick={async () => {
+      onClick={async (event) => {
         try {
-          await navigator.clipboard.writeText(payment.walletAddress);
+          await copyText(payment.walletAddress, event.currentTarget);
           toast('Wallet address copied.');
         } catch {
           toast('Could not copy. Select the wallet address to copy it.', 'error');
