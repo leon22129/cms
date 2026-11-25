@@ -46,7 +46,7 @@ function AssetAssignee({
   jobs,
 }: {
   laptop?: LaptopAssignee;
-  jobs: Pick<CompanyLaptop, 'jobOwnerName' | 'jobOwnerRole'>[];
+  jobs: Pick<CompanyLaptop, 'jobId' | 'jobOwnerName' | 'jobOwnerRole'>[];
 }) {
   const kind = laptop?.memberId ? 'Member' : laptop?.candidateId ? 'Candidate' : null;
   const name =
@@ -56,7 +56,9 @@ function AssetAssignee({
   const photo = kind === 'Member' ? laptop?.memberAvatar : laptop?.candidatePhoto;
   const owners = [
     ...new Map(
-      jobs.map((job) => [jobOwnerLabel(job.jobOwnerName, job.jobOwnerRole), job]),
+      jobs
+        .filter((job) => job.jobId)
+        .map((job) => [jobOwnerLabel(job.jobOwnerName, job.jobOwnerRole), job]),
     ).values(),
   ];
   return (
@@ -218,7 +220,7 @@ function LaptopForm({
                   jobId: jobId || null,
                 }
               : {
-                  jobId,
+                  jobId: jobId || null,
                   personalLaptopId: personalLaptopId || null,
                   setupDate: setupDate || null,
                 }),
@@ -301,14 +303,9 @@ function LaptopForm({
               )}
             </>
           )}
-          <Field label={kind === 'personal' ? 'Job (using personal laptop)' : 'Job *'}>
-            <select
-              aria-label="Job"
-              required={kind === 'company'}
-              value={jobId}
-              onChange={(e) => setJobId(e.target.value)}
-            >
-              <option value="">{kind === 'personal' ? 'No direct job' : 'Select a job'}</option>
+          <Field label={kind === 'personal' ? 'Job (using personal laptop)' : 'Job'}>
+            <select aria-label="Job" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+              <option value="">{kind === 'personal' ? 'No direct job' : 'No job assigned'}</option>
               {jobId && !jobs.some((job) => job.id === jobId) && (
                 <option value={jobId} disabled>
                   Previous job unavailable — choose another
@@ -403,6 +400,18 @@ export function AssetsPage() {
         }
       />
       {brokers && !error && (
+        <dl className="asset-total-grid" aria-label="Total laptops">
+          <div className="stat-card">
+            <dt>Personal laptops</dt>
+            <dd>{brokers.reduce((total, broker) => total + broker.personalLaptops.length, 0)}</dd>
+          </div>
+          <div className="stat-card">
+            <dt>Company laptops</dt>
+            <dd>{brokers.reduce((total, broker) => total + broker.companyLaptops.length, 0)}</dd>
+          </div>
+        </dl>
+      )}
+      {brokers && !error && (
         <AssetPaymentReminders
           brokers={brokers}
           today={today}
@@ -446,7 +455,17 @@ export function AssetsPage() {
               <article className="panel asset-broker" key={broker.id} data-broker-id={broker.id}>
                 <header className="asset-broker-heading">
                   <div>
-                    <h2>{broker.name}</h2>
+                    <div className="asset-broker-title">
+                      <h2>{broker.name}</h2>
+                      <div className="asset-broker-counts">
+                        <span>
+                          Personal laptops: <strong>{broker.personalLaptops.length}</strong>
+                        </span>
+                        <span>
+                          Company laptops: <strong>{broker.companyLaptops.length}</strong>
+                        </span>
+                      </div>
+                    </div>
                     <p>
                       <MapPin size={14} aria-hidden="true" />
                       {broker.location || 'Location not added'}
@@ -580,11 +599,15 @@ export function AssetsPage() {
                             </p>
                           )}
                           <p className="asset-company">
-                            <AssetJob
-                              company={laptop.company}
-                              role={laptop.role}
-                              photo={laptop.jobPhoto}
-                            />
+                            {laptop.jobId ? (
+                              <AssetJob
+                                company={laptop.company}
+                                role={laptop.role}
+                                photo={laptop.jobPhoto}
+                              />
+                            ) : (
+                              <span className="asset-disconnected">No job assigned</span>
+                            )}
                           </p>
                           {laptop.setupDate && (
                             <p className="asset-setup-date">

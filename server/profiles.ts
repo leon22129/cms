@@ -257,8 +257,8 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
       `SELECT profile_id AS "profileId",to_char(bid_date,'YYYY-MM-DD') AS date,count AS bids,0 AS interviews,NULL::text AS handler
     FROM profile_bids WHERE profile_id=ANY($1::uuid[]) AND bid_date BETWEEN $2::date AND $3::date
     UNION ALL
-    SELECT profile_id AS "profileId",to_char(starts_at AT TIME ZONE $4,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews,handler
-    FROM interviews WHERE profile_id=ANY($1::uuid[]) AND starts_at >= $5::timestamptz AND starts_at < $6::timestamptz AND status<>'CANCELLED'
+    SELECT profile_id AS "profileId",to_char(created_at AT TIME ZONE $4,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews,handler
+    FROM interviews WHERE profile_id=ANY($1::uuid[]) AND created_at >= $5::timestamptz AND created_at < $6::timestamptz AND status<>'CANCELLED'
     GROUP BY profile_id,date,handler`,
       [visible.map((p) => p.id), filters.from, filters.to, filters.timeZone, from, until],
     )
@@ -276,8 +276,8 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
     result.unlinkedInterviews = (
       await pool.query(
         `SELECT count(*)::integer AS count FROM interviews i JOIN users o ON o.id=i.owner_id
-      WHERE ${s.where} AND i.profile_id IS NULL AND i.status<>'CANCELLED' AND i.starts_at >= $${s.values.length + 1}::timestamptz
-      AND i.starts_at < $${s.values.length + 2}::timestamptz`,
+      WHERE ${s.where} AND i.profile_id IS NULL AND i.status<>'CANCELLED' AND i.created_at >= $${s.values.length + 1}::timestamptz
+      AND i.created_at < $${s.values.length + 2}::timestamptz`,
         [...s.values, from, until],
       )
     ).rows[0].count;

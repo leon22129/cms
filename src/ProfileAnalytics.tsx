@@ -101,7 +101,7 @@ export function ProfileAnalyticsPanel({
               : `Bid and interview counts from ${from} to ${to}, including both dates.`}
           </p>
           <p>
-            Interviews use their scheduled date in {timeZone}; cancelled interviews are excluded.
+            Interviews use their creation date in {timeZone}; cancelled interviews are excluded.
           </p>
         </div>
       </div>
@@ -263,7 +263,7 @@ export function ProfileAnalyticsPanel({
                 <th scope="col">Bid count</th>
                 <th
                   scope="col"
-                  title={`By scheduled date in ${timeZone}; cancelled interviews are excluded.`}
+                  title={`By creation date in ${timeZone}; cancelled interviews are excluded.`}
                 >
                   Interview count
                 </th>

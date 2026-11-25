@@ -51,9 +51,32 @@
 .bid-payment-breakdown li + li {
   margin-top: 6px;
 }
-.bid-payment-panel,
-.financial-member-setting {
+.bid-payment-panel {
   margin-bottom: 12px;
+}
+.manager-permissions {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.manager-permissions legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.manager-permissions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.manager-permissions input {
+  width: auto;
+}
+.manager-permissions small {
+  color: var(--muted);
+  margin-left: 24px;
 }
 .bid-payment-panel .panel-heading {
   flex-wrap: wrap;
@@ -88,8 +111,7 @@
 .bid-payment-panel.has-pending .text-link {
   color: var(--theme-danger-text, #b42318);
 }
-.bid-payment-panel.has-pending .count-bubble,
-.my-bid-payment-requests .is-pending .badge-pending {
+.bid-payment-panel.has-pending .count-bubble {
   background: #b42318;
   color: #fff;
 }
@@ -241,6 +263,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.bid-payment-request-table .is-pending {
+  --request-text: var(--theme-text, #28332d);
+}
+.bid-payment-request-table .is-processed {
+  --request-text: var(--theme-green-text, #21643c);
+}
+.bid-payment-request-table .is-denied {
+  --request-text: var(--theme-danger-text, #a8231a);
+}
+.bid-payment-request-table tbody td,
+.bid-payment-request-table tbody td code,
+.bid-payment-request-table tbody td time,
+.bid-payment-request-table tbody td .bid-payment-share,
+.bid-payment-request-table tbody td .badge {
+  color: var(--request-text);
+}
 .bid-payment-request-table th:first-child,
 .bid-payment-request-table td:first-child {
   padding-left: 12px;
@@ -273,6 +311,7 @@
   display: inline-flex;
   min-width: 76px;
   justify-content: center;
+  background: transparent;
 }
 .bid-payment-request-actions > .icon-button,
 .bid-payment-request-table .bid-payment-summary-wallet > .icon-button {
@@ -401,21 +440,6 @@
 .bid-payment-denial p {
   margin: 6px 0;
 }
-.financial-member-form {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 0 24px 24px;
-}
-.financial-member-form .field {
-  flex: 1 1 280px;
-  margin: 0;
-  min-width: 0;
-}
-.financial-member-form .form-error {
-  flex-basis: 100%;
-}
 .financial-table {
   width: 100%;
   table-layout: fixed;
@@ -424,6 +448,17 @@
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: top;
+}
+.financial-table .is-processed {
+  --transaction-text: var(--theme-green-text, #21643c);
+}
+.financial-table .is-denied {
+  --transaction-text: var(--theme-danger-text, #a8231a);
+}
+.financial-table tbody td,
+.financial-table tbody td small,
+.financial-table tbody td code {
+  color: var(--transaction-text);
 }
 @media (max-width: 1100px) {
   .bid-payment-list > li {

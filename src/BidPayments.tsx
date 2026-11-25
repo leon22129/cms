@@ -266,10 +266,7 @@ function MyPaymentRequestsTable({
         </thead>
         <tbody>
           {payments.map((payment) => (
-            <tr
-              key={payment.id}
-              className={payment.status === 'PENDING' ? 'is-pending' : undefined}
-            >
+            <tr key={payment.id} className={`is-${payment.status.toLowerCase()}`}>
               <td title={`${payment.requesterName} (${payment.requesterEmail})`}>
                 {payment.requesterName}
               </td>
@@ -885,13 +882,14 @@ export function BidPaymentReminders() {
 
 export function MyBidPaymentRequests() {
   const { data, loading, error, retry } = useBidPayments('/bid-payment-requests');
+  const requests = data?.filter((payment) => payment.status !== 'DENIED');
   const [requesting, setRequesting] = useState(false);
   const [editing, setEditing] = useState<BidPaymentRequest | null>(null);
   const [removing, setRemoving] = useState<BidPaymentRequest | null>(null);
   return (
     <>
       <section
-        className={`panel bid-payment-panel my-bid-payment-requests${data?.some((payment) => payment.status === 'PENDING') ? ' has-pending' : ''}`}
+        className={`panel bid-payment-panel my-bid-payment-requests${requests?.some((payment) => payment.status === 'PENDING') ? ' has-pending' : ''}`}
         aria-labelledby="my-bid-payments-title"
       >
         <div className="panel-heading">
@@ -912,13 +910,13 @@ export function MyBidPaymentRequests() {
           <ErrorState message={error} retry={retry} />
         ) : !data && loading ? (
           <Loading />
-        ) : !data?.length ? (
+        ) : !requests?.length ? (
           <Empty
             title="No payment requests yet"
             description="Add the payment amount, wallet address, and reason to submit a request."
           />
         ) : (
-          <MyPaymentRequestsTable payments={data} onEdit={setEditing} onRemove={setRemoving} />
+          <MyPaymentRequestsTable payments={requests} onEdit={setEditing} onRemove={setRemoving} />
         )}
       </section>
       {requesting && <RequestPaymentForm onClose={() => setRequesting(false)} />}

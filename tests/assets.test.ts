@@ -410,8 +410,8 @@ test(
                 candidatePhoto: photos[data.candidateId] || null,
                 id: laptopId,
                 brokerId,
-                company: job?.company,
-                role: job?.role,
+                company: job?.company || 'No job assigned',
+                role: job?.role || '',
                 jobOwnerName: job?.ownerName || null,
                 jobOwnerRole: job?.ownerRole || null,
                 jobPhoto: photos[data.jobId] || null,
@@ -468,13 +468,14 @@ test(
         await expect(dialog.getByLabel('Connected personal laptop').locator('option')).toHaveText([
           'Not connected',
         ]);
-        await dialog.getByLabel('Job', { exact: true }).selectOption('beacon');
-        await dialog.getByLabel('Used by', { exact: true }).selectOption('member');
-        await dialog.getByLabel('Member', { exact: true }).selectOption('alex');
+        await dialog.getByLabel('Used by', { exact: true }).selectOption('candidate');
+        await dialog.getByLabel('Candidate', { exact: true }).selectOption('sam');
         await dialog.getByRole('button', { name: 'Add company laptop', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         const standalone = tile.locator('[data-company-id]');
-        await expectAssignee(standalone, 'Alex Morgan', 'Member', photos.alex);
+        assert.equal(broker.companyLaptops[0].jobId, null);
+        await expect(standalone).toContainText('No job assigned');
+        await expectAssignee(standalone, 'Sam Taylor', 'Candidate', photos.sam);
         await expectOwnersBelowUser(standalone, []);
         await expect(tile.locator('[data-personal-id]')).toHaveCount(0);
         await expectConnections(tile, []);
@@ -482,9 +483,9 @@ test(
         await standalone
           .getByRole('button', { name: 'Edit company laptop Company-only MacBook', exact: true })
           .click();
-        await expect(dialog.getByLabel('Member', { exact: true })).toHaveValue('alex');
-        await dialog.getByLabel('Used by', { exact: true }).selectOption('candidate');
-        await dialog.getByLabel('Candidate', { exact: true }).selectOption('sam');
+        await expect(dialog.getByLabel('Job', { exact: true })).toHaveValue('');
+        await expect(dialog.getByLabel('Candidate', { exact: true })).toHaveValue('sam');
+        await dialog.getByLabel('Job', { exact: true }).selectOption('beacon');
         await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
         await expect(dialog).toHaveCount(0);
         await page.reload();
@@ -575,7 +576,7 @@ test(
         await expect(dialog.getByLabel('Setup date', { exact: true })).toHaveValue('');
         await dialog.getByLabel('Setup date', { exact: true }).fill('2026-11-23');
         await expect(dialog.getByLabel('Job', { exact: true }).locator('option')).toHaveText([
-          'Select a job',
+          'No job assigned',
           'Acme Systems · Owner: Alex Morgan (Member) · Software Engineer · Profile: Sam Taylor',
           'Beacon Labs · Owner: Incredible (Admin) · Data Engineer · Profile: River Stone',
         ]);

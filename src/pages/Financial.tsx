@@ -12,6 +12,7 @@ export function FinancialPage() {
   const canViewTransactions = canViewFinancial(user);
   const canReviewRequests = canViewTransactions && user?.isFinancial === true;
   const groupOnly = user?.role === 'ADMIN' && !user.isFinancial;
+  const ownOnly = user?.role === 'USER' && !user.isFinancial;
   const canRequest = user?.role === 'ADMIN' || user?.role === 'USER';
   return (
     <>
@@ -24,25 +25,33 @@ export function FinancialPage() {
               ? 'Request bid payments and review payment history for your group.'
               : canViewTransactions
                 ? 'Review bid payment transactions across all teams.'
-                : 'Request bid payments and track their status.'
+                : 'Request bid payments and review your payment history.'
         }
       />
       {canReviewRequests && <BidPaymentReminders />}
       {canRequest && <MyBidPaymentRequests key={user.id} />}
-      {canViewTransactions && (
-        <FinancialTransactions key={`${user!.id}:${groupOnly}`} groupOnly={groupOnly} />
+      {user && (
+        <FinancialTransactions
+          key={`${user.id}:${groupOnly}:${ownOnly}`}
+          groupOnly={groupOnly}
+          ownOnly={ownOnly}
+        />
       )}
     </>
   );
 }
 
-function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
+function FinancialTransactions({ groupOnly, ownOnly }: { groupOnly: boolean; ownOnly: boolean }) {
   const { data, loading, error, retry } = useBidPayments<BidPaymentTransaction>(
     '/financial/bid-payment-transactions',
   );
   const [search, setSearch] = useState('');
   const timeZone = useTimeZone();
-  const title = groupOnly ? 'Group payment history' : 'Bid payment transactions';
+  const title = groupOnly
+    ? 'Group payment history'
+    : ownOnly
+      ? 'My payment history'
+      : 'Bid payment transactions';
   const rows = data?.filter((payment) =>
     [
       payment.requesterName,
@@ -56,6 +65,9 @@ function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
       payment.transactionReference,
       payment.transactionId,
       payment.processedByName,
+      payment.deniedByName,
+      payment.denialNote,
+      payment.status,
     ]
       .join(' ')
       .toLowerCase()
@@ -72,9 +84,11 @@ function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
           <div>
             <h2 id="bid-payment-transactions-title">{title}</h2>
             <p>
-              {groupOnly
-                ? 'Processed bid payments for you and your group members.'
-                : 'Each record preserves the request, payment details, and processing history.'}
+              {ownOnly
+                ? 'Your processed and rejected bid payments.'
+                : groupOnly
+                  ? 'Processed and rejected bid payments for you and your group members.'
+                  : 'Processed and rejected bid payments, including their decision details.'}
             </p>
           </div>
         </div>
@@ -91,9 +105,11 @@ function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
             description={
               search
                 ? 'Try another name, wallet address, or reference.'
-                : groupOnly
-                  ? 'Processed payments for your group will appear here.'
-                  : 'Processed bid payments will appear here.'
+                : ownOnly
+                  ? 'Your processed and rejected payments will appear here.'
+                  : groupOnly
+                    ? 'Processed and rejected payments for your group will appear here.'
+                    : 'Processed and rejected bid payments will appear here.'
             }
           />
         ) : (
@@ -105,13 +121,14 @@ function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
                   <th>Reason</th>
                   <th>Payment</th>
                   <th>Wallet address</th>
-                  <th>Processed</th>
+                  <th>Status</th>
+                  <th>Decided by</th>
                   <th>Transaction</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((payment) => (
-                  <tr key={payment.transactionId}>
+                  <tr key={payment.allocationId} className={`is-${payment.status.toLowerCase()}`}>
                     <td data-label="Member">
                       <strong>{payment.memberName}</strong>
                       <small>{payment.memberEmail}</small>
@@ -127,19 +144,36 @@ function FinancialTransactions({ groupOnly }: { groupOnly: boolean }) {
                     <td data-label="Wallet address">
                       <code>{payment.walletAddress}</code>
                     </td>
-                    <td data-label="Processed">
-                      <strong>{payment.processedByName}</strong>
+                    <td data-label="Status">
+                      <strong>{payment.status === 'DENIED' ? 'Rejected' : 'Processed'}</strong>
+                    </td>
+                    <td data-label="Decided by">
+                      <strong>
+                        {payment.status === 'DENIED'
+                          ? payment.deniedByName
+                          : payment.processedByName}
+                      </strong>
                       <small>
-                        {payment.processedAt &&
-                          formatInZone(payment.processedAt, timeZone, {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          })}
+                        {(payment.status === 'DENIED' ? payment.deniedAt : payment.processedAt) &&
+                          formatInZone(
+                            (payment.status === 'DENIED' ? payment.deniedAt : payment.processedAt)!,
+                            timeZone,
+                            {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            },
+                          )}
                       </small>
                     </td>
                     <td data-label="Transaction">
-                      <code>{payment.transactionReference || 'No reference provided'}</code>
-                      <small>Record: {payment.transactionId}</small>
+                      {payment.status === 'DENIED' ? (
+                        <span>Rejection note: {payment.denialNote}</span>
+                      ) : (
+                        <>
+                          <code>{payment.transactionReference || 'No reference provided'}</code>
+                          <small>Record: {payment.transactionId}</small>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

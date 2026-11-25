@@ -15,7 +15,7 @@ import { addDays, addMonths, dayBoundary, weekStart } from '../shared/time';
 import { pool } from './db';
 
 const defaultSuperAdminId = `(SELECT id FROM users WHERE role='SUPER_ADMIN' ORDER BY created_at LIMIT 1)`;
-export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", COALESCE(u.id=(SELECT member_id FROM financial_settings WHERE id=1),false) AS "isFinancial", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
+export const userColumns = `u.id, u.name, u.email, u.avatar, u.role, u.id IN ${defaultSuperAdminId} AS "isDefaultSuperAdmin", COALESCE(u.id=(SELECT member_id FROM financial_settings WHERE id=1),false) AS "isFinancial", u.is_asset_manager AS "isAssetManager", u.account_status AS "accountStatus", u.admin_id AS "adminId", a.name AS "adminName", u.time_zone AS "timeZone", u.theme, u.calendar_color AS "calendarColor", u.created_at AS "createdAt"`;
 export const candidateSelect = `SELECT c.id, c.name, c.location, c.whatsapp_number AS "whatsappNumber", c.telegram_id AS "telegramId", c.discord_id AS "discordId",
   c.position, c.stacks, c.owner_id AS "ownerId", o.name AS "ownerName", o.avatar AS "ownerAvatar", a.id AS "adminId", a.name AS "adminName",
   c.status, c.job_status AS "jobStatus", c.active, c.working_hours AS "workingHours", c.photo, c.created_at AS "createdAt"

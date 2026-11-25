@@ -991,11 +991,21 @@ export function JobForm({ job, onClose }: { job?: Job; onClose: () => void }) {
     </Modal>
   );
 }
-export function UserForm({ member, onClose }: { member?: User; onClose: () => void }) {
+export function UserForm({
+  member,
+  financeMember,
+  onClose,
+}: {
+  member?: User;
+  financeMember?: User;
+  onClose: () => void;
+}) {
   const { user } = useAuth();
   const { data: options, loading, error } = useData<Options>('/options');
   const op = useSave('users', onClose, member?.id);
   const [avatarProcessing, setAvatarProcessing] = useState(false);
+  const [isFinancial, setFinancial] = useState(member?.isFinancial === true);
+  const [isAssetManager, setAssetManager] = useState(member?.isAssetManager === true);
   const [form, setForm] = useState({
     name: member?.name || '',
     avatar: member?.avatar || '',
@@ -1046,11 +1056,27 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
         <form
           onSubmit={submitHandler(async () => {
             if (avatarProcessing) return;
+            if (
+              member &&
+              (isFinancial !== !!member.isFinancial || isAssetManager !== !!member.isAssetManager) &&
+              typeof member.isAssetManager !== 'boolean'
+            ) {
+              op.setError('The server needs to be restarted before manager access can be changed.');
+              return;
+            }
             await op.save({
               ...form,
               adminId: form.role === 'USER' ? form.adminId : null,
               expectedRole: member?.role,
               replacementOwnerId: promoting ? form.replacementOwnerId || undefined : undefined,
+              ...(member && user!.role === 'SUPER_ADMIN' && isFinancial !== !!member.isFinancial
+                ? { isFinancial, expectedFinanceMemberId: financeMember?.id || null }
+                : {}),
+              ...(member &&
+              user!.role === 'SUPER_ADMIN' &&
+              isAssetManager !== !!member.isAssetManager
+                ? { isAssetManager, expectedAssetManager: !!member.isAssetManager }
+                : {}),
             });
           })}
         >
@@ -1177,6 +1203,35 @@ export function UserForm({ member, onClose }: { member?: User; onClose: () => vo
                 </Field>
               )}
             </div>
+            {member && user!.role === 'SUPER_ADMIN' && (
+              <fieldset className="manager-permissions">
+                <legend>Manager access</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={isFinancial}
+                    onChange={(event) => setFinancial(event.target.checked)}
+                  />
+                  Finance manager
+                </label>
+                <small>
+                  {financeMember && financeMember.id !== member.id && isFinancial
+                    ? `Saving will replace ${financeMember.name} as finance manager.`
+                    : 'One finance manager can review and decide payment requests.'}
+                </small>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={isAssetManager}
+                    onChange={(event) => setAssetManager(event.target.checked)}
+                  />
+                  Asset manager
+                </label>
+                <small>
+                  Asset managers can view and edit assets. Multiple members can be assigned.
+                </small>
+              </fieldset>
+            )}
             {roleChanged && (
               <div className="info-note" role="status">
                 <Info size={17} />

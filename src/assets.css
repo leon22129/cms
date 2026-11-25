@@ -1,3 +1,21 @@
+.asset-total-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 620px;
+  margin: 0 0 20px;
+}
+.asset-total-grid dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.asset-total-grid dd {
+  margin: 8px 0 0;
+  color: var(--theme-text, #344d37);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .asset-payment-reminders {
   margin-bottom: 20px;
 }
@@ -137,6 +155,23 @@
 .asset-broker-heading h2 {
   font-size: 17px;
   overflow-wrap: anywhere;
+}
+.asset-broker-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.asset-broker-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.asset-broker-counts strong {
+  color: var(--theme-text, #344d37);
+  font-variant-numeric: tabular-nums;
 }
 .asset-broker-heading p {
   display: flex;

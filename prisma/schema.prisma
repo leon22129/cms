@@ -11,6 +11,7 @@ model User {
   avatar        String    @default("")
   passwordHash  String    @map("password_hash")
   role          String
+  isAssetManager Boolean  @default(false) @map("is_asset_manager")
   adminId       String?   @map("admin_id") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   accountStatus String    @default("ACTIVE") @map("account_status")
@@ -202,14 +203,14 @@ model CompanyLaptop {
   name             String                 @db.VarChar(160)
   note             String                 @default("") @db.VarChar(5000)
   serialNumber     String                 @default("") @map("serial_number") @db.VarChar(160)
-  jobId            String                 @map("job_id") @db.Uuid
+  jobId            String?                @map("job_id") @db.Uuid
   personalLaptopId String?                @map("personal_laptop_id") @db.Uuid
   memberId         String?                @map("member_id") @db.Uuid
   candidateId      String?                @map("candidate_id") @db.Uuid
   setupDate        DateTime?              @map("setup_date") @db.Date
   createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   broker           AssetBroker            @relation(fields: [brokerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  job              Job                    @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  job              Job?                   @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   personalLaptop   PersonalLaptop?        @relation(fields: [personalLaptopId, brokerId], references: [id, brokerId], onDelete: Restrict, onUpdate: NoAction, map: "company_laptops_personal_broker_fkey")
   member           User?                  @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   candidate        Candidate?             @relation(fields: [candidateId], references: [id], onDelete: SetNull, onUpdate: NoAction)

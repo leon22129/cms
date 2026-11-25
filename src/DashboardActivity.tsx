@@ -236,7 +236,7 @@ export function DashboardActivity({
         />
       )}
       <p className="dashboard-activity-note">
-        Bids use their entered dates across all profiles. Interviews use scheduled dates, including
+        Bids use their entered dates across all profiles. Interviews use creation dates, including
         those without a profile. Cancelled interviews are excluded.
         {period === 'day' &&
           ' Last work day is the latest date before today with bids or interviews in this view.'}

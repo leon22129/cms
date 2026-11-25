@@ -29,7 +29,6 @@ import {
 import { UserForm } from '../forms';
 import { MemberAvatarForm } from '../MemberAvatar';
 import { MemberPasswordForm } from '../MemberPassword';
-import { FinancialMemberSetting } from '../FinancialMember';
 
 export function UsersPage() {
   const { user } = useAuth();
@@ -54,7 +53,8 @@ export function UsersPage() {
   const canEdit = (u: User) =>
     user!.role !== 'USER' &&
     u.role !== 'SUPER_ADMIN' &&
-    (user!.role === 'SUPER_ADMIN' || (!u.isFinancial && u.adminId === user!.id));
+    (user!.role === 'SUPER_ADMIN' ||
+      (!u.isFinancial && !u.isAssetManager && u.adminId === user!.id));
   const memberId = params.get('memberId');
   const linkedMember = data?.find((member) => member.id === memberId);
   const accessibleMember = linkedMember && canEdit(linkedMember) ? linkedMember : undefined;
@@ -130,7 +130,6 @@ export function UsersPage() {
           )
         }
       />
-      {user!.role === 'SUPER_ADMIN' && data && !error && <FinancialMemberSetting members={data} />}
       {memberId && !loading && !error && !accessibleMember && (
         <ErrorState message="This member is no longer available or you do not have access to edit it." />
       )}
@@ -286,7 +285,12 @@ export function UsersPage() {
                       </td>
                       <td>
                         <Badge value={u.role} />
-                        {u.isFinancial && <span className="badge badge-active">Finance</span>}
+                        {u.isFinancial && (
+                          <span className="badge badge-active">Finance manager</span>
+                        )}
+                        {u.isAssetManager && (
+                          <span className="badge badge-active">Asset manager</span>
+                        )}
                       </td>
                       <td>
                         <Badge value={u.accountStatus} />
@@ -355,6 +359,7 @@ export function UsersPage() {
         <UserForm
           key={activeEditor === 'new' ? 'new' : activeEditor.id}
           member={activeEditor === 'new' ? undefined : activeEditor}
+          financeMember={data?.find((member) => member.isFinancial)}
           onClose={closeEditor}
         />
       )}

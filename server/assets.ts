@@ -10,8 +10,8 @@ import { date as calendarDate } from './validation';
 
 export const assetRoutes = Router();
 assetRoutes.use((req, _res, next) => {
-  if (!['ADMIN', 'SUPER_ADMIN'].includes(req.actor!.role)) {
-    throw new HttpError(403, 'Only admins and super admins can manage assets.');
+  if (!['ADMIN', 'SUPER_ADMIN'].includes(req.actor!.role) && !req.actor!.isAssetManager) {
+    throw new HttpError(403, 'Only admins, super admins and asset managers can manage assets.');
   }
   next();
 });
@@ -40,7 +40,7 @@ const personalFields = laptopFields
   );
 const companyFields = laptopFields
   .extend({
-    jobId: uuid,
+    jobId: uuid.nullable().optional(),
     personalLaptopId: uuid.nullable(),
     memberId: uuid.nullable().optional(),
     candidateId: uuid.nullable().optional(),
@@ -113,7 +113,7 @@ assetRoutes.get('/', async (_req, res) => {
       `SELECT l.id,l.broker_id AS "brokerId",l.name,l.note,
       l.member_id AS "memberId",m.name AS "memberName",m.avatar AS "memberAvatar",
       l.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
-      l.job_id AS "jobId",COALESCE(j.company,'Job unavailable') AS company,COALESCE(j.role,'') AS role,j.photo AS "jobPhoto",
+      l.job_id AS "jobId",COALESCE(j.company,CASE WHEN l.job_id IS NULL THEN 'No job assigned' ELSE 'Job unavailable' END) AS company,COALESCE(j.role,'') AS role,j.photo AS "jobPhoto",
       jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole",
       l.personal_laptop_id AS "personalLaptopId",to_char(l.setup_date,'YYYY-MM-DD') AS "setupDate",
       ARRAY(SELECT to_char(p.pay_date,'YYYY-MM-DD') FROM company_laptop_payments p

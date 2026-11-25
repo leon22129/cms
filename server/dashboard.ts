@@ -30,9 +30,9 @@ export async function dashboardActivity(
          JOIN scoped_users u ON u.id=p.owner_id
          WHERE b.count>0 AND b.bid_date<$${offset + 1}::date
          UNION ALL
-         SELECT (MAX(i.starts_at) AT TIME ZONE $${offset + 3})::date AS work_date
+         SELECT (MAX(i.created_at) AT TIME ZONE $${offset + 3})::date AS work_date
          FROM interviews i JOIN scoped_users u ON u.id=i.owner_id
-         WHERE i.status<>'CANCELLED' AND i.starts_at<$${offset + 2}::timestamptz
+         WHERE i.status<>'CANCELLED' AND i.created_at<$${offset + 2}::timestamptz
        ) previous_work`,
       [...s.values, date, dayBoundary(date, timeZone), timeZone],
     )
@@ -63,23 +63,23 @@ export async function dashboardActivity(
       GROUP BY p.owner_id
     ), interview_totals AS (
       SELECT i.owner_id,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 2}::timestamptz
-          AND i.starts_at < $${offset + 3}::timestamptz)::integer AS today,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 13}::timestamptz
-          AND i.starts_at < $${offset + 2}::timestamptz)::integer AS yesterday,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 17}::timestamptz
-          AND i.starts_at < $${offset + 18}::timestamptz)::integer AS last_work_day,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 4}::timestamptz
-          AND i.starts_at < $${offset + 5}::timestamptz)::integer AS week,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 15}::timestamptz
-          AND i.starts_at < $${offset + 4}::timestamptz)::integer AS last_week,
-        COUNT(*) FILTER (WHERE i.starts_at >= $${offset + 6}::timestamptz
-          AND i.starts_at < $${offset + 7}::timestamptz)::integer AS month
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 2}::timestamptz
+          AND i.created_at < $${offset + 3}::timestamptz)::integer AS today,
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 13}::timestamptz
+          AND i.created_at < $${offset + 2}::timestamptz)::integer AS yesterday,
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 17}::timestamptz
+          AND i.created_at < $${offset + 18}::timestamptz)::integer AS last_work_day,
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 4}::timestamptz
+          AND i.created_at < $${offset + 5}::timestamptz)::integer AS week,
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 15}::timestamptz
+          AND i.created_at < $${offset + 4}::timestamptz)::integer AS last_week,
+        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 6}::timestamptz
+          AND i.created_at < $${offset + 7}::timestamptz)::integer AS month
       FROM interviews i JOIN scoped_users u ON u.id=i.owner_id
       WHERE i.status<>'CANCELLED'
-        AND ((i.starts_at >= LEAST($${offset + 15}::timestamptz, $${offset + 6}::timestamptz)
-        AND i.starts_at < GREATEST($${offset + 5}::timestamptz, $${offset + 7}::timestamptz))
-        OR (i.starts_at >= $${offset + 17}::timestamptz AND i.starts_at < $${offset + 18}::timestamptz))
+        AND ((i.created_at >= LEAST($${offset + 15}::timestamptz, $${offset + 6}::timestamptz)
+        AND i.created_at < GREATEST($${offset + 5}::timestamptz, $${offset + 7}::timestamptz))
+        OR (i.created_at >= $${offset + 17}::timestamptz AND i.created_at < $${offset + 18}::timestamptz))
       GROUP BY i.owner_id
     )
     SELECT u.id AS "ownerId", u.name AS "ownerName", u.avatar AS "ownerAvatar",

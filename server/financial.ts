@@ -38,18 +38,21 @@ const paymentSelect = `SELECT ${paymentColumns()} FROM bid_payment_requests r
   LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
 
 const teamAllocationScope = 'a.member_id IN (SELECT id FROM users WHERE id=$1 OR admin_id=$1)';
-function transactionSelect(groupOnly: boolean) {
-  const allocationScope = groupOnly ? teamAllocationScope : 'TRUE';
+function transactionSelect(scope: 'all' | 'group' | 'own') {
+  const allocationScope =
+    scope === 'group' ? teamAllocationScope : scope === 'own' ? 'a.member_id=$1' : 'TRUE';
   // A member may move teams after a combined payment. Apply the same scope to
   // the rows, breakdown and total so an admin cannot see another team's shares.
-  const requestAmount = groupOnly
-    ? `(SELECT sum(a.amount) FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope})`
-    : 'r.amount';
+  const requestAmount =
+    scope !== 'all'
+      ? `(SELECT sum(a.amount) FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope})`
+      : 'r.amount';
   return `SELECT ${paymentColumns('a.amount', allocationScope)},${requestAmount}::text AS "requestAmount",
-  a.member_id AS "memberId",a.member_name AS "memberName",a.member_email AS "memberEmail"
-  FROM bid_payment_transactions t JOIN bid_payment_requests r ON r.id=t.request_id
-  JOIN bid_payment_allocations a ON a.id=t.allocation_id
-  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id WHERE ${allocationScope}`;
+  a.id AS "allocationId",a.member_id AS "memberId",a.member_name AS "memberName",a.member_email AS "memberEmail"
+  FROM bid_payment_requests r JOIN bid_payment_allocations a ON a.request_id=r.id
+  LEFT JOIN bid_payment_transactions t ON t.allocation_id=a.id
+  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id
+  WHERE (t.id IS NOT NULL OR d.id IS NOT NULL) AND ${allocationScope}`;
 }
 
 async function processorName(client: PoolClient, userId: string) {
@@ -171,14 +174,6 @@ async function notifyDecision(
         `Bid payment ${outcome}`,
         `${paymentAmount(member.amount, request.currency)} for “${request.reason}” was ${outcome} by ${name}.${note === undefined ? '' : `\nNote: ${note}`}`,
       ],
-    );
-}
-
-function requireFinancial(actor: User) {
-  if (!canViewFinancial(actor))
-    throw new HttpError(
-      403,
-      'Payment history is available to admins, super admins and the designated finance member.',
     );
 }
 
@@ -370,13 +365,16 @@ financialRoutes.get('/financial/bid-payment-requests', async (req, res) => {
 
 financialRoutes.get('/financial/bid-payment-transactions', async (req, res) => {
   const actor = req.actor!;
-  requireFinancial(actor);
-  const groupOnly = actor.role === 'ADMIN' && !actor.isFinancial;
+  const scope = canViewFinancial(actor)
+    ? actor.role === 'ADMIN' && !actor.isFinancial
+      ? 'group'
+      : 'all'
+    : 'own';
   res.json(
     (
       await pool.query<BidPaymentTransaction>(
-        `${transactionSelect(groupOnly)} ORDER BY t.processed_at DESC,t.request_id,a.position`,
-        groupOnly ? [actor.id] : [],
+        `${transactionSelect(scope)} ORDER BY COALESCE(t.processed_at,d.denied_at) DESC,r.id,a.position`,
+        scope === 'all' ? [] : [actor.id],
       )
     ).rows,
   );

@@ -79,6 +79,7 @@ function Shell() {
   const SidebarToggleIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose;
   const sidebarToggleLabel = sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar';
   const canManageUsers = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canManageAssets = canManageUsers || user?.isAssetManager === true;
   useEffect(() => {
     try {
       localStorage.setItem(sidebarStorageKey, String(sidebarCollapsed));
@@ -166,7 +167,7 @@ function Shell() {
           <span className="nav-label">MANAGEMENT</span>
           <nav>
             {nav
-              .filter(({ to }) => to !== '/assets' || canManageUsers)
+              .filter(({ to }) => to !== '/assets' || canManageAssets)
               .map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
@@ -339,7 +340,7 @@ function Shell() {
             <Route path="/jobs" element={<JobsPage />} />
             <Route
               path="/assets"
-              element={canManageUsers ? <AssetsPage /> : <Navigate to="/" replace />}
+              element={canManageAssets ? <AssetsPage /> : <Navigate to="/" replace />}
             />
             <Route path="/profiles" element={<ProfilesPage />} />
             <Route path="/profiles/:id" element={<ProfileDetailPage />} />

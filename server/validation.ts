@@ -73,6 +73,10 @@ export const userUpdateSchema = z.object({
   adminId: uuid.nullable().optional(),
   replacementOwnerId: uuid.nullable().optional(),
   expectedRole: z.enum(['ADMIN', 'USER']).optional(),
+  isFinancial: z.boolean().optional(),
+  expectedFinanceMemberId: uuid.nullable().optional(),
+  isAssetManager: z.boolean().optional(),
+  expectedAssetManager: z.boolean().optional(),
   avatar: avatarSchema.optional(),
 });
 export const candidateSchema = z.object({

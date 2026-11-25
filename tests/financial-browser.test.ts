@@ -92,16 +92,24 @@ test(
         finance.getByRole('heading', { name: 'Bid payment transactions', exact: true }),
       ).toHaveCount(0);
       await go(root, 'Members');
-      await root
-        .getByRole('combobox', { name: 'Finance member', exact: true })
-        .selectOption(ids.userB);
-      await root.getByRole('button', { name: 'Save finance member', exact: true }).click();
-      await expect(
-        root.getByRole('status').filter({ hasText: 'Finance member updated.' }),
-      ).toBeVisible();
+      await root.getByRole('button', { name: 'Edit Sofia Patel', exact: true }).click();
+      const financeEditor = root.getByRole('dialog', { name: 'Edit team member', exact: true });
+      await financeEditor.getByLabel('Finance manager', { exact: true }).check();
+      await financeEditor.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(financeEditor).toHaveCount(0);
       assert.equal(
         (await db.query('SELECT member_id FROM financial_settings')).rows[0].member_id,
         ids.userB,
+      );
+      await root.getByRole('button', { name: 'Edit Nora Williams', exact: true }).click();
+      const assetEditor = root.getByRole('dialog', { name: 'Edit team member', exact: true });
+      await assetEditor.getByLabel('Asset manager', { exact: true }).check();
+      await assetEditor.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(assetEditor).toHaveCount(0);
+      assert.equal(
+        (await db.query('SELECT is_asset_manager FROM users WHERE id=$1', [ids.userA])).rows[0]
+          .is_asset_manager,
+        true,
       );
       await root.screenshot({ path: '.tmp/financial/member-selection.png', fullPage: true });
       await finance.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -317,6 +325,11 @@ test(
       );
 
       const member = await login('nora@workspace.local');
+      await expect(
+        member.locator('.sidebar').getByRole('link', { name: 'Assets', exact: true }),
+      ).toBeVisible();
+      await go(member, 'Assets');
+      await expect(member.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible();
       await go(member, 'Financial');
       await member.getByRole('button', { name: 'Request bid payment', exact: true }).click();
       const memberForm = member.getByRole('dialog', { name: 'Request bid payment', exact: true });
@@ -341,27 +354,26 @@ test(
       await rejectButton.click();
       await expect(rejectForm).toHaveCount(0);
       await expect(reminders).toContainText('No pending bid payments');
-      await expect(history.getByRole('row')).toHaveCount(2);
+      await expect(history.getByRole('row')).toHaveCount(3);
+      const rejectedRow = history.getByRole('row').filter({ hasText: 'Job-board bid credits' });
+      await expect(rejectedRow).toContainText('Rejected');
+      await expect(rejectedRow).toContainText(note);
+      await expect(rejectedRow).toContainText('Sofia Patel');
+      await expect(rejectedRow.locator('td').first()).toHaveCSS('color', 'rgb(168, 35, 26)');
+      await finance.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await expect(rejectedRow.locator('td').first()).toHaveCSS('color', 'rgb(255, 179, 169)');
+      await finance.evaluate(() => document.documentElement.removeAttribute('data-theme'));
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));
       const memberOwn = member.getByRole('region', {
         name: 'My bid payment requests',
         exact: true,
       });
-      await expect(memberOwn).toContainText('Denied');
-      await memberOwn.screenshot({
-        path: '.tmp/financial/my-payment-requests-denied.png',
-        animations: 'disabled',
-      });
-      await memberOwn
-        .getByRole('button', { name: 'View payment details for Nora Williams', exact: true })
-        .click();
-      const memberDetails = member.getByRole('dialog', {
-        name: 'Bid payment details',
-        exact: true,
-      });
-      await expect(memberDetails.locator('.bid-payment-denial')).toContainText(note);
-      await expect(memberDetails).toContainText('Denied by Sofia Patel');
-      await memberDetails.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      await expect(memberOwn).not.toContainText('Job-board bid credits');
+      const memberHistory = member.getByRole('table', { name: 'My payment history', exact: true });
+      await expect(memberHistory).toContainText('Rejected');
+      await expect(memberHistory).toContainText(note);
+      await expect(memberHistory).toContainText('Sofia Patel');
+      await expect(memberHistory).not.toContainText('transaction-hash-123');
       await member.setViewportSize({ width: 390, height: 844 });
       await member.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click();
       const memberNotifications = member.getByRole('dialog', {
@@ -389,12 +401,8 @@ test(
         member.getByRole('button', { name: 'Notifications', exact: true }),
       ).toBeFocused();
       await member.reload();
-      await expect(memberOwn).toContainText('Denied');
-      await memberOwn
-        .getByRole('button', { name: 'View payment details for Nora Williams', exact: true })
-        .click();
-      await expect(memberDetails).toContainText(note);
-      await memberDetails.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      await expect(memberOwn).not.toContainText('Job-board bid credits');
+      await expect(memberHistory).toContainText(note);
       await expect(
         member.getByRole('button', { name: 'Notifications', exact: true }),
       ).toBeVisible();
@@ -413,13 +421,13 @@ test(
         root.getByRole('table', { name: 'Bid payment transactions', exact: true }),
       ).toContainText('Maya Chen');
       await go(root, 'Members');
-      await root
-        .getByRole('combobox', { name: 'Finance member', exact: true })
-        .selectOption(ids.userA2);
-      await root.getByRole('button', { name: 'Save finance member', exact: true }).click();
-      await expect(
-        root.getByRole('status').filter({ hasText: 'Finance member updated.' }),
-      ).toBeVisible();
+      await root.getByRole('button', { name: 'Edit Eli Bennett', exact: true }).click();
+      const replacementEditor = root.getByRole('dialog', { name: 'Edit team member', exact: true });
+      await replacementEditor.getByLabel('Finance manager', { exact: true }).check();
+      await expect(replacementEditor).toContainText('Saving will replace Sofia Patel');
+      await replacementEditor.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(replacementEditor).toHaveCount(0);
+      assert.equal((await db.query('SELECT member_id FROM financial_settings')).rows[0].member_id, ids.userA2);
       await finance.reload();
       await expect.poll(() => new URL(finance.url()).pathname).toBe('/financial');
       await expect(
@@ -434,7 +442,7 @@ test(
       await expect(finance.locator('.main-content')).not.toContainText('transaction-hash-123');
       assert.equal(
         (await finance.request.get(`${origin}/api/financial/bid-payment-transactions`)).status(),
-        403,
+        200,
       );
       // Exercise job decisions through the real UI and the same notification inbox.
       const payDate = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);

@@ -58,7 +58,7 @@ export function metrics(bids: number, interviews: number): ProfileMetrics {
 export function periodStart(date: string, period: AnalyticsPeriod) {
   return period === 'month' ? `${date.slice(0, 7)}-01` : period === 'week' ? weekStart(date) : date;
 }
-/** Facts use civil bid dates and timezone-adjusted interview start dates. */
+/** Facts use civil bid dates and timezone-adjusted interview creation dates. */
 export function buildProfileAnalytics(
   profiles: AnalyticsProfile[],
   facts: AnalyticsFact[],

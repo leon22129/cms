@@ -6,12 +6,20 @@ import { pool } from './db';
 import { HttpError } from './data';
 import type { userUpdateSchema } from './validation';
 
-type Account = Pick<User, 'id' | 'role' | 'adminId' | 'accountStatus'>;
-const accountColumns = 'id, role, admin_id AS "adminId", account_status AS "accountStatus"';
+type Account = Pick<User, 'id' | 'role' | 'adminId' | 'accountStatus' | 'isAssetManager'>;
+const accountColumns =
+  'id, role, admin_id AS "adminId", account_status AS "accountStatus", is_asset_manager AS "isAssetManager"';
 
-async function lockEditableAccount(client: PoolClient, actorId: string, id: string) {
+async function lockEditableAccount(
+  client: PoolClient,
+  actorId: string,
+  id: string,
+  changeFinance = false,
+) {
   const financial = (
-    await client.query('SELECT member_id FROM financial_settings WHERE id=1 FOR SHARE')
+    await client.query(
+      `SELECT member_id FROM financial_settings WHERE id=1 FOR ${changeFinance ? 'UPDATE' : 'SHARE'}`,
+    )
   ).rows[0];
   const accounts = (
     await client.query<Account>(
@@ -27,12 +35,12 @@ async function lockEditableAccount(client: PoolClient, actorId: string, id: stri
     me.role === 'USER' ||
     !target ||
     target.role === 'SUPER_ADMIN' ||
-    (me.role !== 'SUPER_ADMIN' && target.id === financial.member_id) ||
+    (me.role !== 'SUPER_ADMIN' && (target.id === financial.member_id || target.isAssetManager)) ||
     (me.role === 'ADMIN' && (target.role !== 'USER' || target.adminId !== me.id))
   ) {
     throw new HttpError(403, 'You cannot edit this account.');
   }
-  return { me, target };
+  return { me, target, financialMemberId: financial.member_id as string | null };
 }
 
 export async function deleteUser(actorId: string, id: string) {
@@ -65,7 +73,45 @@ export async function updateUser(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { me, target } = await lockEditableAccount(client, actorId, id);
+    const { me, target, financialMemberId } = await lockEditableAccount(
+      client,
+      actorId,
+      id,
+      data.isFinancial !== undefined,
+    );
+    if (
+      me.role !== 'SUPER_ADMIN' &&
+      (data.isFinancial !== undefined || data.isAssetManager !== undefined)
+    )
+      throw new HttpError(403, 'Only super admins can assign manager access.');
+    if (data.isFinancial !== undefined) {
+      if (
+        data.expectedFinanceMemberId === undefined ||
+        data.expectedFinanceMemberId !== financialMemberId
+      )
+        throw new HttpError(409, 'The finance manager has changed. Refresh Members and try again.');
+      if (data.isFinancial) {
+        const eligible = await client.query(
+          `SELECT u.id FROM users u LEFT JOIN users a ON a.id=u.admin_id
+           WHERE u.id=$1 AND u.account_status='ACTIVE'
+             AND (u.role='ADMIN' OR a.account_status='ACTIVE')`,
+          [id],
+        );
+        if (!eligible.rowCount)
+          throw new HttpError(400, 'Choose an active admin or user as finance manager.');
+      } else if (financialMemberId !== id) {
+        throw new HttpError(
+          409,
+          'This member is no longer the finance manager. Refresh Members and try again.',
+        );
+      }
+    }
+    if (
+      data.isAssetManager !== undefined &&
+      (data.expectedAssetManager === undefined ||
+        data.expectedAssetManager !== target.isAssetManager)
+    )
+      throw new HttpError(409, 'Asset manager access has changed. Refresh Members and try again.');
     if (data.expectedRole && data.expectedRole !== target.role)
       throw new HttpError(
         409,
@@ -150,9 +196,22 @@ export async function updateUser(
     }
 
     await client.query(
-      'UPDATE users SET name=$1,email=$2,role=$3,admin_id=$4,password_hash=COALESCE($5,password_hash),avatar=COALESCE($7,avatar) WHERE id=$6',
-      [data.name, data.email, role, adminId, passwordHash, id, data.avatar ?? null],
+      'UPDATE users SET name=$1,email=$2,role=$3,admin_id=$4,password_hash=COALESCE($5,password_hash),avatar=COALESCE($7,avatar),is_asset_manager=COALESCE($8,is_asset_manager) WHERE id=$6',
+      [
+        data.name,
+        data.email,
+        role,
+        adminId,
+        passwordHash,
+        id,
+        data.avatar ?? null,
+        data.isAssetManager ?? null,
+      ],
     );
+    if (data.isFinancial !== undefined)
+      await client.query('UPDATE financial_settings SET member_id=$1,updated_at=now() WHERE id=1', [
+        data.isFinancial ? id : null,
+      ]);
     if (changed || passwordHash) signOut.add(id);
     if (signOut.size)
       await client.query(`DELETE FROM sessions WHERE sess->>'userId'=ANY($1::text[])`, [

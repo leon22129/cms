@@ -9,6 +9,7 @@ export interface User {
   role: Role;
   isDefaultSuperAdmin: boolean;
   isFinancial?: boolean;
+  isAssetManager?: boolean;
   accountStatus: 'ACTIVE' | 'PENDING' | 'REJECTED';
   adminId: string | null;
   timeZone: string | null;
@@ -210,6 +211,7 @@ export interface BidPaymentRequest {
   allocations: BidPaymentAllocation[];
 }
 export interface BidPaymentTransaction extends BidPaymentRequest {
+  allocationId: string;
   memberId: string | null;
   memberName: string;
   memberEmail: string;
