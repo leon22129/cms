@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ContactRound } from 'lucide-react';
 import type { Options } from '../shared/types';
 import type { AnalyticsPeriod, ProfileAnalytics } from '../shared/profile-analytics';
-import { addDays, dateInZone, weekStart } from '../shared/time';
+import { addDays, dateInZone, validDateKey, weekStart } from '../shared/time';
 import { queryString } from './api';
 import { useCurrentTime, useData, useTimeZone } from './hooks';
 import { Empty, ErrorState, Field, Loading, ScopeFilters } from './components';
@@ -13,10 +13,12 @@ import { BidderBadge, BidderFilter } from './BidderStatus';
 import { BidInterviewRate } from './BidInterviewRate';
 import { ProfileAnalyticsTiles } from './ProfileAnalyticsTiles';
 import { BidInterviewChart } from './BidInterviewChart';
+import { DailyBidInterviewChart } from './DailyBidInterviewChart';
 import './profiles.css';
 
 export function ProfileAnalyticsPanel({
   profileId,
+  memberId,
   showScope = true,
   title,
   layout = 'table',
@@ -24,9 +26,10 @@ export function ProfileAnalyticsPanel({
   showBidderFilter = false,
 }: {
   profileId?: string;
+  memberId?: string;
   showScope?: boolean;
   title?: string;
-  layout?: 'table' | 'tree' | 'tiles' | 'chart';
+  layout?: 'table' | 'tree' | 'tiles' | 'chart' | 'daily-chart';
   initialPeriod?: AnalyticsPeriod;
   showBidderFilter?: boolean;
 }) {
@@ -44,14 +47,37 @@ export function ProfileAnalyticsPanel({
     },
     month: { label: 'This month', from: `${today.slice(0, 7)}-01`, to: today },
   };
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [period, setPeriod] = useState<keyof typeof presets>(initialPeriod);
   const [interviewScale, setInterviewScale] = useState(20);
-  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const keepDatesInUrl = layout === 'tiles' || layout === 'daily-chart';
+  const urlFrom = params.get('from');
+  const urlTo = params.get('to');
+  const range = keepDatesInUrl
+    ? validDateKey(urlFrom) && validDateKey(urlTo)
+      ? { from: urlFrom, to: urlTo }
+      : null
+    : customRange;
   const { from, to } = range ?? presets[period];
+  const setRange = (next: { from: string; to: string } | null) => {
+    if (!keepDatesInUrl) return setCustomRange(next);
+    const search = new URLSearchParams(params);
+    if (next) {
+      search.set('from', next.from);
+      search.set('to', next.to);
+    } else {
+      search.delete('from');
+      search.delete('to');
+    }
+    setParams(search, { replace: true });
+  };
+  const detailParams = new URLSearchParams(params);
+  detailParams.set('from', from);
+  detailParams.set('to', to);
   const { data: options } = useData<Options>('/options');
-  const adminId = profileId ? undefined : params.get('adminId') || undefined;
-  const ownerId = profileId ? undefined : params.get('ownerId') || undefined;
+  const adminId = profileId || memberId ? undefined : params.get('adminId') || undefined;
+  const ownerId = memberId || (profileId ? undefined : params.get('ownerId') || undefined);
   const usesBidder = profileId ? undefined : params.get('usesBidder') || undefined;
   const { data, loading, error, retry } = useData<ProfileAnalytics>(
     `/profile-analytics${queryString({ from, to, timeZone, profileId, adminId, ownerId, usesBidder })}`,
@@ -60,7 +86,12 @@ export function ProfileAnalyticsPanel({
     <section className="panel profile-analytics">
       <div className="panel-heading">
         <div>
-          <h2>{title || 'Profile analytics'}</h2>
+          <h2>
+            {title ||
+              (memberId && data?.profiles[0]
+                ? `${data.profiles[0].ownerName}'s bid & interview counts`
+                : 'Profile analytics')}
+          </h2>
           <p>
             {from === yesterday && to === yesterday
               ? "Yesterday's bid and interview counts."
@@ -90,7 +121,7 @@ export function ProfileAnalyticsPanel({
             onChange={(e) => setRange({ from, to: e.target.value })}
           />
         </Field>
-        {!profileId && showScope && <ScopeFilters options={options} />}
+        {!profileId && !memberId && showScope && <ScopeFilters options={options} />}
         {showBidderFilter && <BidderFilter />}
       </div>
       <div className="analytics-presets" role="group" aria-label="Date range shortcuts">
@@ -99,10 +130,14 @@ export function ProfileAnalyticsPanel({
             key={p}
             type="button"
             className="date-shortcut"
-            aria-pressed={!range && period === p}
+            aria-pressed={
+              keepDatesInUrl
+                ? from === presets[p].from && to === presets[p].to
+                : !range && period === p
+            }
             onClick={() => {
               setPeriod(p);
-              setRange(null);
+              setRange(keepDatesInUrl ? presets[p] : null);
             }}
           >
             {presets[p].label}
@@ -115,6 +150,13 @@ export function ProfileAnalyticsPanel({
         <ErrorState message={error} retry={retry} />
       ) : !data?.profiles.length ? (
         <Empty title="No profiles to show" description="No profiles match the current selection." />
+      ) : layout === 'daily-chart' ? (
+        <DailyBidInterviewChart
+          key={memberId}
+          data={data}
+          interviewScale={interviewScale}
+          onInterviewScaleChange={setInterviewScale}
+        />
       ) : layout === 'chart' ? (
         <BidInterviewChart
           data={data}
@@ -122,7 +164,7 @@ export function ProfileAnalyticsPanel({
           onInterviewScaleChange={setInterviewScale}
         />
       ) : layout === 'tiles' ? (
-        <ProfileAnalyticsTiles data={data} />
+        <ProfileAnalyticsTiles data={data} detailSearch={`?${detailParams}`} />
       ) : layout === 'tree' ? (
         <div className="profile-analytics-tree">
           <ProfileOwnerTree

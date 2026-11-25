@@ -1,19 +1,7 @@
 import { useId, useState } from 'react';
 import { buildMemberAnalytics, type ProfileAnalytics } from '../shared/profile-analytics';
+import { bidChartSources as sources, chartPercentage as percentage } from './bid-chart-sources';
 import './bid-interview-chart.css';
-
-const sources = [
-  { key: 'ownBids', label: 'Own bids', total: 'bids' },
-  { key: 'bidderBids', label: "Bidder's bids", total: 'bids' },
-  { key: 'selfInterviews', label: 'Self interviews', total: 'interviews' },
-  { key: 'candidateInterviews', label: 'Candidate interviews', total: 'interviews' },
-] as const;
-
-function percentage(value: number, total: number) {
-  return `${(total ? (value / total) * 100 : 0).toLocaleString(undefined, {
-    maximumFractionDigits: 1,
-  })}%`;
-}
 
 export function BidInterviewChart({
   data,

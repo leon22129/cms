@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
+import { ChartNoAxesCombined } from 'lucide-react';
 import type { ProfileAnalytics } from '../shared/profile-analytics';
 import { Avatar } from './components';
 import { BidInterviewRate } from './BidInterviewRate';
 import { ProfileValueBadge } from './ProfileValueBadge';
+import { useAuth } from './hooks';
 import './analytics-tiles.css';
 
 interface AnalyticsOwner {
@@ -39,8 +41,15 @@ function CountAndRate({ bids, interviews }: { bids: number; interviews: number }
   );
 }
 
-export function ProfileAnalyticsTiles({ data }: { data: ProfileAnalytics }) {
+export function ProfileAnalyticsTiles({
+  data,
+  detailSearch,
+}: {
+  data: ProfileAnalytics;
+  detailSearch: string;
+}) {
   const id = useId();
+  const { user } = useAuth();
   const teamsById = new Map<
     string,
     {
@@ -119,7 +128,19 @@ export function ProfileAnalyticsTiles({ data }: { data: ProfileAnalytics }) {
                       {owner.profiles.length} {owner.profiles.length === 1 ? 'profile' : 'profiles'}
                     </span>
                   </div>
-                  <Avatar name={owner.name} photo={data.ownerAvatars?.[owner.id]} size="small" />
+                  <div className="analytics-user-actions">
+                    {user?.role === 'SUPER_ADMIN' && (
+                      <Link
+                        className="icon-button"
+                        to={`/analytics/${encodeURIComponent(owner.id)}${detailSearch}`}
+                        aria-label={`View details for ${owner.name}`}
+                        title={`View details for ${owner.name}`}
+                      >
+                        <ChartNoAxesCombined size={18} aria-hidden="true" />
+                      </Link>
+                    )}
+                    <Avatar name={owner.name} photo={data.ownerAvatars?.[owner.id]} size="small" />
+                  </div>
                 </div>
                 <table className="analytics-profile-table">
                   <caption className="visually-hidden">{owner.name}'s profiles</caption>

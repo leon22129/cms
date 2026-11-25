@@ -1655,6 +1655,10 @@ check(
         assert.equal(result.body.profiles[0].bids, 20);
         assert.equal(result.body.profiles[0].selfInterviews, 1);
         assert.equal(result.body.profiles[0].candidateInterviews, 1);
+        assert.equal(result.body.series[0].ownBids, 0);
+        assert.equal(result.body.series[0].bidderBids, 20);
+        assert.equal(result.body.series[0].selfInterviews, 1);
+        assert.equal(result.body.series[0].candidateInterviews, 1);
         assert.equal('bidderGroups' in result.body, false);
       }
       for (const period of ['day', 'week', 'month']) {
@@ -1665,12 +1669,20 @@ check(
         assert.equal(combined.totals.interviews, 2);
         assert.equal(combined.series[0].bids, 32);
         assert.equal(combined.series[0].schedulingRate, 6.25);
+        assert.equal(combined.series[0].ownBids, 12);
+        assert.equal(combined.series[0].bidderBids, 20);
+        assert.equal(combined.series[0].selfInterviews, 1);
+        assert.equal(combined.series[0].candidateInterviews, 1);
         const filtered = (
           await analytics(root, { profileId: '', ownerId: ids.userA, period, usesBidder: 'false' })
         ).body;
         assert.equal(filtered.totals.bids, 12);
         assert.equal(filtered.profiles[0].id, profileIds[1]);
         assert.equal(filtered.profiles.length, 1);
+        assert.equal(filtered.series[0].ownBids, 12);
+        assert.equal(filtered.series[0].bidderBids, 0);
+        assert.equal(filtered.series[0].selfInterviews, 0);
+        assert.equal(filtered.series[0].candidateInterviews, 0);
       }
       assert.equal((await analytics(userA, { usesBidder: 'false' })).body.profiles.length, 0);
       // Overview sums all profiles by owner and also includes unlinked interviews.

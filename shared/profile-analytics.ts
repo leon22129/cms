@@ -27,20 +27,22 @@ export interface InterviewBreakdown {
   selfInterviews: number;
   candidateInterviews: number;
 }
-export interface MemberAnalytics extends InterviewBreakdown {
+export interface ActivitySources extends InterviewBreakdown {
+  ownBids: number;
+  bidderBids: number;
+}
+export interface MemberAnalytics extends ActivitySources {
   id: string;
   name: string;
   adminName: string;
   bids: number;
   interviews: number;
-  ownBids: number;
-  bidderBids: number;
 }
 export interface ProfileAnalytics {
   totals: ProfileMetrics;
   ownerAvatars: Record<string, string>;
   profiles: (AnalyticsProfile & ProfileMetrics & InterviewBreakdown)[];
-  series: (ProfileMetrics & { period: string })[];
+  series: (ProfileMetrics & ActivitySources & { period: string })[];
   breakdown: (ProfileMetrics & { period: string; profileId: string })[];
   unlinkedInterviews: number;
 }
@@ -81,7 +83,7 @@ export function buildProfileAnalytics(
       },
     ]),
   );
-  const byPeriod = new Map<string, { bids: number; interviews: number }>();
+  const byPeriod = new Map<string, { bids: number; interviews: number } & ActivitySources>();
   const breakdown = new Map<
     string,
     { period: string; profileId: string; bids: number; interviews: number }
@@ -91,15 +93,24 @@ export function buildProfileAnalytics(
     date <= to;
     date = period === 'month' ? addMonths(date, 1) : addDays(date, period === 'week' ? 7 : 1)
   ) {
-    byPeriod.set(date, { bids: 0, interviews: 0 });
+    byPeriod.set(date, {
+      bids: 0,
+      interviews: 0,
+      ownBids: 0,
+      bidderBids: 0,
+      selfInterviews: 0,
+      candidateInterviews: 0,
+    });
   }
   for (const fact of facts) {
     const profile = byProfile.get(fact.profileId);
     if (!profile || fact.date < from || fact.date > to) continue;
-    if (fact.handler === 'MEMBER') profile.selfInterviews += Number(fact.interviews);
-    else profile.candidateInterviews += Number(fact.interviews);
+    const interviewSource = fact.handler === 'MEMBER' ? 'selfInterviews' : 'candidateInterviews';
+    profile[interviewSource] += Number(fact.interviews);
     const start = periodStart(fact.date, period);
     const bucket = byPeriod.get(start)!;
+    bucket[interviewSource] += Number(fact.interviews);
+    bucket[profile.usesBidder ? 'bidderBids' : 'ownBids'] += Number(fact.bids);
     const key = `${start}:${fact.profileId}`;
     const detail = breakdown.get(key) || {
       period: start,
@@ -121,7 +132,11 @@ export function buildProfileAnalytics(
       summary.reduce((n, p) => n + p.interviews, 0),
     ),
     profiles: summary,
-    series: [...byPeriod].map(([period, p]) => ({ period, ...metrics(p.bids, p.interviews) })),
+    series: [...byPeriod].map(([period, p]) => ({
+      period,
+      ...p,
+      ...metrics(p.bids, p.interviews),
+    })),
     breakdown: [...breakdown.values()]
       .sort((a, b) => a.period.localeCompare(b.period))
       .map((p) => ({ ...p, ...metrics(p.bids, p.interviews) })),

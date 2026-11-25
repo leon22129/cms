@@ -37,6 +37,7 @@ import { JobsPage } from './pages/Jobs';
 import { AssetsPage } from './pages/Assets';
 import { ProfilesPage, ProfileDetailPage } from './pages/Profiles';
 import { BidsPage, AnalyticsPage } from './pages/Bids';
+import { AnalyticsDetailPage } from './pages/AnalyticsDetail';
 import { FinancialPage } from './pages/Financial';
 import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
@@ -119,7 +120,8 @@ function Shell() {
     ].find(
       (n) =>
         n.to === location.pathname ||
-        (n.to === '/profiles' && location.pathname.startsWith('/profiles/')),
+        (n.to === '/profiles' && location.pathname.startsWith('/profiles/')) ||
+        (n.to === '/analytics' && location.pathname.startsWith('/analytics/')),
     )?.label || 'Workspace';
   async function logout() {
     if (loggingOut) return;
@@ -347,6 +349,16 @@ function Shell() {
               path="/analytics"
               element={
                 user!.role === 'SUPER_ADMIN' ? <AnalyticsPage /> : <Navigate to="/bids" replace />
+              }
+            />
+            <Route
+              path="/analytics/:ownerId"
+              element={
+                user!.role === 'SUPER_ADMIN' ? (
+                  <AnalyticsDetailPage />
+                ) : (
+                  <Navigate to="/bids" replace />
+                )
               }
             />
             <Route

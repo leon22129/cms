@@ -93,6 +93,12 @@
 .analytics-user-heading .avatar {
   flex-shrink: 0;
 }
+.analytics-user-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+}
 .analytics-profile-table {
   width: 100%;
   table-layout: fixed;

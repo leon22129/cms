@@ -5,12 +5,16 @@ import { once } from 'node:events';
 import path from 'node:path';
 import express from 'express';
 import { chromium, expect, type Browser } from '@playwright/test';
-import { buildProfileAnalytics, type AnalyticsProfile } from '../shared/profile-analytics';
+import {
+  buildProfileAnalytics,
+  type AnalyticsFact,
+  type AnalyticsProfile,
+} from '../shared/profile-analytics';
 import type { User } from '../shared/types';
 import { gifData } from './helpers/image-fixtures';
 
 test(
-  'analytics tiles group users by team, sort profiles by rate, and retain counts and filters',
+  'analytics tiles retain counts and filters and open superadmin daily details for each person',
   {
     skip: !existsSync('dist/client/index.html'),
     timeout: 60_000,
@@ -93,8 +97,15 @@ test(
           usesBidder: false,
         },
       ];
-      const facts = [
-        { profileId: 'alex-first', date: '2026-11-19', bids: 30, interviews: 2 },
+      const facts: AnalyticsFact[] = [
+        { profileId: 'alex-first', date: '2026-11-19', bids: 30, interviews: 1, handler: 'MEMBER' },
+        {
+          profileId: 'alex-first',
+          date: '2026-11-19',
+          bids: 0,
+          interviews: 1,
+          handler: 'CANDIDATE',
+        },
         { profileId: 'alex-second', date: '2026-11-17', bids: 10, interviews: 1 },
         { profileId: 'blair-profile', date: '2026-11-19', bids: 20, interviews: 4 },
         { profileId: 'casey-profile', date: '2026-11-09', bids: 50, interviews: 10 },
@@ -102,6 +113,8 @@ test(
       ];
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
       const errors: string[] = [];
+      const reportRequests: URL[] = [];
+      let failReport = false;
       page.on('pageerror', (error) => errors.push(error.message));
       await page.clock.install({ time: new Date('2026-11-20T12:00:00Z') });
       await page.route('**/api/**', async (route) => {
@@ -109,6 +122,7 @@ test(
         let body: unknown;
         if (url.pathname === '/api/auth/session') body = { user, csrfToken: 'test-token' };
         else if (url.pathname === '/api/notifications') body = { items: [], unreadCount: 0 };
+        else if (url.pathname === '/api/bids') body = [];
         else if (url.pathname === '/api/options')
           body = {
             admins: ['miracle', 'incredible'].map((id) => ({
@@ -136,6 +150,11 @@ test(
             interviewSteps: [],
           };
         else if (url.pathname === '/api/profile-analytics') {
+          reportRequests.push(url);
+          if (failReport) {
+            await route.fulfill({ status: 500, json: { error: 'Report unavailable' } });
+            return;
+          }
           const visible = profiles.filter(
             (profile) =>
               (!url.searchParams.has('adminId') ||
@@ -182,7 +201,11 @@ test(
       await expect(teams.locator('h3')).toHaveText(['Incredible', 'Miracle']);
       await expect(tiles.locator('h4')).toHaveText(['Casey', 'Dana', 'Blair', 'Alex']);
       await expect(page.locator('.analytics-profile-table tbody tr')).toHaveCount(5);
-      await expect(alex.getByRole('link')).toHaveText(['Jordan Lee', 'Michael Teruya']);
+      await expect(alex.locator('table').getByRole('link')).toHaveText([
+        'Jordan Lee',
+        'Michael Teruya',
+      ]);
+      await expect(tiles.getByRole('link', { name: /^View details for / })).toHaveCount(4);
       await expect(alex.getByRole('columnheader', { name: 'Rate', exact: true })).toHaveAttribute(
         'aria-sort',
         'ascending',
@@ -232,7 +255,10 @@ test(
       await expect(page.getByLabel('End date', { exact: true })).toHaveValue('2026-11-19');
       await expect(teams.locator('h3')).toHaveText(['Miracle', 'Incredible']);
       await expect(tiles.locator('h4')).toHaveText(['Blair', 'Alex', 'Casey', 'Dana']);
-      await expect(alex.getByRole('link')).toHaveText(['Michael Teruya', 'Jordan Lee']);
+      await expect(alex.locator('table').getByRole('link')).toHaveText([
+        'Michael Teruya',
+        'Jordan Lee',
+      ]);
       await expect(alex.getByLabel('Jordan Lee counts and rate').locator('td')).toHaveText([
         '0',
         '0',
@@ -241,7 +267,10 @@ test(
       await expect(totals.locator('dd')).toHaveText(['50', '6', '8.33']);
       await page.getByRole('button', { name: 'This week', exact: true }).click();
       await expect(totals.locator('dd')).toHaveText(['80', '7', '11.43']);
-      await expect(alex.getByRole('link')).toHaveText(['Jordan Lee', 'Michael Teruya']);
+      await expect(alex.locator('table').getByRole('link')).toHaveText([
+        'Jordan Lee',
+        'Michael Teruya',
+      ]);
       await page.getByRole('button', { name: 'Last week', exact: true }).click();
       await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-11-09');
       await expect(page.getByLabel('End date', { exact: true })).toHaveValue('2026-11-15');
@@ -256,10 +285,157 @@ test(
       await expect(tiles.locator('h4')).toHaveText(['Blair', 'Alex']);
       await page.getByLabel('Filter by owner', { exact: true }).selectOption('alex');
       await expect(tiles).toHaveCount(1);
-      await expect(alex.getByRole('link')).toHaveCount(2);
+      await expect(alex.locator('table').getByRole('link')).toHaveCount(2);
       await expect(totals.locator('dd')).toHaveText(['40', '3', '13.33']);
       await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('true');
-      await expect(alex.getByRole('link')).toHaveText('Michael Teruya');
+      await expect(alex.locator('table').getByRole('link')).toHaveText('Michael Teruya');
+      await expect(totals.locator('dd')).toHaveText(['30', '2', '15']);
+
+      await alex.getByRole('link', { name: 'View details for Alex' }).click();
+      await expect(page).toHaveURL(/\/analytics\/alex\?/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alex's analytics");
+      await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-11-01');
+      await expect(page.getByLabel('End date', { exact: true })).toHaveValue('2026-11-20');
+      await expect(page.getByLabel('Filter by bidder use', { exact: true })).toHaveValue('true');
+      await expect(page.getByLabel('Filter by owner', { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('Filter by admin', { exact: true })).toHaveCount(0);
+      const chart = page.locator('.daily-bid-interview-chart');
+      const days = chart.locator('.bid-chart-day');
+      const selectedDate = chart.getByRole('region', { name: 'Selected date counts' });
+      await expect(totals.locator('dd')).toHaveText(['30', '2']);
+      await expect(days).toHaveCount(20);
+      await expect(chart.getByLabel('Chart legend').locator('li')).toHaveText([
+        'Own bids',
+        "Bidder's bids",
+        'Self interviews',
+        'Candidate interviews',
+      ]);
+      await expect(chart.locator('.bid-chart-axis-title')).toHaveText('Scaled count');
+      await expect(chart.locator('.bid-chart-x-title')).toHaveText('Date');
+      const scale = chart.getByLabel('Interview bar scale', { exact: true });
+      await expect(scale).toHaveValue('20');
+      await expect(selectedDate.locator('dd')).toHaveText(['00%', '30100%', '150%', '150%']);
+
+      await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+      await page.getByLabel('Start date', { exact: true }).fill('2026-11-17');
+      await page.getByLabel('End date', { exact: true }).fill('2026-11-19');
+      await expect(days).toHaveCount(3);
+      await expect(days.locator('.bid-chart-bar-total')).toHaveText([
+        '10',
+        '1',
+        '0',
+        '0',
+        '30',
+        '2',
+      ]);
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+      const lastDay = chart.locator('[data-date="2026-11-19"]');
+      await lastDay.focus();
+      await expect(selectedDate.locator('dd')).toHaveText(['00%', '30100%', '150%', '150%']);
+      await expect(selectedDate.locator('strong').first()).toHaveText(
+        'Thursday, November 19, 2026',
+      );
+      const bids = await lastDay.locator('.bid-chart-bar.bids').boundingBox();
+      const interviews = await lastDay.locator('.bid-chart-bar.interviews').boundingBox();
+      assert.ok(bids && interviews);
+      assert.ok(Math.abs(interviews.height / bids.height - 40 / 30) < 0.01);
+      assert.ok(Math.abs(bids.y + bids.height - interviews.y - interviews.height) < 1);
+      await expect(lastDay.locator('.bidderBids')).toHaveText('100%');
+      await expect(lastDay.locator('.selfInterviews')).toHaveText('50%');
+      await expect(lastDay.locator('.candidateInterviews')).toHaveText('50%');
+      await chart.locator('[data-date="2026-11-18"]').focus();
+      await expect(selectedDate.locator('dd')).toHaveText(['00%', '00%', '00%', '00%']);
+      await page.keyboard.press('Tab');
+      await expect(lastDay).toBeFocused();
+      await expect(selectedDate.locator('dd')).toHaveText(['00%', '30100%', '150%', '150%']);
+      await page.reload();
+      await expect(days).toHaveCount(3);
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+
+      // Both bid sources on one day must stack by that day's totals.
+      facts.push({ profileId: 'alex-second', date: '2026-11-19', bids: 10, interviews: 0 });
+      await page.reload();
+      await lastDay.focus();
+      await expect(totals.locator('dd')).toHaveText(['50', '3']);
+      await expect(lastDay.locator('.bid-chart-bar-total')).toHaveText(['40', '2']);
+      await expect(lastDay.locator('.bid-chart-segment')).toHaveText(['25%', '75%', '50%', '50%']);
+      await expect(lastDay).toHaveAttribute(
+        'aria-label',
+        /Own bids: 10 \(25%\).*Bidder's bids: 30 \(75%\).*Self interviews: 1 \(50%\).*Candidate interviews: 1 \(50%\)/,
+      );
+      for (const multiplier of [1, 10, 20]) {
+        await scale.selectOption(String(multiplier));
+        const bids = await lastDay.locator('.bid-chart-bar.bids').boundingBox();
+        const interviews = await lastDay.locator('.bid-chart-bar.interviews').boundingBox();
+        assert.ok(bids && interviews);
+        assert.ok(Math.abs(interviews.height / bids.height - multiplier / 20) < 0.01);
+        await expect(lastDay.locator('.bid-chart-bar-total')).toHaveText(['40', '2']);
+        await expect(selectedDate.locator('dd')).toHaveText(['1025%', '3075%', '150%', '150%']);
+      }
+
+      if (process.env.ANALYTICS_SCREENSHOT_DIR)
+        mkdirSync(process.env.ANALYTICS_SCREENSHOT_DIR, { recursive: true });
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await lastDay.click();
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+          false,
+        );
+        if (process.env.ANALYTICS_SCREENSHOT_DIR)
+          await page.screenshot({
+            path: path.join(process.env.ANALYTICS_SCREENSHOT_DIR, `daily-${width}.png`),
+            fullPage: true,
+          });
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = 'black';
+      });
+      if (process.env.ANALYTICS_SCREENSHOT_DIR)
+        await page.screenshot({
+          path: path.join(process.env.ANALYTICS_SCREENSHOT_DIR, 'daily-dark.png'),
+          fullPage: true,
+        });
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = 'light';
+      });
+      facts.pop();
+      await page.reload();
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+
+      await page.getByRole('link', { name: 'Back to analytics' }).click();
+      await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-11-17');
+      await expect(page.getByLabel('End date', { exact: true })).toHaveValue('2026-11-19');
+      await expect(page.getByLabel('Filter by admin', { exact: true })).toHaveValue('miracle');
+      await expect(page.getByLabel('Filter by owner', { exact: true })).toHaveValue('alex');
+      await expect(totals.locator('dd')).toHaveText(['40', '3', '13.33']);
+
+      // The route's owner wins over query filters, including on direct navigation.
+      await page.goto(
+        `${origin}/analytics/alex?ownerId=casey&adminId=incredible&from=2026-11-17&to=2026-11-19`,
+      );
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+      assert.equal(reportRequests.at(-1)?.searchParams.get('ownerId'), 'alex');
+      assert.equal(reportRequests.at(-1)?.searchParams.has('adminId'), false);
+      failReport = true;
+      await page.reload();
+      await expect(page.getByRole('alert')).toContainText('Report unavailable');
+      failReport = false;
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(totals.locator('dd')).toHaveText(['40', '3']);
+      await page.getByRole('button', { name: 'Yesterday', exact: true }).click();
+      await expect(days).toHaveCount(1);
+      await expect(totals.locator('dd')).toHaveText(['30', '2']);
+      await page.getByRole('button', { name: 'Last week', exact: true }).click();
+      await expect(days).toHaveCount(7);
+      await expect(totals.locator('dd')).toHaveText(['0', '0']);
+      await expect(chart.getByText('No bids or interviews in this date range.')).toBeVisible();
+      await page.goto(`${origin}/analytics/missing-person`);
+      await expect(page.getByText('No profiles to show', { exact: true })).toBeVisible();
+      await expect(chart).toHaveCount(0);
+      await page.goto(`${origin}/analytics?adminId=miracle&ownerId=alex&usesBidder=true`);
       await expect(totals.locator('dd')).toHaveText(['30', '2', '15']);
       await page.getByLabel('Filter by bidder use', { exact: true }).selectOption('');
       await page.getByLabel('Filter by owner', { exact: true }).selectOption('empty');
@@ -312,7 +488,7 @@ test(
         facts.push({ profileId, date: '2026-11-20', bids, interviews });
       }
       await page.reload();
-      await expect(alex.getByRole('link')).toHaveText([
+      await expect(alex.locator('table').getByRole('link')).toHaveText([
         'Zero bids',
         'Avery Brooks',
         'Jordan Lee',
@@ -341,6 +517,18 @@ test(
         await page.getByRole('button', { name: 'Last week', exact: true }).click();
         await expect(page.getByLabel('Start date', { exact: true })).toHaveValue(lastFrom);
         await expect(page.getByLabel('End date', { exact: true })).toHaveValue(lastTo);
+      }
+      for (const role of ['ADMIN', 'USER'] as const) {
+        user.role = role;
+        user.isDefaultSuperAdmin = false;
+        const requestCount = reportRequests.length;
+        await page.goto(`${origin}/analytics/alex`);
+        await expect(page).toHaveURL(`${origin}/bids`);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bids');
+        await expect(chart).toHaveCount(0);
+        assert.ok(
+          reportRequests.slice(requestCount).every((url) => !url.searchParams.has('ownerId')),
+        );
       }
       assert.deepEqual(errors, []);
     } finally {
