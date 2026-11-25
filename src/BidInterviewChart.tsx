@@ -9,10 +9,16 @@ import './bid-interview-chart.css';
 
 export function BidInterviewChart({
   data,
+  showAdminFilter,
+  groupByAdmin,
+  onGroupByAdminChange,
   interviewScale,
   onInterviewScaleChange,
 }: {
   data: ProfileAnalytics;
+  showAdminFilter: boolean;
+  groupByAdmin: boolean;
+  onGroupByAdminChange: (group: boolean) => void;
   interviewScale: number;
   onInterviewScaleChange: (scale: number) => void;
 }) {
@@ -37,15 +43,16 @@ export function BidInterviewChart({
     }))
     .filter((team) => team.members.length)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const totals = groups
+  const members = groups
     .flatMap((team) => team.members)
-    .reduce(
-      (sum, member) => ({
-        bids: sum.bids + member.bids,
-        interviews: sum.interviews + member.interviews,
-      }),
-      { bids: 0, interviews: 0 },
-    );
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const totals = members.reduce(
+    (sum, member) => ({
+      bids: sum.bids + member.bids,
+      interviews: sum.interviews + member.interviews,
+    }),
+    { bids: 0, interviews: 0 },
+  );
 
   return (
     <div className="bid-interview-chart">
@@ -60,6 +67,19 @@ export function BidInterviewChart({
             <dd className="bid-chart-interview-total">{totals.interviews.toLocaleString()}</dd>
           </div>
         </dl>
+        {showAdminFilter && (
+          <label className="bid-chart-scale">
+            <span>Chart view</span>
+            <select
+              aria-label="Chart view"
+              value={groupByAdmin ? 'admin' : 'all'}
+              onChange={(event) => onGroupByAdminChange(event.target.value === 'admin')}
+            >
+              <option value="all">All</option>
+              <option value="admin">By admin</option>
+            </select>
+          </label>
+        )}
         <label className="bid-chart-scale">
           <span>Interview bar scale</span>
           <select
@@ -90,17 +110,27 @@ export function BidInterviewChart({
         Two bars per member. Totals exclude admins. Percentages show each source’s share of that
         member’s bids or interviews. Select a member for exact counts.
       </p>
-      {groups.length ? (
-        groups.map((team) => (
+      {members.length ? (
+        groupByAdmin ? (
+          groups.map((team) => (
+            <TeamBidChart
+              key={team.id}
+              name={team.name}
+              members={team.members}
+              interviewScale={interviewScale}
+              descriptionId={`${id}-description`}
+              scaleNoteId={`${id}-scale-note`}
+            />
+          ))
+        ) : (
           <TeamBidChart
-            key={team.id}
-            name={team.name}
-            members={team.members}
+            name="All members"
+            members={members}
             interviewScale={interviewScale}
             descriptionId={`${id}-description`}
             scaleNoteId={`${id}-scale-note`}
           />
-        ))
+        )
       ) : (
         <p className="bid-chart-note">No members to display for this selection.</p>
       )}
@@ -169,7 +199,7 @@ function TeamBidChart({
           aria-describedby={`${descriptionId} ${scaleNoteId}`}
           tabIndex={0}
         >
-          <div className="bid-chart-plot" style={{ minWidth: members.length * 156 }}>
+          <div className="bid-chart-plot" style={{ minWidth: members.length * 112 }}>
             <div className="bid-chart-grid" aria-hidden="true">
               {ticks.map((tick) => (
                 <span key={tick} style={{ bottom: `${(tick / ceiling) * 100}%` }} />

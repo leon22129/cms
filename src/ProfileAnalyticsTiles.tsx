@@ -75,7 +75,7 @@ export function ProfileAnalyticsTiles({
       bids: 0,
       interviews: 0,
     };
-    owner.profiles.push(profile);
+    if (profile.status?.toLowerCase().trim() !== 'deprecated') owner.profiles.push(profile);
     owner.bids += profile.bids;
     owner.interviews += profile.interviews;
     team.owners.set(owner.id, owner);
@@ -98,7 +98,8 @@ export function ProfileAnalyticsTiles({
   return (
     <div className="analytics-tiles">
       <p className="analytics-tiles-note">
-        Rate = bids per interview, sorted lowest first. Profiles without interviews appear last.
+        Rate = bids per interview, sorted lowest first. Totals include activity from deprecated
+        profiles.
       </p>
       {teams.map((team) => (
         <section
@@ -142,47 +143,52 @@ export function ProfileAnalyticsTiles({
                     <Avatar name={owner.name} photo={data.ownerAvatars?.[owner.id]} size="small" />
                   </div>
                 </div>
-                <table className="analytics-profile-table">
-                  <caption className="visually-hidden">{owner.name}'s profiles</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Profile</th>
-                      <th scope="col">Bids</th>
-                      <th scope="col">Interviews</th>
-                      <th
-                        scope="col"
-                        title="Bids per interview, lowest first"
-                        aria-sort="ascending"
-                      >
-                        Rate <span aria-hidden="true">↑</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {owner.profiles.sort(byRate).map((profile) => (
-                      <tr
-                        key={profile.id}
-                        data-profile-id={profile.id}
-                        aria-label={`${profile.name} counts and rate`}
-                      >
-                        <th scope="row">
-                          <Link className="text-link" to={`/profiles/${profile.id}`}>
-                            {profile.name}
-                          </Link>
+                <div
+                  className="analytics-profile-list"
+                  role="region"
+                  aria-label={`${owner.name}'s profile counts`}
+                  tabIndex={0}
+                >
+                  <table className="analytics-profile-table">
+                    <caption className="visually-hidden">{owner.name}'s profiles</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Profile</th>
+                        <th scope="col">Bids</th>
+                        <th scope="col">Interviews</th>
+                        <th
+                          scope="col"
+                          title="Bids per interview, lowest first"
+                          aria-sort="ascending"
+                        >
+                          Rate <span aria-hidden="true">↑</span>
                         </th>
-                        <td>
-                          <ProfileValueBadge value={profile.bids} />
-                        </td>
-                        <td>
-                          <ProfileValueBadge value={profile.interviews} />
-                        </td>
-                        <td>
-                          <BidInterviewRate bids={profile.bids} interviews={profile.interviews} />
-                        </td>
                       </tr>
-                    ))}
-                  </tbody>
-                  {owner.profiles.length > 1 && (
+                    </thead>
+                    <tbody>
+                      {owner.profiles.sort(byRate).map((profile) => (
+                        <tr
+                          key={profile.id}
+                          data-profile-id={profile.id}
+                          aria-label={`${profile.name} counts and rate`}
+                        >
+                          <th scope="row">
+                            <Link className="text-link" to={`/profiles/${profile.id}`}>
+                              {profile.name}
+                            </Link>
+                          </th>
+                          <td>
+                            <ProfileValueBadge value={profile.bids} />
+                          </td>
+                          <td>
+                            <ProfileValueBadge value={profile.interviews} />
+                          </td>
+                          <td>
+                            <BidInterviewRate bids={profile.bids} interviews={profile.interviews} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
                     <tfoot className="analytics-user-total">
                       <tr aria-label={`${owner.name} totals`}>
                         <th scope="row">Total</th>
@@ -197,8 +203,8 @@ export function ProfileAnalyticsTiles({
                         </td>
                       </tr>
                     </tfoot>
-                  )}
-                </table>
+                  </table>
+                </div>
               </li>
             ))}
           </ul>

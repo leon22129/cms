@@ -1685,6 +1685,31 @@ check(
         assert.equal(filtered.series[0].candidateInterviews, 0);
       }
       assert.equal((await analytics(userA, { usesBidder: 'false' })).body.profiles.length, 0);
+      // Deprecating a profile must not remove its historical bids or interviews from reports.
+      await put(userA, `/api/profiles/${profileId}`, {
+        ...input,
+        name: 'Renamed profile',
+        hired: true,
+        status: 'Deprecated',
+      }).expect(200);
+      for (const login of [userA, adminA, root]) {
+        const report = (await analytics(login).expect(200)).body;
+        assert.equal(report.totals.bids, 20);
+        assert.equal(report.totals.interviews, 2);
+        assert.equal(report.profiles[0].status, 'Deprecated');
+        assert.equal(report.profiles[0].selfInterviews, 1);
+        assert.equal(report.profiles[0].candidateInterviews, 1);
+        const ownerReport = (
+          await analytics(login, { profileId: '', ownerId: ids.userA }).expect(200)
+        ).body;
+        assert.equal(ownerReport.totals.bids, 32);
+        assert.equal(ownerReport.totals.interviews, 2);
+      }
+      await put(userA, `/api/profiles/${profileId}`, {
+        ...input,
+        name: 'Renamed profile',
+        hired: true,
+      }).expect(200);
       // Overview sums all profiles by owner and also includes unlinked interviews.
       interviewIds.push(
         (

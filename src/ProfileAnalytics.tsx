@@ -24,6 +24,7 @@ export function ProfileAnalyticsPanel({
   layout = 'table',
   initialPeriod = 'month',
   showBidderFilter = false,
+  showChartAdminFilter = false,
 }: {
   profileId?: string;
   memberId?: string;
@@ -32,6 +33,7 @@ export function ProfileAnalyticsPanel({
   layout?: 'table' | 'tree' | 'tiles' | 'chart' | 'daily-chart';
   initialPeriod?: AnalyticsPeriod;
   showBidderFilter?: boolean;
+  showChartAdminFilter?: boolean;
 }) {
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
@@ -50,6 +52,7 @@ export function ProfileAnalyticsPanel({
   const [params, setParams] = useSearchParams();
   const [period, setPeriod] = useState<keyof typeof presets>(initialPeriod);
   const [interviewScale, setInterviewScale] = useState(20);
+  const [groupChartByAdmin, setGroupChartByAdmin] = useState(false);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const keepDatesInUrl = layout === 'tiles' || layout === 'daily-chart';
   const urlFrom = params.get('from');
@@ -160,6 +163,9 @@ export function ProfileAnalyticsPanel({
       ) : layout === 'chart' ? (
         <BidInterviewChart
           data={data}
+          showAdminFilter={showChartAdminFilter}
+          groupByAdmin={groupChartByAdmin}
+          onGroupByAdminChange={setGroupChartByAdmin}
           interviewScale={interviewScale}
           onInterviewScaleChange={setInterviewScale}
         />

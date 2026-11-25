@@ -365,6 +365,7 @@ export function BidsPage() {
       />
       {canEnterBids && <DailyBidsSection key={user.id} />}
       <ProfileAnalyticsPanel
+        showChartAdminFilter={reportOnly}
         showScope={reportOnly || user?.role === 'ADMIN'}
         showBidderFilter={reportOnly}
         initialPeriod="day"

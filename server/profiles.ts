@@ -242,9 +242,9 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
   const visible = (
     await pool.query<AnalyticsProfile>(
       `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",
-        COALESCE(o.admin_id,o.id) AS "adminId",COALESCE(a.name,o.name) AS "adminName",p.uses_bidder AS "usesBidder"
+        COALESCE(o.admin_id,o.id) AS "adminId",COALESCE(a.name,o.name) AS "adminName",p.uses_bidder AS "usesBidder",p.status
      FROM profiles p JOIN users o ON o.id=p.owner_id LEFT JOIN users a ON a.id=o.admin_id
-     WHERE ${s.where} AND lower(p.status)<>'deprecated'
+     WHERE ${s.where}
        AND ($${s.values.length + 1}::uuid IS NULL OR p.id=$${s.values.length + 1}::uuid)
        AND ($${s.values.length + 2}::boolean IS NULL OR p.uses_bidder=$${s.values.length + 2}::boolean) ORDER BY p.name,p.id`,
       [...s.values, filters.profileId || null, filters.usesBidder ?? null],

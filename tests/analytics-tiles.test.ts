@@ -502,6 +502,37 @@ test(
         '15',
         '—',
       ]);
+      const alexHeight = await alex.evaluate((element) => element.getBoundingClientRect().height);
+      const blairHeight = await page
+        .locator('[data-owner-id="blair"]')
+        .evaluate((element) => element.getBoundingClientRect().height);
+      assert.equal(alexHeight, blairHeight);
+      assert.equal(
+        await alex
+          .locator('.analytics-profile-list')
+          .evaluate((element) => element.scrollHeight > element.clientHeight),
+        true,
+      );
+      const originalTotals = await alex
+        .getByLabel('Alex totals', { exact: true })
+        .locator('td')
+        .allTextContents();
+      profiles.find((profile) => profile.id === 'alex-second')!.status = 'Deprecated';
+      await page.reload();
+      await expect(alex.locator('[data-profile-id="alex-second"]')).toHaveCount(0);
+      await expect(alex.getByLabel('Alex totals', { exact: true }).locator('td')).toHaveText(
+        originalTotals,
+      );
+      await expect(
+        page.getByText('Totals include activity from deprecated profiles.', { exact: false }),
+      ).toBeVisible();
+      for (const profile of profiles.filter((profile) => profile.ownerId === 'alex'))
+        profile.status = 'Deprecated';
+      await page.reload();
+      await expect(alex.locator('tbody tr')).toHaveCount(0);
+      await expect(alex.getByLabel('Alex totals', { exact: true }).locator('td')).toHaveText(
+        originalTotals,
+      );
       // Presets follow the account's civil date across month/year and DST boundaries.
       user.timeZone = 'America/New_York';
       for (const [now, yesterday, lastFrom, lastTo] of [

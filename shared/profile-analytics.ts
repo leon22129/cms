@@ -15,6 +15,7 @@ export interface AnalyticsProfile {
   adminId: string;
   adminName: string;
   usesBidder: boolean;
+  status?: string;
 }
 export interface AnalyticsFact {
   profileId: string;
@@ -66,7 +67,7 @@ export function buildProfileAnalytics(
   period: AnalyticsPeriod,
 ): ProfileAnalytics {
   const byProfile = new Map(
-    profiles.map(({ id, name, ownerId, ownerName, adminId, adminName, usesBidder }) => [
+    profiles.map(({ id, name, ownerId, ownerName, adminId, adminName, usesBidder, status }) => [
       id,
       {
         id,
@@ -76,6 +77,7 @@ export function buildProfileAnalytics(
         adminId,
         adminName,
         usesBidder,
+        status,
         bids: 0,
         interviews: 0,
         selfInterviews: 0,

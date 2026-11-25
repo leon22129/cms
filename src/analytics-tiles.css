@@ -59,7 +59,7 @@
 .analytics-user-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 12px;
   list-style: none;
   margin: 0;
@@ -68,6 +68,9 @@
 .analytics-user-tile.stat-card {
   min-width: 0;
   padding: 14px;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
 }
 .analytics-user-heading {
   display: flex;
@@ -104,6 +107,26 @@
   table-layout: fixed;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+}
+.analytics-profile-list {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.analytics-profile-table thead th,
+.analytics-profile-table tfoot th,
+.analytics-profile-table tfoot td {
+  position: sticky;
+  background: var(--theme-surface, #fff);
+  z-index: 1;
+}
+.analytics-profile-table thead th {
+  top: 0;
+}
+.analytics-profile-table tfoot th,
+.analytics-profile-table tfoot td {
+  bottom: 0;
 }
 .analytics-profile-table th,
 .analytics-profile-table td {
