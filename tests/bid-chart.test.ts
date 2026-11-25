@@ -86,6 +86,24 @@ test(
           usesBidder: true,
         },
         {
+          id: 'team-admin',
+          name: 'Admin profile',
+          ownerId: 'team',
+          ownerName: 'First team',
+          adminId: 'team',
+          adminName: 'First team',
+          usesBidder: false,
+        },
+        {
+          id: 'other-admin',
+          name: 'Other admin profile',
+          ownerId: 'other',
+          ownerName: 'Second team',
+          adminId: 'other',
+          adminName: 'Second team',
+          usesBidder: false,
+        },
+        {
           id: 'zero',
           name: 'Zero profile',
           ownerId: 'zero',
@@ -96,6 +114,8 @@ test(
         },
       ];
       const facts: AnalyticsFact[] = [
+        { profileId: 'team-admin', date: '2026-11-16', bids: 7, interviews: 0 },
+        { profileId: 'team-admin', date: '2026-11-22', bids: 0, interviews: 1, handler: 'MEMBER' },
         { profileId: 'alex-own', date: '2026-11-17', bids: 10, interviews: 3, handler: 'MEMBER' },
         {
           profileId: 'alex-bidder',
@@ -179,11 +199,16 @@ test(
       const chart = page.locator('.bid-interview-chart');
       const members = chart.locator('.bid-chart-member');
       const alexMember = chart.locator('.bid-chart-member[data-owner-id="alex"]');
-      const details = chart.getByRole('region', { name: 'Selected member breakdown' });
+      const firstTeam = chart.getByRole('region', { name: 'First team team' });
+      const secondTeam = chart.getByRole('region', { name: 'Second team team' });
+      const details = firstTeam.getByRole('region', { name: 'Selected member breakdown' });
       const totals = chart.getByLabel('Bid and interview totals');
       const scale = chart.getByLabel('Interview bar scale', { exact: true });
       await expect(scale).toHaveValue('20');
       await expect(members).toHaveCount(4);
+      await expect(firstTeam.locator('.bid-chart-member')).toHaveCount(2);
+      await expect(secondTeam.locator('.bid-chart-member')).toHaveCount(2);
+      await expect(chart.locator('[data-owner-id="team"], [data-owner-id="other"]')).toHaveCount(0);
       await expect(totals.locator('dd')).toHaveText(['30', '6']);
       await page.getByLabel('Start date', { exact: true }).fill('2026-11-17');
       await expect(totals.locator('dd')).toHaveText(['60', '11']);
@@ -230,8 +255,11 @@ test(
       );
       await alexMember.focus();
       await page.keyboard.press('Tab');
-      await expect(chart.locator('[data-owner-id="other-alex"]')).toBeFocused();
-      await expect(details.locator('dd')).toHaveText(['00%', '00%', '5100%', '00%']);
+      await expect(chart.locator('[data-owner-id="blair"]')).toBeFocused();
+      await chart.locator('[data-owner-id="other-alex"]').focus();
+      await expect(
+        secondTeam.getByRole('region', { name: 'Selected member breakdown' }).locator('dd'),
+      ).toHaveText(['00%', '00%', '5100%', '00%']);
 
       if (process.env.BID_CHART_SCREENSHOT_DIR)
         mkdirSync(process.env.BID_CHART_SCREENSHOT_DIR, { recursive: true });
@@ -281,6 +309,21 @@ test(
       await expect(totals.locator('dd')).toHaveText(['0', '0']);
       await expect(details.locator('dd')).toHaveText(['00%', '00%', '00%', '00%']);
       await expect(chart).not.toContainText('NaN');
+      await page.getByLabel('Start date', { exact: true }).fill('2026-11-16');
+      await page.getByLabel('End date', { exact: true }).fill('2026-11-16');
+      await expect(firstTeam.locator('[data-owner-id="team"]')).toHaveCount(0);
+      await expect(totals.locator('dd')).toHaveText(['1,000', '1,000']);
+      await expect(secondTeam.locator('[data-owner-id="other"]')).toHaveCount(0);
+      await page.getByLabel('End date', { exact: true }).fill('2026-11-22');
+      await page.getByLabel('Start date', { exact: true }).fill('2026-11-22');
+      await expect(firstTeam.locator('[data-owner-id="team"]')).toHaveCount(0);
+      await expect(totals.locator('dd')).toHaveText(['0', '0']);
+      await page.getByLabel('Filter by owner', { exact: true }).selectOption('team');
+      await expect(page.getByText('No members to display for this selection.')).toBeVisible();
+      await page.getByLabel('Filter by owner', { exact: true }).selectOption('');
+      await page.getByLabel('End date', { exact: true }).fill('2026-11-23');
+      await page.getByLabel('Start date', { exact: true }).fill('2026-11-23');
+      await expect(firstTeam.locator('[data-owner-id="team"]')).toHaveCount(0);
       assert.ok(
         requests.every((request) => request.searchParams.get('timeZone') === 'America/New_York'),
       );

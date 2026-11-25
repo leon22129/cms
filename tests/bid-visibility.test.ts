@@ -318,10 +318,10 @@ test(
               ).toBeVisible();
               await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
               await expect(report.getByLabel('Bid and interview totals').locator('dd')).toHaveText([
                 '122',
-                '6',
+                '5',
               ]);
               await expect(
                 report.locator('[data-owner-id="teammate"] .bid-chart-bar-total'),
@@ -332,8 +332,8 @@ test(
               await page.reload();
               await expect(
                 report.locator(`.bid-chart-member[data-owner-id="${assignedOwner.id}"]`),
-              ).toBeVisible();
-              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
+              ).toHaveCount(0);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
               await report
                 .getByLabel('Filter by admin', { exact: true })
                 .selectOption(otherAdmin.id);
@@ -351,7 +351,7 @@ test(
               await expect(page).toHaveURL(/ownerId=other-owner/);
               await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.bid-chart-member')).toHaveCount(3);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
               await expect(daily).toHaveCount(0);
               assert.equal(dailyRequests.length, 0);
             } else {
@@ -370,11 +370,11 @@ test(
                   report.locator('.bid-chart-member[data-owner-id="teammate"]'),
                 ).toBeVisible();
                 await report.getByLabel('Filter by owner', { exact: true }).selectOption('');
-                await expect(report.locator('.bid-chart-member')).toHaveCount(2);
+                await expect(report.locator('.bid-chart-member')).toHaveCount(1);
                 await expect(report.locator('[data-owner-id="other-owner"]')).toHaveCount(0);
                 await expect(
                   report.getByLabel('Bid and interview totals').locator('dd'),
-                ).toHaveText(['99', '3']);
+                ).toHaveText(['99', '2']);
                 await expect(daily.locator('.profile-branch')).toHaveCount(1);
               }
               await daily
@@ -422,13 +422,14 @@ test(
             await page.goto(origin);
             await expect(page.locator('.dashboard-activity')).toBeVisible();
             const overview = page.locator('.dashboard-stats');
-            await expect(overview.locator('.stat-card')).toHaveCount(3);
+            await expect(overview.locator('.stat-card')).toHaveCount(4);
             await expect(overview.getByRole('heading')).toHaveText([
+              'Today',
               'Last work day',
               'This week',
               'Last week',
             ]);
-            for (const group of ['Last work day', 'This week', 'Last week']) {
+            for (const group of ['Today', 'Last work day', 'This week', 'Last week']) {
               await expect(
                 overview.getByRole('region', { name: group, exact: true }).locator('dt'),
               ).toHaveText(['Bid count', 'Interview count']);
@@ -436,6 +437,8 @@ test(
             await expect(overview.locator('time')).toHaveAttribute('datetime', '2026-11-18');
             await expect(overview.locator('time')).toHaveText('Nov 18, 2026');
             await expect(overview.locator('.stat-value')).toHaveText([
+              '1,000',
+              '90',
               '100',
               '9',
               '260',
@@ -608,8 +611,10 @@ test(
                 total,
                 bidTotal,
               ]);
-              // All three summary periods stay visible while the user tiles change periods.
+              // All four summary periods stay visible while the user tiles change periods.
               await expect(overview.locator('.stat-value')).toHaveText([
+                '1,000',
+                '90',
                 '100',
                 '9',
                 '260',

@@ -27,12 +27,20 @@ export function DashboardPage() {
   const { data: options } = useData<Options>('/options');
   const [add, setAdd] = useState<'candidate' | 'interview' | null>(null);
   const activity = data?.activity.users || [];
-  const summaries = (['day', 'week', 'lastWeek'] as const).map((range) => ({
-    range,
-    label: interviewPeriods[range].button,
-    bids: activity.reduce((sum, row) => sum + row[bidPeriods[range].key], 0),
-    interviews: activity.reduce((sum, row) => sum + row[interviewPeriods[range].key], 0),
-  }));
+  const summaries = [
+    {
+      range: 'today',
+      label: 'Today',
+      bids: activity.reduce((sum, row) => sum + row.bidsToday, 0),
+      interviews: activity.reduce((sum, row) => sum + row.interviewsToday, 0),
+    },
+    ...(['day', 'week', 'lastWeek'] as const).map((range) => ({
+      range,
+      label: interviewPeriods[range].button,
+      bids: activity.reduce((sum, row) => sum + row[bidPeriods[range].key], 0),
+      interviews: activity.reduce((sum, row) => sum + row[interviewPeriods[range].key], 0),
+    })),
+  ];
   return (
     <>
       <PageHeader

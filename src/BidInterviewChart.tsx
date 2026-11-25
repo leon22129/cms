@@ -1,5 +1,9 @@
 import { useId, useState } from 'react';
-import { buildMemberAnalytics, type ProfileAnalytics } from '../shared/profile-analytics';
+import {
+  buildMemberAnalytics,
+  type MemberAnalytics,
+  type ProfileAnalytics,
+} from '../shared/profile-analytics';
 import { bidChartSources as sources, chartPercentage as percentage } from './bid-chart-sources';
 import './bid-interview-chart.css';
 
@@ -13,26 +17,35 @@ export function BidInterviewChart({
   onInterviewScaleChange: (scale: number) => void;
 }) {
   const id = useId();
-  const members = buildMemberAnalytics(data.profiles);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = members.find((member) => member.id === selectedId) ?? members[0];
-  const scaledCount = (count: number, metric: 'bids' | 'interviews') =>
-    count * (metric === 'interviews' ? interviewScale : 1);
-  const maximum = Math.max(
-    1,
-    ...members.flatMap((member) => [member.bids, scaledCount(member.interviews, 'interviews')]),
-  );
-  const magnitude = 10 ** Math.floor(Math.log10(maximum / 5));
-  const step = Math.max(1, [1, 2, 5, 10].find((n) => n * magnitude >= maximum / 5)! * magnitude);
-  const ceiling = Math.ceil(maximum / step) * step;
-  const ticks = Array.from({ length: ceiling / step + 1 }, (_, i) => i * step);
-  const describe = (member: (typeof members)[number]) =>
-    `${member.name}, ${member.adminName}: ${member.bids.toLocaleString()} bids, ${member.interviews.toLocaleString()} interviews. ${sources
-      .map(
-        (source) =>
-          `${source.label}: ${member[source.key].toLocaleString()} (${percentage(member[source.key], member[source.total])})`,
-      )
-      .join('; ')}.`;
+  const teams = new Map<
+    string,
+    { id: string; name: string; profiles: ProfileAnalytics['profiles'] }
+  >();
+  for (const profile of data.profiles) {
+    const team = teams.get(profile.adminId) ?? {
+      id: profile.adminId,
+      name: profile.adminName,
+      profiles: [],
+    };
+    team.profiles.push(profile);
+    teams.set(team.id, team);
+  }
+  const groups = [...teams.values()]
+    .map((team) => ({
+      ...team,
+      members: buildMemberAnalytics(team.profiles).filter((member) => member.id !== team.id),
+    }))
+    .filter((team) => team.members.length)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const totals = groups
+    .flatMap((team) => team.members)
+    .reduce(
+      (sum, member) => ({
+        bids: sum.bids + member.bids,
+        interviews: sum.interviews + member.interviews,
+      }),
+      { bids: 0, interviews: 0 },
+    );
 
   return (
     <div className="bid-interview-chart">
@@ -40,11 +53,11 @@ export function BidInterviewChart({
         <dl className="bid-chart-totals" aria-label="Bid and interview totals">
           <div>
             <dt>Total bids</dt>
-            <dd className="bid-chart-bid-total">{data.totals.bids.toLocaleString()}</dd>
+            <dd className="bid-chart-bid-total">{totals.bids.toLocaleString()}</dd>
           </div>
           <div>
             <dt>Total interviews</dt>
-            <dd className="bid-chart-interview-total">{data.totals.interviews.toLocaleString()}</dd>
+            <dd className="bid-chart-interview-total">{totals.interviews.toLocaleString()}</dd>
           </div>
         </dl>
         <label className="bid-chart-scale">
@@ -74,9 +87,70 @@ export function BidInterviewChart({
         units. Labels and percentages use actual counts.
       </p>
       <p className="bid-chart-note" id={`${id}-description`}>
-        Two bars per member. Percentages show each source’s share of that member’s bids or
-        interviews. Select a member for exact counts.
+        Two bars per member. Totals exclude admins. Percentages show each source’s share of that
+        member’s bids or interviews. Select a member for exact counts.
       </p>
+      {groups.length ? (
+        groups.map((team) => (
+          <TeamBidChart
+            key={team.id}
+            name={team.name}
+            members={team.members}
+            interviewScale={interviewScale}
+            descriptionId={`${id}-description`}
+            scaleNoteId={`${id}-scale-note`}
+          />
+        ))
+      ) : (
+        <p className="bid-chart-note">No members to display for this selection.</p>
+      )}
+      <p className="bid-chart-note">
+        Bid sources use each profile’s current bidder setting. Interviews count linked profiles in
+        this report.
+        {data.unlinkedInterviews > 0 &&
+          ` ${data.unlinkedInterviews.toLocaleString()} unlinked interviews are excluded.`}
+      </p>
+    </div>
+  );
+}
+
+function TeamBidChart({
+  name,
+  members,
+  interviewScale,
+  descriptionId,
+  scaleNoteId,
+}: {
+  name: string;
+  members: MemberAnalytics[];
+  interviewScale: number;
+  descriptionId: string;
+  scaleNoteId: string;
+}) {
+  const id = useId();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = members.find((member) => member.id === selectedId) ?? members[0];
+  const scaledCount = (count: number, metric: 'bids' | 'interviews') =>
+    count * (metric === 'interviews' ? interviewScale : 1);
+  const maximum = Math.max(
+    1,
+    ...members.flatMap((member) => [member.bids, scaledCount(member.interviews, 'interviews')]),
+  );
+  const magnitude = 10 ** Math.floor(Math.log10(maximum / 5));
+  const step = Math.max(1, [1, 2, 5, 10].find((n) => n * magnitude >= maximum / 5)! * magnitude);
+  const ceiling = Math.ceil(maximum / step) * step;
+  const ticks = Array.from({ length: ceiling / step + 1 }, (_, i) => i * step);
+  const describe = (member: (typeof members)[number]) =>
+    `${member.name}, ${member.adminName}: ${member.bids.toLocaleString()} bids, ${member.interviews.toLocaleString()} interviews. ${sources
+      .map(
+        (source) =>
+          `${source.label}: ${member[source.key].toLocaleString()} (${percentage(member[source.key], member[source.total])})`,
+      )
+      .join('; ')}.`;
+
+  return (
+    <section className="bid-chart-team" aria-label={`${name} team`}>
+      <h3>{name}</h3>
       <div className="bid-chart-axes">
         <div className="bid-chart-y-axis" aria-hidden="true">
           <span className="bid-chart-axis-title">Scaled count</span>
@@ -91,8 +165,8 @@ export function BidInterviewChart({
         <div
           className="bid-chart-scroll"
           role="region"
-          aria-label="Bid and interview counts by member"
-          aria-describedby={`${id}-description ${id}-scale-note`}
+          aria-label={`Bid and interview counts for ${name}`}
+          aria-describedby={`${descriptionId} ${scaleNoteId}`}
           tabIndex={0}
         >
           <div className="bid-chart-plot" style={{ minWidth: members.length * 156 }}>
@@ -183,12 +257,6 @@ export function BidInterviewChart({
           </dl>
         </section>
       )}
-      <p className="bid-chart-note">
-        Bid sources use each profile’s current bidder setting. Interviews count linked profiles in
-        this report.
-        {data.unlinkedInterviews > 0 &&
-          ` ${data.unlinkedInterviews.toLocaleString()} unlinked interviews are excluded.`}
-      </p>
-    </div>
+    </section>
   );
 }

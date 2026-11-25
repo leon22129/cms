@@ -189,7 +189,7 @@
   color: var(--muted);
 }
 .stat-grid.dashboard-stats {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -252,10 +252,13 @@
 }
 @media (max-width: 1050px) {
   .stat-grid.dashboard-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 540px) {
+  .stat-grid.dashboard-stats {
+    grid-template-columns: 1fr;
+  }
   .dashboard-activity .panel-heading {
     padding: 12px;
     gap: 10px;
