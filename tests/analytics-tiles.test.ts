@@ -523,6 +523,19 @@ test(
       await expect(alex.getByLabel('Alex totals', { exact: true }).locator('td')).toHaveText(
         originalTotals,
       );
+      profiles.push({
+        id: 'admin-profile', name: 'Admin profile', ownerId: 'miracle', ownerName: 'Miracle',
+        adminId: 'miracle', adminName: 'Shared team name', usesBidder: false,
+      });
+      facts.push({ profileId: 'admin-profile', date: '2026-11-20', bids: 13, interviews: 2 });
+      await page.reload();
+      const adminTile = page.locator('.analytics-user-tile[data-owner-id="miracle"]');
+      await expect(adminTile.getByLabel('Miracle totals').locator('td')).toHaveText(['13', '2', '6.5']);
+      await expect(adminTile.getByRole('link', { name: 'Admin profile' })).toBeVisible();
+      await adminTile.getByRole('link', { name: 'View details for Miracle' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText("Miracle's analytics");
+      assert.equal(reportRequests.at(-1)?.searchParams.get('ownerId'), 'miracle');
+      await page.getByRole('link', { name: 'Back to analytics' }).click();
       await expect(
         page.getByText('Totals include activity from deprecated profiles.', { exact: false }),
       ).toBeVisible();

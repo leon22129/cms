@@ -10,6 +10,9 @@ export async function dashboardActivity(
   timeZone: string,
 ): Promise<DashboardActivity> {
   const s = scope(user, filters);
+  // Admin activity in the dashboard is reserved for super admins, including
+  // the last-work-day calculation and all summary totals.
+  if (user.role !== 'SUPER_ADMIN') s.where += " AND o.role<>'ADMIN'";
   const offset = s.values.length;
   const yesterday = addDays(date, -1);
   const weekFrom = weekStart(date);

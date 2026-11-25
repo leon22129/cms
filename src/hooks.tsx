@@ -100,14 +100,11 @@ export function useData<T>(path: string) {
       setState({ path, data: cached.data, loading: false, error: '' });
       return;
     }
-    // Keep mounted details and their feedback during a refresh of the same data.
-    // A different filter/path still starts without records from the previous scope.
-    setState((previous) => ({
-      path,
-      data: previous.path === path ? previous.data : null,
-      loading: true,
-      error: '',
-    }));
+    // Revalidate the current view in place. Only a request without data needs a loading screen.
+    setState((previous) => {
+      if (previous.path === path && previous.data !== null) return previous;
+      return { path, data: null, loading: true, error: '' };
+    });
     const request = cacheable
       ? dataCache.load<T>(path, (signal) => api<T>(path, { signal }))
       : api<T>(path, { signal: controller.signal });

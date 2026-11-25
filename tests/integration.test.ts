@@ -1255,11 +1255,14 @@ check(
         await put(login, '/api/bids', { profileId, date, count, expectedCount: null }).expect(200);
         const response = await login.agent.get(`/api/bids?date=${date}`).expect(200);
         assert.equal(response.body[0].count, count);
-        await post(login, '/api/interviews', {
+        const interview = await post(login, '/api/interviews', {
           ...interviewData(null, ownerId),
           profileId,
           startsAt: `${date}T15:00:00.000Z`,
         }).expect(201);
+        await db.query('UPDATE interviews SET created_at=$1 WHERE id=$2', [
+          `${date}T15:00:00.000Z`, interview.body.id,
+        ]);
       }
       await put(adminA, '/api/bids', {
         profileId: profileIds[1],
@@ -1564,6 +1567,22 @@ check('dashboard last work day skips empty dates and respects scope and local da
     const utc = await activity(userA, { date: '2030-11-04', timeZone: 'UTC' });
     assert.equal(utc.lastWorkDay, '2030-11-03');
     assert.deepEqual(counts(utc, ids.userA), [0, 2]);
+
+    const adminProfile = await post(adminA, '/api/profiles', {
+      name: 'Admin dashboard activity', ownerId: ids.adminA,
+    }).expect(201);
+    profileIds.push(adminProfile.body.id);
+    await put(adminA, '/api/bids', {
+      profileId: adminProfile.body.id, date: '2030-01-06', count: 13, expectedCount: null,
+    }).expect(200);
+    await addInterview(ids.adminA, '2030-01-06T16:00:00Z');
+    const superAdminTeam = await activity(root, { adminId: ids.adminA });
+    assert.equal(superAdminTeam.lastWorkDay, '2030-01-06');
+    assert.deepEqual(counts(superAdminTeam, ids.adminA), [13, 1]);
+    const adminTeam = await activity(adminA);
+    assert.equal(adminTeam.lastWorkDay, '2030-01-05');
+    assert.ok(adminTeam.users.every((row) => row.ownerId !== ids.adminA));
+    assert.deepEqual((await activity(adminA, { ownerId: ids.adminA })).users, []);
   } finally {
     await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
     await db.query('DELETE FROM profile_bids WHERE profile_id=ANY($1::uuid[])', [profileIds]);
@@ -2073,7 +2092,7 @@ check(
       assert.equal(peerActivity[0].bidsWeek, 0);
       assert.equal(peerActivity[0].bidsMonth, 0);
       const adminActivity = (await adminA.agent.get(overviewPath).expect(200)).body.activity.users;
-      assert.ok(adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.adminA));
+      assert.ok(!adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.adminA));
       assert.ok(!adminActivity.some((row: { ownerId: string }) => row.ownerId === ids.userB));
       assert.ok(adminActivity.every((row: { adminId: string }) => row.adminId === ids.adminA));
       const allActivity = (await root.agent.get(overviewPath).expect(200)).body.activity.users;

@@ -5,7 +5,7 @@ import type { Options } from '../shared/types';
 import type { AnalyticsPeriod, ProfileAnalytics } from '../shared/profile-analytics';
 import { addDays, dateInZone, validDateKey, weekStart } from '../shared/time';
 import { queryString } from './api';
-import { useCurrentTime, useData, useTimeZone } from './hooks';
+import { useAuth, useCurrentTime, useData, useTimeZone } from './hooks';
 import { Empty, ErrorState, Field, Loading, ScopeFilters } from './components';
 import { ProfileValueBadge } from './ProfileValueBadge';
 import { ProfileOwnerTree } from './ProfileOwnerTree';
@@ -35,6 +35,7 @@ export function ProfileAnalyticsPanel({
   showBidderFilter?: boolean;
   showChartAdminFilter?: boolean;
 }) {
+  const { user } = useAuth();
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
   const yesterday = addDays(today, -1);
@@ -163,6 +164,14 @@ export function ProfileAnalyticsPanel({
       ) : layout === 'chart' ? (
         <BidInterviewChart
           data={data}
+          admins={
+            user?.role === 'SUPER_ADMIN'
+              ? (options?.admins || []).filter(
+                  (admin) =>
+                    (!adminId || admin.id === adminId) && (!ownerId || admin.id === ownerId),
+                )
+              : []
+          }
           showAdminFilter={showChartAdminFilter}
           groupByAdmin={groupChartByAdmin}
           onGroupByAdminChange={setGroupChartByAdmin}

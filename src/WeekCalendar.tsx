@@ -61,9 +61,9 @@ export function WeekCalendar({
   const scrollTime = useRef(earliest);
   scrollTime.current = selected === today ? currentMinute : earliest;
   useEffect(() => {
-    // Only recenter on navigation or Today, never on a clock tick.
+    // Recenter on navigation or Today. Updated meeting times should preserve the scroll position.
     if (scroll.current) scroll.current.scrollTop = Math.max(0, scrollTime.current - 90);
-  }, [start, timeZone, earliest, selected, today, focusNow]);
+  }, [start, timeZone, selected, today, focusNow]);
   useEffect(() => {
     const element = scroll.current;
     if (element && element.scrollWidth > element.clientWidth) {

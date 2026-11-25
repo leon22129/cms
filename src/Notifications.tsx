@@ -5,7 +5,7 @@ import { Bell, X } from 'lucide-react';
 import type { NotificationsResponse, UserNotification } from '../shared/types';
 import { formatInZone } from '../shared/time';
 import { dailyReminders, reminderBidLink, reminderCalendarLink } from '../shared/daily-reminders';
-import { api, queryString, refreshData } from './api';
+import { api, queryString } from './api';
 import { useCurrentTime, useData, useTimeZone } from './hooks';
 import { Empty, ErrorState, Loading } from './components';
 import './notifications.css';
@@ -85,7 +85,7 @@ export function Notifications() {
           },
         );
       }
-      refreshData();
+      retry();
       if (notification) {
         setOpen(false);
         if (open) trigger.current?.focus();

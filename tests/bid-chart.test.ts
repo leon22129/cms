@@ -144,6 +144,7 @@ test(
       const requests: URL[] = [];
       const errors: string[] = [];
       let failReport = false;
+      let includeInactiveAdmin = false;
       const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
       page.on('pageerror', (error) => errors.push(error.message));
       await page.clock.install({ time: new Date('2026-11-20T12:00:00Z') });
@@ -152,11 +153,13 @@ test(
         let body: unknown;
         if (url.pathname === '/api/auth/session') body = { user, csrfToken: 'test-token' };
         else if (url.pathname === '/api/notifications') body = { items: [], unreadCount: 0 };
+        else if (url.pathname === '/api/bids') body = [];
         else if (url.pathname === '/api/options')
           body = {
             admins: [
               { id: 'team', name: 'First team', role: 'ADMIN' },
               { id: 'other', name: 'Second team', role: 'ADMIN' },
+              ...(includeInactiveAdmin ? [{ id: 'quiet', name: 'Quiet admin', role: 'ADMIN' }] : []),
             ],
             users: [
               ...new Map(
@@ -205,11 +208,11 @@ test(
       const scale = chart.getByLabel('Interview bar scale', { exact: true });
       const chartView = chart.getByLabel('Chart view', { exact: true });
       await expect(scale).toHaveValue('20');
-      await expect(members).toHaveCount(4);
+      await expect(members).toHaveCount(6);
       await expect(graph).toHaveCount(1);
       await expect(chartView).toHaveValue('all');
       await expect(chartView.locator('option')).toHaveText(['All', 'By admin']);
-      await expect(chart.locator('[data-owner-id="team"], [data-owner-id="other"]')).toHaveCount(0);
+      await expect(chart.locator('[data-owner-id="team"], [data-owner-id="other"]')).toHaveCount(2);
       await expect(totals.locator('dd')).toHaveText(['30', '6']);
       const firstMemberBox = await members.nth(0).boundingBox();
       const secondMemberBox = await members.nth(1).boundingBox();
@@ -217,17 +220,17 @@ test(
       assert.ok(secondMemberBox.x - firstMemberBox.x <= 112);
       await chartView.selectOption('admin');
       await expect(graph).toHaveCount(2);
-      await expect(members).toHaveCount(4);
+      await expect(members).toHaveCount(6);
       await expect(
         chart.getByRole('region', { name: 'First team team' }).locator('.bid-chart-member'),
-      ).toHaveCount(2);
+      ).toHaveCount(3);
       await expect(
         chart.getByRole('region', { name: 'Second team team' }).locator('.bid-chart-member'),
-      ).toHaveCount(2);
+      ).toHaveCount(3);
       await expect(totals.locator('dd')).toHaveText(['30', '6']);
       await chartView.selectOption('all');
       await expect(graph).toHaveCount(1);
-      await expect(members).toHaveCount(4);
+      await expect(members).toHaveCount(6);
       await expect(totals.locator('dd')).toHaveText(['30', '6']);
       await page.getByLabel('Start date', { exact: true }).fill('2026-11-17');
       await expect(totals.locator('dd')).toHaveText(['60', '11']);
@@ -303,7 +306,7 @@ test(
           fullPage: true,
         });
       await page.getByLabel('Filter by admin', { exact: true }).selectOption('team');
-      await expect(members).toHaveCount(2);
+      await expect(members).toHaveCount(3);
       await page.getByLabel('Filter by owner', { exact: true }).selectOption('alex');
       await expect(members).toHaveCount(1);
       await expect(totals.locator('dd')).toHaveText(['40', '4']);
@@ -317,7 +320,7 @@ test(
       await expect(page.getByText('No profiles to show', { exact: true })).toBeVisible();
       await expect(chart).toHaveCount(0);
       await page.getByRole('button', { name: 'Reset', exact: true }).click();
-      await expect(members).toHaveCount(4);
+      await expect(members).toHaveCount(6);
       await page.getByRole('button', { name: 'Yesterday', exact: true }).click();
       await expect(totals.locator('dd')).toHaveText(['30', '6']);
       await expect(scale).toHaveValue('10');
@@ -328,19 +331,20 @@ test(
       await expect(chart).not.toContainText('NaN');
       await page.getByLabel('Start date', { exact: true }).fill('2026-11-16');
       await page.getByLabel('End date', { exact: true }).fill('2026-11-16');
-      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(0);
-      await expect(totals.locator('dd')).toHaveText(['1,000', '1,000']);
-      await expect(graph.locator('[data-owner-id="other"]')).toHaveCount(0);
+      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(1);
+      await expect(totals.locator('dd')).toHaveText(['1,007', '1,000']);
+      await expect(graph.locator('[data-owner-id="other"]')).toHaveCount(1);
       await page.getByLabel('End date', { exact: true }).fill('2026-11-22');
       await page.getByLabel('Start date', { exact: true }).fill('2026-11-22');
-      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(0);
-      await expect(totals.locator('dd')).toHaveText(['0', '0']);
+      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(1);
+      await expect(totals.locator('dd')).toHaveText(['0', '1']);
       await page.getByLabel('Filter by owner', { exact: true }).selectOption('team');
-      await expect(page.getByText('No members to display for this selection.')).toBeVisible();
+      await expect(members).toHaveCount(1);
+      await expect(totals.locator('dd')).toHaveText(['0', '1']);
       await page.getByLabel('Filter by owner', { exact: true }).selectOption('');
       await page.getByLabel('End date', { exact: true }).fill('2026-11-23');
       await page.getByLabel('Start date', { exact: true }).fill('2026-11-23');
-      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(0);
+      await expect(graph.locator('[data-owner-id="team"]')).toHaveCount(1);
       assert.ok(
         requests.every((request) => request.searchParams.get('timeZone') === 'America/New_York'),
       );
@@ -350,7 +354,14 @@ test(
       await expect(chart).toHaveCount(0);
       failReport = false;
       await page.getByRole('button', { name: /try again|retry/i }).click();
-      await expect(members).toHaveCount(4);
+      await expect(members).toHaveCount(6);
+      includeInactiveAdmin = true;
+      await page.reload();
+      await expect(chart.locator('[data-owner-id="quiet"]')).toContainText('Quiet admin');
+      user.role = 'ADMIN';
+      user.isDefaultSuperAdmin = false;
+      await page.reload();
+      await expect(chart.locator('[data-owner-id="team"], [data-owner-id="other"]')).toHaveCount(0);
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

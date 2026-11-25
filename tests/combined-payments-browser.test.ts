@@ -103,7 +103,7 @@ test(
       }
       await form.getByRole('button', { name: 'Submit request', exact: true }).click();
       await expect(form).toHaveCount(0);
-      const own = requester.getByRole('region', { name: 'My bid payment requests', exact: true });
+      const own = requester.getByRole('region', { name: 'My payment requests', exact: true });
       await expect(own.locator('tbody tr')).toHaveCount(1);
       await expect(own).toContainText('Your share: 100.1');
       const requestId = (
@@ -111,7 +111,7 @@ test(
       ).rows[0].id;
       await participant.goto(`${origin}/financial`);
       const included = participant.getByRole('region', {
-        name: 'My bid payment requests',
+        name: 'My payment requests',
         exact: true,
       });
       await expect(included).toContainText('Your share: 200.2');
@@ -225,8 +225,8 @@ test(
       for (const page of [requester, participant]) {
         await page.reload();
         await expect(
-          page.getByRole('region', { name: 'My bid payment requests', exact: true }),
-        ).toContainText('Processed');
+          page.getByRole('region', { name: 'My payment requests', exact: true }),
+        ).toContainText('No payment requests yet');
         await expect(page.getByRole('button', { name: /^Edit payment request/ })).toHaveCount(0);
         await expect(page.getByRole('button', { name: /^Remove payment request/ })).toHaveCount(0);
         const inbox = await (await page.request.get(`${origin}/api/notifications`)).json();

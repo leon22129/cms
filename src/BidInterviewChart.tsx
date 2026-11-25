@@ -5,10 +5,12 @@ import {
   type ProfileAnalytics,
 } from '../shared/profile-analytics';
 import { bidChartSources as sources, chartPercentage as percentage } from './bid-chart-sources';
+import { useAuth } from './hooks';
 import './bid-interview-chart.css';
 
 export function BidInterviewChart({
   data,
+  admins,
   showAdminFilter,
   groupByAdmin,
   onGroupByAdminChange,
@@ -16,6 +18,7 @@ export function BidInterviewChart({
   onInterviewScaleChange,
 }: {
   data: ProfileAnalytics;
+  admins: { id: string; name: string }[];
   showAdminFilter: boolean;
   groupByAdmin: boolean;
   onGroupByAdminChange: (group: boolean) => void;
@@ -23,6 +26,7 @@ export function BidInterviewChart({
   onInterviewScaleChange: (scale: number) => void;
 }) {
   const id = useId();
+  const { user } = useAuth();
   const teams = new Map<
     string,
     { id: string; name: string; profiles: ProfileAnalytics['profiles'] }
@@ -39,10 +43,33 @@ export function BidInterviewChart({
   const groups = [...teams.values()]
     .map((team) => ({
       ...team,
-      members: buildMemberAnalytics(team.profiles).filter((member) => member.id !== team.id),
+      members: buildMemberAnalytics(team.profiles).filter(
+        (member) => user?.role === 'SUPER_ADMIN' || member.id !== team.id,
+      ),
     }))
-    .filter((team) => team.members.length)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    .filter((team) => team.members.length);
+  for (const admin of admins) {
+    let team = groups.find((group) => group.id === admin.id);
+    if (!team) {
+      team = { id: admin.id, name: admin.name, profiles: [], members: [] };
+      groups.push(team);
+    }
+    if (!team.members.some((member) => member.id === admin.id))
+      team.members.push({
+        id: admin.id,
+        name: admin.name,
+        adminName: admin.name,
+        bids: 0,
+        interviews: 0,
+        ownBids: 0,
+        bidderBids: 0,
+        selfInterviews: 0,
+        candidateInterviews: 0,
+      });
+  }
+  for (const team of groups)
+    team.members.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  groups.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const members = groups
     .flatMap((team) => team.members)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -107,8 +134,8 @@ export function BidInterviewChart({
         units. Labels and percentages use actual counts.
       </p>
       <p className="bid-chart-note" id={`${id}-description`}>
-        Two bars per member. Totals exclude admins. Percentages show each source’s share of that
-        member’s bids or interviews. Select a member for exact counts.
+        Two bars per person. Percentages show each source’s share of that person’s bids or
+        interviews. Select a person for exact counts.
       </p>
       {members.length ? (
         groupByAdmin ? (

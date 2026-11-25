@@ -164,7 +164,7 @@ test(
               await page.bringToFront();
             };
             const requests = page.getByRole('region', {
-              name: scenario.finance ? /^Bid payment reminders/ : 'My bid payment requests',
+              name: scenario.finance ? /^Bid payment reminders/ : 'My payment requests',
               exact: !scenario.finance,
             });
             await checkCopy(requests);

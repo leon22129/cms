@@ -882,7 +882,7 @@ export function BidPaymentReminders() {
 
 export function MyBidPaymentRequests() {
   const { data, loading, error, retry } = useBidPayments('/bid-payment-requests');
-  const requests = data?.filter((payment) => payment.status !== 'DENIED');
+  const requests = data?.filter((payment) => payment.status === 'PENDING');
   const [requesting, setRequesting] = useState(false);
   const [editing, setEditing] = useState<BidPaymentRequest | null>(null);
   const [removing, setRemoving] = useState<BidPaymentRequest | null>(null);
@@ -895,7 +895,7 @@ export function MyBidPaymentRequests() {
         <div className="panel-heading">
           <div>
             <h2 id="my-bid-payments-title">
-              <Wallet size={18} /> My bid payment requests
+              <Wallet size={18} /> My payment requests
             </h2>
           </div>
           <button

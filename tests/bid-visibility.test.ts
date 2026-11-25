@@ -318,10 +318,10 @@ test(
               ).toBeVisible();
               await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(4);
               await expect(report.getByLabel('Bid and interview totals').locator('dd')).toHaveText([
                 '122',
-                '5',
+                '6',
               ]);
               await expect(
                 report.locator('[data-owner-id="teammate"] .bid-chart-bar-total'),
@@ -332,12 +332,12 @@ test(
               await page.reload();
               await expect(
                 report.locator(`.bid-chart-member[data-owner-id="${assignedOwner.id}"]`),
-              ).toHaveCount(0);
-              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
+              ).toHaveCount(1);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(4);
               await report
                 .getByLabel('Filter by admin', { exact: true })
                 .selectOption(otherAdmin.id);
-              await expect(report.locator('.bid-chart-member')).toHaveCount(1);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
               await expect(
                 report.locator('.bid-chart-member[data-owner-id="other-owner"]'),
               ).toBeVisible();
@@ -351,7 +351,7 @@ test(
               await expect(page).toHaveURL(/ownerId=other-owner/);
               await expect(report.locator('.bid-chart-member')).toHaveCount(1);
               await report.getByRole('button', { name: 'Reset', exact: true }).click();
-              await expect(report.locator('.bid-chart-member')).toHaveCount(2);
+              await expect(report.locator('.bid-chart-member')).toHaveCount(4);
               await expect(daily).toHaveCount(0);
               assert.equal(dailyRequests.length, 0);
             } else {

@@ -86,7 +86,7 @@ test(
       ).toBeVisible();
       await go(finance, 'Financial');
       await expect(
-        finance.getByRole('region', { name: 'My bid payment requests', exact: true }),
+        finance.getByRole('region', { name: 'My payment requests', exact: true }),
       ).toContainText('No payment requests yet');
       await expect(
         finance.getByRole('heading', { name: 'Bid payment transactions', exact: true }),
@@ -134,7 +134,7 @@ test(
         requester.getByRole('button', { name: 'Request bid payment', exact: true }),
       ).toHaveCount(0);
       await expect(
-        requester.getByRole('region', { name: 'My bid payment requests', exact: true }),
+        requester.getByRole('region', { name: 'My payment requests', exact: true }),
       ).toHaveCount(0);
       await go(requester, 'Financial');
       await expect(
@@ -156,7 +156,7 @@ test(
       await form.getByLabel('Reason *', { exact: true }).fill('Bid credits for November 20');
       await form.getByRole('button', { name: 'Submit request', exact: true }).click();
       await expect(form).toHaveCount(0);
-      const own = requester.getByRole('region', { name: 'My bid payment requests', exact: true });
+      const own = requester.getByRole('region', { name: 'My payment requests', exact: true });
       await expect(own.getByRole('cell', { name: '125.5', exact: true })).toBeVisible();
       await expect(own.getByRole('cell', { name: 'USDT', exact: true })).toBeVisible();
       await expect(own).toContainText('Pending');
@@ -278,17 +278,8 @@ test(
       await expect(history.getByRole('row')).toHaveCount(2);
       await finance.screenshot({ path: '.tmp/financial/history-desktop.png', fullPage: true });
       await requester.reload();
-      await expect(own).toContainText('Processed');
-      await own.screenshot({
-        path: '.tmp/financial/my-payment-requests-processed.png',
-        animations: 'disabled',
-      });
-      await own
-        .getByRole('button', { name: 'View payment details for Maya Chen', exact: true })
-        .click();
-      await expect(ownDetails).toContainText('transaction-hash-123');
-      await expect(ownDetails).toContainText('Processed by Sofia Patel');
-      await ownDetails.getByRole('button', { name: 'Close dialog', exact: true }).click();
+      await expect(own).toContainText('No payment requests yet');
+      await expect(own).not.toContainText('transaction-hash-123');
 
       // Notifications are available from every page, immediately before the avatar.
       await go(requester, 'Bids');
@@ -311,7 +302,8 @@ test(
       await expect(requesterNotifications).toContainText('125.5 USDT');
       await requesterNotifications.getByRole('button', { name: /Bid payment processed/ }).click();
       await expect(requester).toHaveURL(`${origin}/financial`);
-      await expect(own).toContainText('Processed');
+      await expect(own).toContainText('No payment requests yet');
+      await expect(requester.locator('.financial-transactions table')).toContainText('Processed');
       await expect(
         requester.getByRole('button', { name: 'Notifications', exact: true }),
       ).toBeVisible();
@@ -365,7 +357,7 @@ test(
       await finance.evaluate(() => document.documentElement.removeAttribute('data-theme'));
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));
       const memberOwn = member.getByRole('region', {
-        name: 'My bid payment requests',
+        name: 'My payment requests',
         exact: true,
       });
       await expect(memberOwn).not.toContainText('Job-board bid credits');
@@ -434,7 +426,7 @@ test(
         finance.locator('.sidebar').getByRole('link', { name: 'Financial', exact: true }),
       ).toBeVisible();
       await expect(
-        finance.getByRole('region', { name: 'My bid payment requests', exact: true }),
+        finance.getByRole('region', { name: 'My payment requests', exact: true }),
       ).toContainText('No payment requests yet');
       await expect(
         finance.getByRole('heading', { name: 'Bid payment transactions', exact: true }),
