@@ -72,6 +72,46 @@ test(
         await page.evaluate(() => window.dispatchEvent(new Event('workspace:refresh')));
         return page;
       };
+      const desktopNotificationScript = `
+        window.__desktopNotifications = window.__desktopNotifications || [];
+        function TestNotification(title, options) {
+          this.title = title;
+          this.body = (options && options.body) || '';
+          this.tag = (options && options.tag) || '';
+          this.onclick = null;
+          window.__desktopNotifications.push({
+            title: title,
+            body: this.body,
+            tag: this.tag,
+            requireInteraction: Boolean(options && options.requireInteraction)
+          });
+        }
+        TestNotification.prototype.close = function () {};
+        Object.defineProperty(TestNotification, 'permission', {
+          configurable: true,
+          value: 'granted'
+        });
+        Object.defineProperty(TestNotification, 'requestPermission', {
+          configurable: true,
+          value: async function () { return 'granted'; }
+        });
+        Object.defineProperty(window, 'Notification', {
+          configurable: true,
+          value: TestNotification
+        });
+      `;
+      const installDesktopNotificationStub = async (page: Page) => {
+        await page.addInitScript(desktopNotificationScript);
+        await page.addScriptTag({ content: desktopNotificationScript });
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      };
+      const desktopNotificationTitles = (page: Page) =>
+        page.evaluate(() =>
+          (
+            (window as Window & { __desktopNotifications?: { title: string }[] })
+              .__desktopNotifications ?? []
+          ).map((item) => item.title),
+        );
       const go = async (page: Page, name: string) =>
         page.locator('.sidebar').getByRole('link', { name, exact: true }).click();
       const root = await login('superadmin@workspace.local');
@@ -118,6 +158,7 @@ test(
       ).toBeVisible();
 
       const requester = await login('maya@workspace.local');
+      await installDesktopNotificationStub(requester);
       const reminderReads: string[] = [];
       requester.on('request', (request) => {
         if (new URL(request.url()).pathname === '/api/financial/bid-payment-requests')
@@ -278,6 +319,9 @@ test(
       await expect(history.getByRole('row')).toHaveCount(2);
       await finance.screenshot({ path: '.tmp/financial/history-desktop.png', fullPage: true });
       await requester.reload();
+      await expect
+        .poll(() => desktopNotificationTitles(requester))
+        .toContain('Bid payment processed');
       await expect(own).toContainText('No payment requests yet');
       await expect(own).not.toContainText('transaction-hash-123');
 
@@ -317,6 +361,7 @@ test(
       );
 
       const member = await login('nora@workspace.local');
+      await installDesktopNotificationStub(member);
       await expect(
         member.locator('.sidebar').getByRole('link', { name: 'Assets', exact: true }),
       ).toBeVisible();
@@ -356,6 +401,7 @@ test(
       await expect(rejectedRow.locator('td').first()).toHaveCSS('color', 'rgb(255, 179, 169)');
       await finance.evaluate(() => document.documentElement.removeAttribute('data-theme'));
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect.poll(() => desktopNotificationTitles(member)).toContain('Bid payment denied');
       const memberOwn = member.getByRole('region', {
         name: 'My payment requests',
         exact: true,
@@ -419,7 +465,10 @@ test(
       await expect(replacementEditor).toContainText('Saving will replace Sofia Patel');
       await replacementEditor.getByRole('button', { name: 'Save changes', exact: true }).click();
       await expect(replacementEditor).toHaveCount(0);
-      assert.equal((await db.query('SELECT member_id FROM financial_settings')).rows[0].member_id, ids.userA2);
+      assert.equal(
+        (await db.query('SELECT member_id FROM financial_settings')).rows[0].member_id,
+        ids.userA2,
+      );
       await finance.reload();
       await expect.poll(() => new URL(finance.url()).pathname).toBe('/financial');
       await expect(
@@ -474,6 +523,7 @@ test(
         jobComment,
       );
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect.poll(() => desktopNotificationTitles(member)).toContain('Job payment rejected');
       await member.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click();
       const jobRejectedNotification = memberNotifications
         .locator('.notification-item')
@@ -498,6 +548,7 @@ test(
       await jobReminder.getByRole('button', { name: /^Confirm payment for/ }).click();
       await expect(root.locator('.confirmed-payments')).toContainText('Notification test job');
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect.poll(() => desktopNotificationTitles(member)).toContain('Job payment confirmed');
       await member.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click();
       const jobConfirmedNotification = memberNotifications
         .locator('.notification-item')

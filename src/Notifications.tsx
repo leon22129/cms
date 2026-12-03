@@ -15,6 +15,7 @@ type BrowserNotificationPermission = NotificationPermission | 'unsupported';
 const browserNotificationLimit = 200;
 const browserNotificationStorageKey = (userId: string) =>
   `workspace.browser-notifications.${userId}`;
+let browserNotificationRegistration: Promise<ServiceWorkerRegistration | null> | null = null;
 
 function supportsBrowserNotifications() {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -53,6 +54,47 @@ function browserNotificationBody(message: string) {
 function notificationDestination(notification: UserNotification) {
   if (notification.reminderDate) return reminderBidLink(notification.reminderDate);
   return notification.jobId ? '/jobs' : '/financial';
+}
+
+function nativeNotificationConstructor() {
+  if (!supportsBrowserNotifications()) return false;
+  return Function.prototype.toString.call(Notification).includes('[native code]');
+}
+
+async function notificationRegistration() {
+  if (
+    !nativeNotificationConstructor() ||
+    !window.isSecureContext ||
+    !('serviceWorker' in navigator)
+  )
+    return null;
+  browserNotificationRegistration ??= navigator.serviceWorker
+    .register('/desktop-notifications.js', { scope: '/' })
+    .then((registration) => registration)
+    .catch(() => null);
+  return browserNotificationRegistration;
+}
+
+async function showBrowserNotification(notification: UserNotification) {
+  const destination = notificationDestination(notification);
+  const options: NotificationOptions = {
+    body: browserNotificationBody(notification.message),
+    icon: '/favicon.svg',
+    badge: '/favicon.svg',
+    tag: notification.id,
+    requireInteraction: true,
+    data: { id: notification.id, url: destination },
+  };
+  const registration = await notificationRegistration();
+  if (registration?.showNotification) {
+    try {
+      await registration.showNotification(notification.title, options);
+      return null;
+    } catch {
+      // Fall back to the page Notification API when persistent notifications are unavailable.
+    }
+  }
+  return new Notification(notification.title, options);
 }
 
 export function Notifications() {
@@ -178,6 +220,49 @@ export function Notifications() {
     }
   }
 
+  async function openDesktopNotification(id: string, destination: string) {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setActionError('');
+    try {
+      await api(`/notifications/${id}/read`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      retry();
+      setOpen(false);
+      navigate(destination);
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const clicked = (event: MessageEvent) => {
+      const message = event.data as { type?: string; id?: string; url?: string };
+      if (message.type !== 'workspace:notification-click' || !message.id || !message.url) return;
+      void openDesktopNotification(message.id, message.url);
+    };
+    navigator.serviceWorker.addEventListener('message', clicked);
+    return () => navigator.serviceWorker.removeEventListener('message', clicked);
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const notificationId = params.get('notificationId');
+    if (!notificationId) return;
+    params.delete('notificationId');
+    const query = params.toString();
+    const destination = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+    window.history.replaceState(window.history.state, '', destination);
+    void openDesktopNotification(notificationId, destination);
+  }, []);
+
   useEffect(() => {
     if (
       !data?.items.length ||
@@ -196,28 +281,33 @@ export function Notifications() {
           a.id.localeCompare(b.id),
       );
     if (!fresh.length) return;
-    const shown: string[] = [];
-    for (const notification of fresh) {
-      try {
-        const desktop = new Notification(notification.title, {
-          body: browserNotificationBody(notification.message),
-          icon: '/favicon.svg',
-          badge: '/favicon.svg',
-          tag: notification.id,
-        });
-        desktop.onclick = () => {
-          desktop.close();
-          window.focus();
-          void markRead(notification, notificationDestination(notification));
-        };
-        shown.push(notification.id);
-      } catch {
-        setBrowserPermission(browserNotificationPermission());
-        break;
+    let cancelled = false;
+    void (async () => {
+      const shown: string[] = [];
+      for (const notification of fresh) {
+        if (cancelled) return;
+        try {
+          const desktop = await showBrowserNotification(notification);
+          if (cancelled) return;
+          if (desktop) {
+            desktop.onclick = () => {
+              desktop.close();
+              window.focus();
+              void markRead(notification, notificationDestination(notification));
+            };
+          }
+          shown.push(notification.id);
+        } catch {
+          if (!cancelled) setBrowserPermission(browserNotificationPermission());
+          break;
+        }
       }
-    }
-    if (shown.length)
-      browserNotified.current = rememberBrowserNotificationIds(browserStorageKey, shown);
+      if (!cancelled && shown.length)
+        browserNotified.current = rememberBrowserNotificationIds(browserStorageKey, shown);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [browserPermission, browserStorageKey, data]);
 
   return (
