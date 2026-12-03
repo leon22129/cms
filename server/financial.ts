@@ -3,6 +3,15 @@ import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import type { BidPaymentRequest, BidPaymentTransaction, User } from '../shared/types';
 import { canViewFinancial, paymentAmount, sumPaymentAmounts } from '../shared/financial';
+import {
+  addDays,
+  addMonths,
+  dateInZone,
+  dayBoundary,
+  isTimeZone,
+  validDateKey,
+  weekStart,
+} from '../shared/time';
 import { adminTeamId } from '../shared/ownership';
 import { pool } from './db';
 import { HttpError, userOptions } from './data';
@@ -178,6 +187,69 @@ async function notifyDecision(
 }
 
 export const financialRoutes = Router();
+
+const spendingPeriods = [
+  'today',
+  'yesterday',
+  'this-week',
+  'last-week',
+  'this-month',
+  'last-month',
+  'custom',
+] as const;
+type SpendingPeriod = (typeof spendingPeriods)[number];
+
+function spendingRange(period: SpendingPeriod, timeZone: string, from?: string, to?: string) {
+  if (period === 'custom') {
+    if (!validDateKey(from ?? '') || !validDateKey(to ?? ''))
+      throw new HttpError(400, 'Choose a valid custom date range.');
+    if (from! > to!) throw new HttpError(400, 'The custom start date must be before the end date.');
+    return [dayBoundary(from!, timeZone), dayBoundary(addDays(to!, 1), timeZone)] as const;
+  }
+  const today = dateInZone(new Date(), timeZone);
+  const month = `${today.slice(0, 8)}01`;
+  let start: string;
+  let end: string;
+  switch (period) {
+    case 'yesterday':
+      start = addDays(today, -1);
+      end = today;
+      break;
+    case 'this-week':
+      start = weekStart(today);
+      end = addDays(today, 1);
+      break;
+    case 'last-week':
+      end = weekStart(today);
+      start = addDays(end, -7);
+      break;
+    case 'this-month':
+      start = month;
+      end = addMonths(month, 1);
+      break;
+    case 'last-month':
+      end = month;
+      start = addMonths(month, -1);
+      break;
+    default:
+      start = today;
+      end = addDays(today, 1);
+  }
+  return [dayBoundary(start, timeZone), dayBoundary(end, timeZone)] as const;
+}
+
+function financeOverviewAccess(actor: User) {
+  return actor.role === 'SUPER_ADMIN' || actor.isFinancial === true;
+}
+
+function readSpendingQuery(query: Record<string, unknown>) {
+  const period = z.enum(spendingPeriods).catch('this-month').parse(query.period);
+  const timeZone = z.string().catch('UTC').parse(query.timeZone);
+  if (!isTimeZone(timeZone)) throw new HttpError(400, 'Choose a valid time zone.');
+  const from = z.string().optional().parse(query.from);
+  const to = z.string().optional().parse(query.to);
+  return { period, timeZone, range: spendingRange(period, timeZone, from, to) };
+}
 
 financialRoutes.put('/financial-member', async (req, res) => {
   if (req.actor!.role !== 'SUPER_ADMIN')
@@ -375,6 +447,49 @@ financialRoutes.get('/financial/bid-payment-transactions', async (req, res) => {
       await pool.query<BidPaymentTransaction>(
         `${transactionSelect(scope)} ORDER BY COALESCE(t.processed_at,d.denied_at) DESC,r.id,a.position`,
         scope === 'all' ? [] : [actor.id],
+      )
+    ).rows,
+  );
+});
+
+financialRoutes.get('/financial/member-spending', async (req, res) => {
+  if (!financeOverviewAccess(req.actor!))
+    throw new HttpError(403, 'Only super admins and the finance manager can view member spending.');
+  const { range } = readSpendingQuery(req.query);
+  res.json(
+    (
+      await pool.query(
+        `SELECT u.id AS "memberId",u.name AS "memberName",u.email AS "memberEmail",u.role,
+          COALESCE(jsonb_agg(jsonb_build_object('currency',s.currency,'amount',s.amount)
+            ORDER BY s.currency) FILTER (WHERE s.currency IS NOT NULL), '[]'::jsonb) AS spending
+         FROM users u
+         LEFT JOIN LATERAL (
+           SELECT r.currency,sum(a.amount)::text AS amount
+           FROM bid_payment_allocations a
+           JOIN bid_payment_transactions t ON t.allocation_id=a.id
+           JOIN bid_payment_requests r ON r.id=a.request_id
+           WHERE a.member_id=u.id AND t.processed_at >= $1 AND t.processed_at < $2
+           GROUP BY r.currency
+         ) s ON TRUE
+         WHERE u.role IN ('ADMIN','USER') AND u.account_status='ACTIVE'
+         GROUP BY u.id,u.name,u.email,u.role ORDER BY u.name,u.id`,
+        [...range],
+      )
+    ).rows,
+  );
+});
+
+financialRoutes.get('/financial/member-spending/:memberId', async (req, res) => {
+  if (!financeOverviewAccess(req.actor!))
+    throw new HttpError(403, 'Only super admins and the finance manager can view member spending.');
+  const memberId = z.string().uuid().parse(req.params.memberId);
+  const { range } = readSpendingQuery(req.query);
+  res.json(
+    (
+      await pool.query<BidPaymentTransaction>(
+        `${transactionSelect('all')} AND a.member_id=$3 AND t.processed_at >= $1 AND t.processed_at < $2
+         ORDER BY t.processed_at DESC,r.id,a.position`,
+        [...range, memberId],
       )
     ).rows,
   );

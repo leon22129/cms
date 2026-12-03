@@ -460,6 +460,115 @@
 .financial-table tbody td code {
   color: var(--transaction-text);
 }
+.member-spending {
+  margin-bottom: 12px;
+}
+.spending-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+.spending-periods,
+.spending-custom-range,
+.table-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spending-periods,
+.spending-custom-range {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+.spending-periods .btn,
+.spending-custom-range .btn {
+  white-space: nowrap;
+}
+.spending-custom-range {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+.spending-custom-range label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.spending-custom-range input {
+  width: 138px;
+  height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.spending-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+.spending-summary strong {
+  color: var(--theme-text, #28332d);
+  font-variant-numeric: tabular-nums;
+}
+.spending-table {
+  width: 100%;
+}
+.spending-table td {
+  vertical-align: middle;
+}
+.spending-table small,
+.spending-amount strong {
+  display: block;
+}
+.spending-table small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.spending-amount {
+  font-variant-numeric: tabular-nums;
+}
+.spending-action {
+  width: 1%;
+  white-space: nowrap;
+}
+.member-spending-history {
+  margin: 0 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.member-spending-history h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.member-spending-history h3 span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.table-pagination {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
 @media (max-width: 1100px) {
   .bid-payment-list > li {
     grid-template-columns: minmax(0, 1fr);
@@ -533,5 +642,33 @@
     color: var(--muted);
     font-size: 11px;
     margin-bottom: 5px;
+  }
+  .spending-table,
+  .spending-table tbody,
+  .spending-table tr,
+  .spending-table td {
+    display: block;
+    width: 100%;
+  }
+  .spending-table thead {
+    display: none;
+  }
+  .spending-table tr {
+    padding: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .spending-table td {
+    padding: 6px 0;
+    border: 0;
+  }
+  .spending-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+  .spending-action::before {
+    display: none !important;
   }
 }

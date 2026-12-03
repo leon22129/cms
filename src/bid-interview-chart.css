@@ -281,6 +281,24 @@
   color: var(--muted);
   font-size: 12px;
 }
+.daily-bid-interview-chart .bid-chart-member {
+  flex-basis: var(--daily-chart-day-width, 112px);
+}
+.daily-bid-interview-chart .bid-chart-bars {
+  gap: var(--daily-chart-bar-gap, 8px);
+}
+.daily-bid-interview-chart .bid-chart-bar {
+  width: var(--daily-chart-bar-width, 38px);
+}
+.daily-bid-interview-chart .bid-chart-bar-total {
+  display: var(--daily-chart-total-display, block);
+}
+.daily-bid-interview-chart .bid-chart-member-name {
+  font-size: var(--daily-chart-label-size, 13px);
+}
+.daily-bid-interview-chart .bid-chart-member-team {
+  display: var(--daily-chart-year-display, block);
+}
 @media (max-width: 700px) {
   .bid-interview-chart {
     padding: 0 16px 16px;

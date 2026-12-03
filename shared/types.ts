@@ -217,6 +217,13 @@ export interface BidPaymentTransaction extends BidPaymentRequest {
   memberEmail: string;
   requestAmount: string;
 }
+export interface MemberSpendingSummary {
+  memberId: string;
+  memberName: string;
+  memberEmail: string;
+  role: 'ADMIN' | 'USER';
+  spending: { currency: string; amount: string }[];
+}
 export interface UserNotification {
   id: string;
   requestId: string | null;

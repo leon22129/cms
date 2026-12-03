@@ -88,6 +88,9 @@
 .notifications-read-all {
   margin: 0 20px 16px;
 }
+.notifications-browser-alerts {
+  margin: 0 20px 12px;
+}
 .notifications-list {
   list-style: none;
   padding: 0;

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { type CSSProperties, useId, useState } from 'react';
 import type { ProfileAnalytics } from '../shared/profile-analytics';
 import { formatDate } from '../shared/time';
 import { bidChartSources as sources, chartPercentage as percentage } from './bid-chart-sources';
@@ -30,6 +30,20 @@ export function DailyBidInterviewChart({
   const ceiling = Math.ceil(maximum / step) * step;
   const ticks = Array.from({ length: ceiling / step + 1 }, (_, i) => i * step);
   const fullDate = (date: string) => formatDate(date, { dateStyle: 'full' });
+  const dayCount = data.series.length;
+  const dense = dayCount > 14;
+  const dayWidth = dayCount > 24 ? 38 : dense ? 52 : dayCount > 7 ? 72 : 112;
+  const barWidth = dayCount > 24 ? 10 : dense ? 16 : dayCount > 7 ? 24 : 38;
+  const barGap = dayCount > 24 ? 3 : dense ? 5 : dayCount > 7 ? 6 : 8;
+  const plotStyle = {
+    minWidth: Math.max(320, dayCount * dayWidth),
+    '--daily-chart-day-width': `${dayWidth}px`,
+    '--daily-chart-bar-width': `${barWidth}px`,
+    '--daily-chart-bar-gap': `${barGap}px`,
+    '--daily-chart-label-size': dense ? '11px' : '13px',
+    '--daily-chart-total-display': dense ? 'none' : 'block',
+    '--daily-chart-year-display': dense ? 'none' : 'block',
+  } as CSSProperties;
   const describe = (day: ProfileAnalytics['series'][number]) =>
     `${fullDate(day.period)}: ${day.bids.toLocaleString()} bids, ${day.interviews.toLocaleString()} interviews. ${sources
       .map(
@@ -102,7 +116,7 @@ export function DailyBidInterviewChart({
           aria-describedby={`${id}-description ${id}-scale-note`}
           tabIndex={0}
         >
-          <div className="bid-chart-plot" style={{ minWidth: data.series.length * 156 }}>
+          <div className="bid-chart-plot" style={plotStyle}>
             <div className="bid-chart-grid" aria-hidden="true">
               {ticks.map((tick) => (
                 <span key={tick} style={{ bottom: `${(tick / ceiling) * 100}%` }} />

@@ -352,6 +352,7 @@ function DailyBidsSection() {
 export function BidsPage() {
   const { user } = useAuth();
   const reportOnly = user?.role === 'SUPER_ADMIN';
+  const normalUser = user?.role === 'USER';
   const canEnterBids = user?.role === 'ADMIN' || user?.role === 'USER';
   return (
     <div className="bid-reports-page">
@@ -368,9 +369,9 @@ export function BidsPage() {
         showChartAdminFilter={reportOnly}
         showScope={reportOnly || user?.role === 'ADMIN'}
         showBidderFilter={reportOnly}
-        initialPeriod="day"
-        title="Bid & interview counts"
-        layout="chart"
+        initialPeriod={normalUser ? 'month' : 'day'}
+        title={normalUser ? 'Bid counts by date' : 'Bid & interview counts'}
+        layout={normalUser ? 'daily-chart' : 'chart'}
       />
     </div>
   );

@@ -32,6 +32,40 @@ test(
         viewport: { width: 1440, height: 1000 },
         timezoneId: 'Asia/Tokyo',
       });
+      const desktopNotificationTitles = () =>
+        page.evaluate(() =>
+          (
+            (window as Window & { __desktopNotifications?: { title: string }[] })
+              .__desktopNotifications ?? []
+          ).map((item) => item.title),
+        );
+      const installDesktopNotificationStub = () =>
+        page.addScriptTag({
+          content: `
+            window.__desktopNotifications = [];
+            function TestNotification(title, options) {
+              this.title = title;
+              this.body = (options && options.body) || '';
+              this.tag = (options && options.tag) || '';
+              this.onclick = null;
+              window.__desktopNotifications.push({ title: title, body: this.body, tag: this.tag });
+            }
+            TestNotification.prototype.close = function () {};
+            Object.defineProperty(TestNotification, 'permission', {
+              configurable: true,
+              value: 'granted'
+            });
+            Object.defineProperty(TestNotification, 'requestPermission', {
+              configurable: true,
+              value: async function () { return 'granted'; }
+            });
+            Object.defineProperty(window, 'Notification', {
+              configurable: true,
+              value: TestNotification
+            });
+            window.dispatchEvent(new Event('focus'));
+          `,
+        });
       const user: User = {
         id: 'owner',
         name: 'Member',
@@ -162,6 +196,7 @@ test(
         await route.fulfill({ json: body });
       });
       await page.goto(`${origin}/bids`);
+      await installDesktopNotificationStub();
       const reminder = page.getByRole('region', { name: 'Daily update reminder' });
       await expect(
         page.getByRole('button', { name: 'Add / edit all bids', exact: true }),
@@ -170,6 +205,7 @@ test(
       now = new Date('2026-11-23T14:00:30Z');
       await page.clock.fastForward(60_000);
       await expect(reminder).toContainText('Morning update reminder');
+      await expect.poll(desktopNotificationTitles).toEqual(['Morning update reminder']);
       await reminder.getByRole('button', { name: 'Add bid counts', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'Add or edit daily bids', exact: true });
       await expect(dialog).toBeVisible();
@@ -217,9 +253,11 @@ test(
       assert.equal(counts.get('2026-11-23:one'), 11);
       assert.equal(counts.get('2026-11-23:three'), 0);
       await page.setViewportSize({ width: 1440, height: 1000 });
+      await installDesktopNotificationStub();
       now = new Date('2026-11-23T23:00:30Z');
       await page.clock.fastForward(9 * 3_600_000);
       await expect(reminder).toContainText('Evening update reminder');
+      await expect.poll(desktopNotificationTitles).toEqual(['Evening update reminder']);
       await reminder.screenshot({ path: '.tmp/daily-work/evening-reminder.png' });
       await reminder.getByRole('button', { name: 'Add interview', exact: true }).click();
       await expect(page).toHaveURL(/\/calendar\?/);

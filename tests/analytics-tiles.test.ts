@@ -155,7 +155,11 @@ test(
             await route.fulfill({ status: 500, json: { error: 'Report unavailable' } });
             return;
           }
-          const visible = profiles.filter(
+          const scopedProfiles =
+            user.role === 'USER'
+              ? profiles.filter((profile) => profile.ownerId === user.id)
+              : profiles;
+          const visible = scopedProfiles.filter(
             (profile) =>
               (!url.searchParams.has('adminId') ||
                 profile.adminId === url.searchParams.get('adminId')) &&
@@ -539,9 +543,40 @@ test(
       await expect(
         page.getByText('Totals include activity from deprecated profiles.', { exact: false }),
       ).toBeVisible();
+      Object.assign(user, {
+        id: 'alex',
+        name: 'Alex',
+        email: 'alex@example.test',
+        role: 'USER',
+        isDefaultSuperAdmin: false,
+        adminId: 'miracle',
+        timeZone: 'UTC',
+      } satisfies Partial<User>);
+      await page.goto(`${origin}/bids`);
+      const userDailyChart = page.locator('.daily-bid-interview-chart');
+      await expect(page.getByRole('heading', { name: 'Bid counts by date' })).toBeVisible();
+      await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-11-01');
+      await expect(page.getByLabel('End date', { exact: true })).toHaveValue('2026-11-20');
+      await expect(userDailyChart.locator('.bid-chart-day')).toHaveCount(20);
+      await expect(userDailyChart.getByLabel('Bid and interview totals').locator('dd')).toHaveText([
+        '64',
+        '6',
+      ]);
+      await expect(userDailyChart.locator('.bid-chart-member[data-owner-id]')).toHaveCount(0);
+      const compactDay = await userDailyChart.locator('.bid-chart-day').first().boundingBox();
+      assert.ok(compactDay && compactDay.width <= 54);
+      Object.assign(user, {
+        id: 'root',
+        name: 'Root',
+        email: 'root@example.test',
+        role: 'SUPER_ADMIN',
+        isDefaultSuperAdmin: true,
+        adminId: null,
+        timeZone: 'UTC',
+      } satisfies Partial<User>);
       for (const profile of profiles.filter((profile) => profile.ownerId === 'alex'))
         profile.status = 'Deprecated';
-      await page.reload();
+      await page.goto(`${origin}/analytics`);
       await expect(alex.locator('tbody tr')).toHaveCount(0);
       await expect(alex.getByLabel('Alex totals', { exact: true }).locator('td')).toHaveText(
         originalTotals,
