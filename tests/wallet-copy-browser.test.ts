@@ -92,7 +92,6 @@ test(
               processedAt: null,
               transactionReference: null,
               deniedByName: null,
-              deniedAt: null,
               denialNote: null,
               allocations: [
                 {

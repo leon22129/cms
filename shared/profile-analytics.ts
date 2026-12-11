@@ -16,6 +16,7 @@ export interface AnalyticsProfile {
   adminName: string;
   usesBidder: boolean;
   status?: string;
+  unlinked?: boolean;
 }
 export interface AnalyticsFact {
   profileId: string;
@@ -58,7 +59,7 @@ export function metrics(bids: number, interviews: number): ProfileMetrics {
 export function periodStart(date: string, period: AnalyticsPeriod) {
   return period === 'month' ? `${date.slice(0, 7)}-01` : period === 'week' ? weekStart(date) : date;
 }
-/** Facts use civil bid dates and timezone-adjusted interview creation dates. */
+/** Facts use civil bid dates and interview scheduled dates. */
 export function buildProfileAnalytics(
   profiles: AnalyticsProfile[],
   facts: AnalyticsFact[],
@@ -67,23 +68,26 @@ export function buildProfileAnalytics(
   period: AnalyticsPeriod,
 ): ProfileAnalytics {
   const byProfile = new Map(
-    profiles.map(({ id, name, ownerId, ownerName, adminId, adminName, usesBidder, status }) => [
-      id,
-      {
+    profiles.map(
+      ({ id, name, ownerId, ownerName, adminId, adminName, usesBidder, status, unlinked }) => [
         id,
-        name,
-        ownerId,
-        ownerName,
-        adminId,
-        adminName,
-        usesBidder,
-        status,
-        bids: 0,
-        interviews: 0,
-        selfInterviews: 0,
-        candidateInterviews: 0,
-      },
-    ]),
+        {
+          id,
+          name,
+          ownerId,
+          ownerName,
+          adminId,
+          adminName,
+          usesBidder,
+          status,
+          unlinked,
+          bids: 0,
+          interviews: 0,
+          selfInterviews: 0,
+          candidateInterviews: 0,
+        },
+      ],
+    ),
   );
   const byPeriod = new Map<string, { bids: number; interviews: number } & ActivitySources>();
   const breakdown = new Map<

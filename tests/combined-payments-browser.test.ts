@@ -73,7 +73,7 @@ test(
       await requester.getByRole('button', { name: 'Request bid payment', exact: true }).click();
       const form = requester.getByRole('dialog', { name: 'Request bid payment', exact: true });
       await form.getByLabel('Payment amount', { exact: true }).fill('100.10');
-      await form.getByLabel('Payment currency', { exact: true }).fill('USDT');
+      await form.getByLabel('Payment currency', { exact: true }).selectOption('USDT');
       await form.getByRole('button', { name: 'Add member', exact: true }).click();
       await form.getByRole('combobox', { name: 'Member 2', exact: true }).selectOption(ids.userA2);
       await form.getByLabel('Amount for member 2', { exact: true }).fill('200.20');
@@ -89,7 +89,7 @@ test(
       ).toBeDisabled();
       await form.getByRole('button', { name: 'Remove member 3', exact: true }).click();
       await expect(form.getByLabel('Amount for member 2', { exact: true })).toHaveValue('200.20');
-      await form.getByLabel('Wallet network *', { exact: true }).fill('TRC20');
+      await form.getByLabel('Wallet network *', { exact: true }).selectOption('TRC20');
       await form.getByLabel('Wallet address *', { exact: true }).fill('CombinedBrowserWallet');
       await form.getByLabel('Reason *', { exact: true }).fill('Shared bid credits');
       for (const width of [1440, 390, 320]) {
@@ -107,8 +107,11 @@ test(
       await expect(own.locator('tbody tr')).toHaveCount(1);
       await expect(own).toContainText('Your share: 100.1');
       const requestId = (
-        await db.query('SELECT id FROM bid_payment_requests WHERE requester_id=$1', [ids.userA])
-      ).rows[0].id;
+        await db.query(
+          'SELECT request_id FROM bid_payment_transactions WHERE requester_id=$1 LIMIT 1',
+          [ids.userA],
+        )
+      ).rows[0].request_id;
       await participant.goto(`${origin}/financial`);
       const included = participant.getByRole('region', {
         name: 'My payment requests',
@@ -145,8 +148,8 @@ test(
       );
       await edit.getByLabel('Payment amount', { exact: true }).fill('110.10');
       await edit.getByLabel('Amount for member 2', { exact: true }).fill('210.20');
-      await edit.getByLabel('Payment currency', { exact: true }).fill('USDC');
-      await edit.getByLabel('Wallet network *', { exact: true }).fill('ERC20');
+      await edit.getByLabel('Payment currency', { exact: true }).selectOption('USDC');
+      await edit.getByLabel('Wallet network *', { exact: true }).selectOption('ERC20');
       await edit.getByLabel('Wallet address *', { exact: true }).fill('UpdatedCombinedWallet');
       await edit.getByLabel('Reason *', { exact: true }).fill('Corrected shared bid credits');
       await expect(edit.getByLabel('Total payment', { exact: true })).toHaveText('320.3 USDC');
@@ -198,8 +201,8 @@ test(
       await expect(reminders).toContainText('No pending bid payments');
       const saved = (
         await db.query(
-          `SELECT a.member_id,a.amount::text,t.transaction_reference FROM bid_payment_transactions t
-       JOIN bid_payment_allocations a ON a.id=t.allocation_id WHERE t.request_id=$1 ORDER BY a.position`,
+          `SELECT member_id,amount::text,transaction_reference
+           FROM bid_payment_transactions WHERE request_id=$1 ORDER BY position`,
           [requestId],
         )
       ).rows;
@@ -332,7 +335,8 @@ test(
         await finance.reload();
         await expect(reminders).toContainText('No pending bid payments');
         assert.equal(
-          (await db.query('SELECT id FROM bid_payment_requests WHERE id=$1', [pendingId])).rowCount,
+          (await db.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [pendingId]))
+            .rowCount,
           0,
         );
       }

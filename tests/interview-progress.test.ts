@@ -21,6 +21,7 @@ const meeting = (id: string, changes: Partial<Interview> = {}): Interview => ({
   candidatePosition: null,
   step: 'Intro',
   startsAt: '2026-11-16T15:00:00Z',
+  scheduledDate: '2026-11-16',
   durationMinutes: 60,
   meetingUrl: 'https://meet.example.com/interview',
   note: 'Discussed the role.',

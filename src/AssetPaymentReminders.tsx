@@ -25,7 +25,7 @@ function LaptopPaymentConfirmation({
   const [laptopId, setLaptopId] = useState('');
   const [payDate, setPayDate] = useState('');
   const laptop = options.find((option) => option.laptop.id === laptopId)?.laptop;
-  const confirmed = laptop?.confirmedPayDates?.includes(payDate);
+  const confirmed = laptop?.confirmedPayDates?.some((confirmedDate) => confirmedDate >= payDate);
   return (
     <Modal
       title="Confirm laptop payment"

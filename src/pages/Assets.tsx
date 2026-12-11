@@ -127,6 +127,18 @@ function AssetJob({
   );
 }
 
+function resolvedPersonalLaptop(broker: AssetBroker, laptop: PersonalLaptop) {
+  let current = laptop;
+  const seen = new Set<string>();
+  while (current.personalLaptopId && !seen.has(current.id)) {
+    seen.add(current.id);
+    const parent = broker.personalLaptops.find((item) => item.id === current.personalLaptopId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
+}
+
 function BrokerForm({ broker, onClose }: { broker?: AssetBroker; onClose: () => void }) {
   const op = useSave('assets/brokers', onClose, broker?.id);
   const [name, setName] = useState(broker?.name || '');
@@ -193,9 +205,12 @@ function LaptopForm({
   );
   const [assigneeId, setAssigneeId] = useState(laptop?.memberId || laptop?.candidateId || '');
   const [jobId, setJobId] = useState(laptop?.jobId || '');
-  const [personalLaptopId, setPersonalLaptopId] = useState(company?.personalLaptopId || '');
+  const [personalLaptopId, setPersonalLaptopId] = useState(
+    laptop && 'personalLaptopId' in laptop ? laptop.personalLaptopId || '' : '',
+  );
   const [setupDate, setSetupDate] = useState(company?.setupDate || '');
-  const assignDirectly = kind === 'personal' || !personalLaptopId;
+  const assignDirectly = !personalLaptopId;
+  const personalChoices = broker.personalLaptops.filter((item) => item.id !== laptop?.id);
   const connectedPersonal = broker.personalLaptops.find((item) => item.id === personalLaptopId);
   const choices = assigneeType === 'member' ? options.members : options.candidates;
   const jobs = options.jobs;
@@ -218,6 +233,7 @@ function LaptopForm({
             ...(kind === 'personal'
               ? {
                   jobId: jobId || null,
+                  personalLaptopId: personalLaptopId || null,
                 }
               : {
                   jobId: jobId || null,
@@ -238,30 +254,38 @@ function LaptopForm({
               placeholder="e.g. Lenovo ThinkPad T14"
             />
           </Field>
-          {kind === 'company' && (
-            <Field
-              label="Connected personal laptop"
-              hint={
-                personalLaptopId
-                  ? 'The user comes from the connected personal laptop.'
+          <Field
+            label="Connected personal laptop"
+            hint={
+              personalLaptopId
+                ? 'The user comes from the connected personal laptop.'
+                : kind === 'company'
+                  ? 'Leave unconnected to assign a member or candidate directly.'
                   : 'Leave unconnected to assign a member or candidate directly.'
-              }
+            }
+          >
+            <select
+              aria-label="Connected personal laptop"
+              value={personalLaptopId}
+              onChange={(e) => setPersonalLaptopId(e.target.value)}
             >
-              <select
-                aria-label="Connected personal laptop"
-                value={personalLaptopId}
-                onChange={(e) => setPersonalLaptopId(e.target.value)}
-              >
-                <option value="">Not connected</option>
-                {broker.personalLaptops.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {assignee(item)}
+              <option value="">Not connected</option>
+              {personalLaptopId &&
+                !personalChoices.some((item) => item.id === personalLaptopId) && (
+                  <option value={personalLaptopId} disabled>
+                    Previous connection unavailable
                   </option>
-                ))}
-              </select>
-              {connectedPersonal && <small>Used by: {assignee(connectedPersonal)}</small>}
-            </Field>
-          )}
+                )}
+              {personalChoices.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} Â· {assignee(resolvedPersonalLaptop(broker, item))}
+                </option>
+              ))}
+            </select>
+            {connectedPersonal && (
+              <small>Used by: {assignee(resolvedPersonalLaptop(broker, connectedPersonal))}</small>
+            )}
+          </Field>
           {assignDirectly && (
             <>
               <Field label="Used by">
@@ -501,10 +525,20 @@ export function AssetsPage() {
                       const connected = broker.companyLaptops.filter(
                         (company) => company.personalLaptopId === laptop.id,
                       );
+                      const connectedPersonal = broker.personalLaptops.filter(
+                        (personal) => personal.personalLaptopId === laptop.id,
+                      );
+                      const parentPersonal = laptop.personalLaptopId
+                        ? broker.personalLaptops.find((personal) => personal.id === laptop.personalLaptopId)
+                        : undefined;
                       const directJob = jobLinks.find((personal) => personal.id === laptop.id);
+                      const jobConnections = [
+                        ...connected,
+                        ...connectedPersonal.filter((personal) => personal.jobId),
+                      ];
                       return (
                         <AssetLaptopTile
-                          className={`asset-laptop${connected.length || directJob ? ' is-connected' : ''}`}
+                          className={`asset-laptop${connected.length || connectedPersonal.length || parentPersonal || directJob ? ' is-connected' : ''}`}
                           key={laptop.id}
                           data-personal-id={laptop.id}
                           name={laptop.name}
@@ -514,17 +548,43 @@ export function AssetsPage() {
                         >
                           <div className="asset-laptop-details">
                             <AssetAssignee
-                              laptop={laptop}
-                              jobs={directJob ? [...connected, directJob] : connected}
+                              laptop={parentPersonal ? resolvedPersonalLaptop(broker, parentPersonal) : laptop}
+                              jobs={directJob ? [...jobConnections, directJob] : jobConnections}
                             />
                             <div className="asset-connections">
                               <span className="asset-detail-label">
                                 <Link2 size={14} />
                                 Connected to
                               </span>
-                              {!connected.length && !directJob && (
+                              {!connected.length &&
+                                !connectedPersonal.length &&
+                                !parentPersonal &&
+                                !directJob && (
                                 <span className="asset-disconnected">Not connected</span>
                               )}
+                              {parentPersonal && (
+                                <button
+                                  className="asset-connection"
+                                  onClick={() =>
+                                    setEditor({ kind: 'personal', broker, laptop: parentPersonal })
+                                  }
+                                >
+                                  {parentPersonal.name}
+                                  <small>Personal laptop</small>
+                                </button>
+                              )}
+                              {connectedPersonal.map((personal) => (
+                                <button
+                                  key={personal.id}
+                                  className="asset-connection"
+                                  onClick={() =>
+                                    setEditor({ kind: 'personal', broker, laptop: personal })
+                                  }
+                                >
+                                  {personal.name}
+                                  <small>{personal.jobCompany || 'Personal laptop'}</small>
+                                </button>
+                              ))}
                               {connected.map((company) => (
                                 <button
                                   key={company.id}
@@ -622,7 +682,12 @@ export function AssetsPage() {
                             </p>
                           )}
                           <div className="asset-laptop-details">
-                            <AssetAssignee laptop={personal || laptop} jobs={[laptop]} />
+                            <AssetAssignee
+                              laptop={
+                                personal ? resolvedPersonalLaptop(broker, personal) : laptop
+                              }
+                              jobs={[laptop]}
+                            />
                             <div className="asset-connections">
                               <span className="asset-detail-label">
                                 <Link2 size={14} />

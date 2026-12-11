@@ -28,7 +28,12 @@ export function laptopPaymentReminder(
   // Compare calendar days so timezone and daylight-saving offsets cannot shift the window.
   const daysUntil =
     (Date.parse(`${payDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
-  if (daysUntil < 0 || daysUntil > 2 || confirmedPayDates.includes(payDate)) return null;
+  if (
+    daysUntil < 0 ||
+    daysUntil > 2 ||
+    confirmedPayDates.some((confirmed) => validDateKey(confirmed) && confirmed >= payDate)
+  )
+    return null;
   return {
     payDate,
     label: daysUntil === 0 ? 'Due today' : daysUntil === 1 ? 'Due tomorrow' : 'Due in 2 days',

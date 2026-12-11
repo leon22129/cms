@@ -4,6 +4,8 @@ import type { AssetBroker } from '../shared/assets';
 type Connection = {
   id: string;
   personalId: string;
+  targetPersonalId?: string;
+  kind: 'company' | 'personal';
   color: number;
   path: string;
   start: { x: number; y: number };
@@ -19,9 +21,20 @@ export function AssetConnections({
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [drawing, setDrawing] = useState({ width: 0, height: 0, connections: [] as Connection[] });
-  const connected = broker.companyLaptops.some((company) =>
+  const hasCompanyConnections = broker.companyLaptops.some((company) =>
     broker.personalLaptops.some((personal) => personal.id === company.personalLaptopId),
   );
+  const hasPersonalConnections = broker.personalLaptops.some((personal) =>
+    Boolean(personal.personalLaptopId),
+  );
+  const connected = hasCompanyConnections || hasPersonalConnections;
+  const className = [
+    'asset-columns',
+    connected ? 'has-connections' : '',
+    hasPersonalConnections ? 'has-personal-connections' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   useLayoutEffect(() => {
     const element = board.current!;
@@ -37,19 +50,25 @@ export function AssetConnections({
         card,
       ]),
     );
-    const sources = broker.personalLaptops.filter((personal) =>
-      broker.companyLaptops.some((company) => company.personalLaptopId === personal.id),
+    const sources = broker.personalLaptops.filter(
+      (personal) =>
+        broker.companyLaptops.some((company) => company.personalLaptopId === personal.id) ||
+        broker.personalLaptops.some((laptop) => laptop.personalLaptopId === personal.id),
     );
     const measure = () => {
       const bounds = element.getBoundingClientRect();
       const connections: Connection[] = [];
-      for (const company of broker.companyLaptops) {
-        const personalId = company.personalLaptopId;
+      const addConnection = (
+        id: string,
+        personalId: string | null | undefined,
+        target: DOMRect | undefined,
+        kind: Connection['kind'] = 'company',
+        targetPersonalId?: string,
+      ) => {
         const personal = personalId && personalCards.get(personalId)?.getBoundingClientRect();
-        const target = companyCards.get(company.id)?.getBoundingClientRect();
-        if (!personalId || !personal || !target) continue;
+        if (!personalId || !personal || !target) return;
         const sourceIndex = sources.findIndex((source) => source.id === personalId);
-        const sideBySide = target.left > personal.right;
+        const sideBySide = target.left > personal.right + 12;
         const start = {
           x: (sideBySide ? personal.right : personal.left) - bounds.left,
           y: personal.top + personal.height / 2 - bounds.top,
@@ -65,7 +84,50 @@ export function AssetConnections({
         const path = sideBySide
           ? `M ${start.x} ${start.y} C ${middle} ${start.y}, ${middle} ${end.y}, ${end.x} ${end.y}`
           : `M ${start.x} ${start.y} H ${lane + 8} Q ${lane} ${start.y} ${lane} ${start.y + 8} V ${end.y - 8} Q ${lane} ${end.y} ${lane + 8} ${end.y} H ${end.x}`;
-        connections.push({ id: company.id, personalId, color: sourceIndex % 4, path, start, end });
+        connections.push({
+          id,
+          personalId,
+          targetPersonalId,
+          kind,
+          color: sourceIndex % 4,
+          path,
+          start,
+          end,
+        });
+      };
+      for (const company of broker.companyLaptops) {
+        addConnection(
+          company.id,
+          company.personalLaptopId,
+          companyCards.get(company.id)?.getBoundingClientRect(),
+        );
+      }
+      for (const laptop of broker.personalLaptops) {
+        const target = laptop.personalLaptopId
+          ? personalCards.get(laptop.personalLaptopId)?.getBoundingClientRect()
+          : undefined;
+        const personal = personalCards.get(laptop.id)?.getBoundingClientRect();
+        if (!laptop.personalLaptopId || !personal || !target) continue;
+        const sourceIndex = sources.findIndex((source) => source.id === laptop.personalLaptopId);
+        const start = {
+          x: personal.left - bounds.left,
+          y: personal.top + personal.height / 2 - bounds.top,
+        };
+        const end = {
+          x: target.left - bounds.left,
+          y: target.top + target.height / 2 - bounds.top,
+        };
+        const lane = sources.length === 1 ? 12 : 6 + (sourceIndex * 12) / (sources.length - 1);
+        connections.push({
+          id: `personal-${laptop.id}`,
+          personalId: laptop.id,
+          targetPersonalId: laptop.personalLaptopId,
+          kind: 'personal',
+          color: sourceIndex % 4,
+          path: `M ${start.x} ${start.y} H ${lane} V ${end.y} H ${end.x}`,
+          start,
+          end,
+        });
       }
       setDrawing({ width: bounds.width, height: bounds.height, connections });
     };
@@ -93,7 +155,7 @@ export function AssetConnections({
   }, [broker]);
 
   return (
-    <div ref={board} className={`asset-columns${connected ? ' has-connections' : ''}`}>
+    <div ref={board} className={className}>
       {children}
       {drawing.connections.length > 0 && (
         <svg
@@ -108,7 +170,9 @@ export function AssetConnections({
               key={connection.id}
               className="asset-connector"
               data-personal-laptop={connection.personalId}
-              data-company-laptop={connection.id}
+              data-company-laptop={connection.targetPersonalId ? undefined : connection.id}
+              data-connected-personal-laptop={connection.targetPersonalId}
+              data-kind={connection.kind}
               data-color={connection.color}
             >
               <path className="asset-connector-halo" d={connection.path} />

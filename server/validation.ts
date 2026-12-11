@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { isTimeZone } from '../shared/time';
 import { candidateStatuses, profileStatuses } from '../shared/types';
-import { paymentAmountPattern } from '../shared/financial';
+import {
+  bidPaymentCurrencies,
+  bidPaymentNetworks,
+  paymentAmountPattern,
+} from '../shared/financial';
 
 const short = (max: number) => z.string().trim().max(max);
 const required = (max: number) => short(max).min(1, 'This field is required.');
@@ -79,12 +83,19 @@ export const userUpdateSchema = z.object({
   expectedAssetManager: z.boolean().optional(),
   avatar: avatarSchema.optional(),
 });
+export const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date.')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, 'Use a valid calendar date.');
 export const candidateSchema = z.object({
   name: required(120),
   location: short(200).default(''),
   whatsappNumber: short(40).default(''),
+  whatsappNumber2: short(40).optional(),
   telegramId: short(100).default(''),
-  discordId: short(100).optional(),
   position: required(160),
   stacks: z.array(required(50)).max(20),
   ownerId: uuid,
@@ -106,6 +117,7 @@ export const interviewSchema = z
     step: required(100),
     profileId: uuid.nullable().optional(),
     startsAt: z.string().datetime({ offset: true }),
+    scheduledDate: date,
     durationMinutes: z.number().int().min(15).max(480),
     meetingUrl: url.default(''),
     note: short(5000).default(''),
@@ -125,13 +137,6 @@ export const interviewSchema = z
         message: 'Choose either a candidate or the scheduler as the interview handler.',
       });
   });
-export const date = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date.')
-  .refine((s) => {
-    const d = new Date(`${s}T00:00:00Z`);
-    return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
-  }, 'Use a valid calendar date.');
 export const jobSchema = z
   .object({
     company: required(160),
@@ -267,6 +272,21 @@ const bidPaymentAmountSchema = z
   .trim()
   .regex(paymentAmountPattern, 'Enter a positive amount with up to 18 decimal places.')
   .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero.');
+const bidPaymentCurrencySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine(
+    (value) => bidPaymentCurrencies.includes(value as (typeof bidPaymentCurrencies)[number]),
+    'Choose a supported currency.',
+  );
+const bidPaymentNetworkSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => bidPaymentNetworks.includes(value as (typeof bidPaymentNetworks)[number]),
+    'Choose a supported network.',
+  );
 export const bidPaymentRequestSchema = z
   .object({
     requestId: uuid,
@@ -280,12 +300,8 @@ export const bidPaymentRequestSchema = z
       .array(z.object({ memberId: uuid, amount: bidPaymentAmountSchema }).strict())
       .max(49)
       .default([]),
-    currency: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^[A-Z][A-Z0-9]{1,11}$/, 'Enter a currency such as USDT or BTC.'),
-    network: required(80),
+    currency: bidPaymentCurrencySchema,
+    network: bidPaymentNetworkSchema,
   })
   .strict();
 export const pendingBidPaymentSchema = z

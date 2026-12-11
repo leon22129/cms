@@ -1,7 +1,8 @@
 import type { DashboardActivity, User, UserActivity } from '../shared/types';
-import { addDays, addMonths, dayBoundary, weekStart } from '../shared/time';
+import { addDays, addMonths, weekStart } from '../shared/time';
 import { pool } from './db';
 import { scope, type Filters } from './data';
+import { inlineImage } from './media';
 
 export async function dashboardActivity(
   user: User,
@@ -33,56 +34,53 @@ export async function dashboardActivity(
          JOIN scoped_users u ON u.id=p.owner_id
          WHERE b.count>0 AND b.bid_date<$${offset + 1}::date
          UNION ALL
-         SELECT (MAX(i.created_at) AT TIME ZONE $${offset + 3})::date AS work_date
+         SELECT MAX(i.scheduled_date) AS work_date
          FROM interviews i JOIN scoped_users u ON u.id=i.owner_id
-         WHERE i.status<>'CANCELLED' AND i.created_at<$${offset + 2}::timestamptz
+         WHERE i.status<>'CANCELLED' AND i.scheduled_date<$${offset + 1}::date
        ) previous_work`,
-      [...s.values, date, dayBoundary(date, timeZone), timeZone],
+      [...s.values, date],
     )
   ).rows[0].date;
   // Aggregate each source before joining so multiple profiles and meetings
   // cannot multiply a user's bid totals. Interviews need not have a profile.
   const { rows: users } = await pool.query<UserActivity>(
     `WITH scoped_users AS (
-      SELECT o.id, o.name, o.avatar, o.role, o.account_status,
+      SELECT o.id, o.name, ${inlineImage('o.avatar')} AS avatar, o.role, o.account_status,
         COALESCE(o.admin_id,o.id) AS admin_id, COALESCE(a.name,o.name) AS admin_name
       FROM users o LEFT JOIN users a ON a.id=o.admin_id WHERE ${s.where}
     ), bid_totals AS (
       SELECT p.owner_id,
         SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 1}::date)::integer AS today,
-        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 12}::date)::integer AS yesterday,
-        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 16}::date)::integer AS last_work_day,
-        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 8}::date
-          AND b.bid_date < $${offset + 9}::date)::integer AS week,
-        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 14}::date
-          AND b.bid_date < $${offset + 8}::date)::integer AS last_week,
-        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 10}::date
-          AND b.bid_date < $${offset + 11}::date)::integer AS month
+        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 2}::date)::integer AS yesterday,
+        SUM(b.count) FILTER (WHERE b.bid_date=$${offset + 8}::date)::integer AS last_work_day,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 3}::date
+          AND b.bid_date < $${offset + 4}::date)::integer AS week,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 5}::date
+          AND b.bid_date < $${offset + 3}::date)::integer AS last_week,
+        SUM(b.count) FILTER (WHERE b.bid_date >= $${offset + 6}::date
+          AND b.bid_date < $${offset + 7}::date)::integer AS month
       FROM profile_bids b JOIN profiles p ON p.id=b.profile_id
       JOIN scoped_users u ON u.id=p.owner_id
-      WHERE (b.bid_date >= LEAST($${offset + 14}::date, $${offset + 10}::date)
-        AND b.bid_date < GREATEST($${offset + 9}::date, $${offset + 11}::date))
-        OR b.bid_date=$${offset + 16}::date
+      WHERE (b.bid_date >= LEAST($${offset + 5}::date, $${offset + 6}::date)
+        AND b.bid_date < GREATEST($${offset + 4}::date, $${offset + 7}::date))
+        OR b.bid_date=$${offset + 8}::date
       GROUP BY p.owner_id
     ), interview_totals AS (
       SELECT i.owner_id,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 2}::timestamptz
-          AND i.created_at < $${offset + 3}::timestamptz)::integer AS today,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 13}::timestamptz
-          AND i.created_at < $${offset + 2}::timestamptz)::integer AS yesterday,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 17}::timestamptz
-          AND i.created_at < $${offset + 18}::timestamptz)::integer AS last_work_day,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 4}::timestamptz
-          AND i.created_at < $${offset + 5}::timestamptz)::integer AS week,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 15}::timestamptz
-          AND i.created_at < $${offset + 4}::timestamptz)::integer AS last_week,
-        COUNT(*) FILTER (WHERE i.created_at >= $${offset + 6}::timestamptz
-          AND i.created_at < $${offset + 7}::timestamptz)::integer AS month
+        COUNT(*) FILTER (WHERE i.scheduled_date=$${offset + 1}::date)::integer AS today,
+        COUNT(*) FILTER (WHERE i.scheduled_date=$${offset + 2}::date)::integer AS yesterday,
+        COUNT(*) FILTER (WHERE i.scheduled_date=$${offset + 8}::date)::integer AS last_work_day,
+        COUNT(*) FILTER (WHERE i.scheduled_date >= $${offset + 3}::date
+          AND i.scheduled_date < $${offset + 4}::date)::integer AS week,
+        COUNT(*) FILTER (WHERE i.scheduled_date >= $${offset + 5}::date
+          AND i.scheduled_date < $${offset + 3}::date)::integer AS last_week,
+        COUNT(*) FILTER (WHERE i.scheduled_date >= $${offset + 6}::date
+          AND i.scheduled_date < $${offset + 7}::date)::integer AS month
       FROM interviews i JOIN scoped_users u ON u.id=i.owner_id
       WHERE i.status<>'CANCELLED'
-        AND ((i.created_at >= LEAST($${offset + 15}::timestamptz, $${offset + 6}::timestamptz)
-        AND i.created_at < GREATEST($${offset + 5}::timestamptz, $${offset + 7}::timestamptz))
-        OR (i.created_at >= $${offset + 17}::timestamptz AND i.created_at < $${offset + 18}::timestamptz))
+        AND ((i.scheduled_date >= LEAST($${offset + 5}::date, $${offset + 6}::date)
+        AND i.scheduled_date < GREATEST($${offset + 4}::date, $${offset + 7}::date))
+        OR i.scheduled_date=$${offset + 8}::date)
       GROUP BY i.owner_id
     )
     SELECT u.id AS "ownerId", u.name AS "ownerName", u.avatar AS "ownerAvatar",
@@ -102,23 +100,13 @@ export async function dashboardActivity(
     [
       ...s.values,
       date,
-      dayBoundary(date, timeZone),
-      dayBoundary(addDays(date, 1), timeZone),
-      dayBoundary(weekFrom, timeZone),
-      dayBoundary(addDays(weekTo, 1), timeZone),
-      dayBoundary(monthFrom, timeZone),
-      dayBoundary(monthUntil, timeZone),
+      yesterday,
       weekFrom,
       addDays(weekTo, 1),
+      lastWeekFrom,
       monthFrom,
       monthUntil,
-      yesterday,
-      dayBoundary(yesterday, timeZone),
-      lastWeekFrom,
-      dayBoundary(lastWeekFrom, timeZone),
       lastWorkDay,
-      lastWorkDay ? dayBoundary(lastWorkDay, timeZone) : null,
-      lastWorkDay ? dayBoundary(addDays(lastWorkDay, 1), timeZone) : null,
     ],
   );
   return {

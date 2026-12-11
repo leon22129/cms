@@ -162,10 +162,8 @@ export function BidInterviewChart({
         <p className="bid-chart-note">No members to display for this selection.</p>
       )}
       <p className="bid-chart-note">
-        Bid sources use each profile’s current bidder setting. Interviews count linked profiles in
-        this report.
-        {data.unlinkedInterviews > 0 &&
-          ` ${data.unlinkedInterviews.toLocaleString()} unlinked interviews are excluded.`}
+        Bid sources use each profile's current bidder setting. Unlinked scheduled interviews are
+        included in interview totals.
       </p>
     </div>
   );

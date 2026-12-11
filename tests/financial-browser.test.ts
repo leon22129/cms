@@ -184,8 +184,8 @@ test(
       await requester.getByRole('button', { name: 'Request bid payment', exact: true }).click();
       const form = requester.getByRole('dialog', { name: 'Request bid payment', exact: true });
       await form.getByLabel('Payment amount', { exact: true }).fill('125.50');
-      await form.getByLabel('Payment currency', { exact: true }).fill('USDT');
-      await form.getByLabel('Wallet network *', { exact: true }).fill('TRC20');
+      await form.getByLabel('Payment currency', { exact: true }).selectOption('USDT');
+      await form.getByLabel('Wallet network *', { exact: true }).selectOption('TRC20');
       const wallet = `T${'a'.repeat(70)}`;
       await form.getByLabel('Wallet address *', { exact: true }).fill(wallet);
       await requester.route('**/api/auth/session', (route) => route.abort(), { times: 1 });
@@ -216,8 +216,11 @@ test(
       await expect(ownDetails).toContainText('Bid credits for November 20');
       await ownDetails.getByRole('button', { name: 'Close dialog', exact: true }).click();
       const requestId = (
-        await db.query('SELECT id FROM bid_payment_requests WHERE requester_id=$1', [ids.adminA])
-      ).rows[0].id;
+        await db.query(
+          'SELECT request_id FROM bid_payment_transactions WHERE requester_id=$1 LIMIT 1',
+          [ids.adminA],
+        )
+      ).rows[0].request_id;
       await requester.reload();
       await expect(own).toContainText('Bid credits for November 20');
       await requester.goto(`${origin}/financial`);
@@ -371,8 +374,8 @@ test(
       await member.getByRole('button', { name: 'Request bid payment', exact: true }).click();
       const memberForm = member.getByRole('dialog', { name: 'Request bid payment', exact: true });
       await memberForm.getByLabel('Payment amount', { exact: true }).fill('50');
-      await memberForm.getByLabel('Payment currency', { exact: true }).fill('USDT');
-      await memberForm.getByLabel('Wallet network *', { exact: true }).fill('ERC20');
+      await memberForm.getByLabel('Payment currency', { exact: true }).selectOption('USDT');
+      await memberForm.getByLabel('Wallet network *', { exact: true }).selectOption('ERC20');
       await memberForm.getByLabel('Wallet address *', { exact: true }).fill(wallet);
       await memberForm.getByLabel('Reason *', { exact: true }).fill('Job-board bid credits');
       await memberForm.getByRole('button', { name: 'Submit request', exact: true }).click();
@@ -507,7 +510,11 @@ test(
       await expect(rejectJob).toBeDisabled();
       await jobRejection.getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(
-        (await db.query('SELECT 1 FROM job_payments WHERE job_id=$1', [jobId])).rowCount,
+        (
+          await db.query('SELECT jsonb_array_length(payments) AS count FROM jobs WHERE id=$1', [
+            jobId,
+          ])
+        ).rows[0].count,
         0,
       );
       await jobReminder.getByRole('button', { name: /^Reject payment for/ }).click();
@@ -518,8 +525,12 @@ test(
       await rejectJob.click();
       await expect(jobRejection).toHaveCount(0);
       assert.equal(
-        (await db.query('SELECT rejection_comment FROM job_payments WHERE job_id=$1', [jobId]))
-          .rows[0].rejection_comment,
+        (
+          await db.query(
+            "SELECT payments->0->>'rejectionComment' AS comment FROM jobs WHERE id=$1",
+            [jobId],
+          )
+        ).rows[0].comment,
         jobComment,
       );
       await member.evaluate(() => window.dispatchEvent(new Event('focus')));

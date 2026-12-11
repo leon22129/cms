@@ -6,6 +6,7 @@ import { formatBrokerAddress } from '../shared/assets';
 import { laptopPaymentReminder } from '../shared/asset-payments';
 import { pool } from './db';
 import { HttpError } from './data';
+import { inlineImage } from './media';
 import { date as calendarDate } from './validation';
 
 export const assetRoutes = Router();
@@ -31,6 +32,7 @@ const personalFields = laptopFields
   .extend({
     memberId: uuid.nullable(),
     candidateId: uuid.nullable(),
+    personalLaptopId: uuid.nullable().optional(),
     jobId: uuid.nullable().optional(),
   })
   .strict()
@@ -96,33 +98,38 @@ assetRoutes.get('/', async (_req, res) => {
   const personal = (
     await pool.query<PersonalLaptop>(
       `SELECT p.id,p.broker_id AS "brokerId",p.name,p.note,
-      p.member_id AS "memberId",m.name AS "memberName",m.avatar AS "memberAvatar",
-      p.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
+      p.member_id AS "memberId",m.name AS "memberName",${inlineImage('m.avatar')} AS "memberAvatar",
+      p.candidate_id AS "candidateId",c.name AS "candidateName",${inlineImage('c.photo')} AS "candidatePhoto",
+      p.personal_laptop_id AS "personalLaptopId",
       p.job_id AS "jobId",COALESCE(j.company,CASE WHEN p.job_id IS NOT NULL THEN 'Job unavailable' END) AS "jobCompany",
-      j.role AS "jobRole",j.photo AS "jobPhoto",jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole"
-     FROM personal_laptops p
+      j.role AS "jobRole",${inlineImage('j.photo')} AS "jobPhoto",jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole"
+     FROM laptops p
      LEFT JOIN users m ON m.id=p.member_id
      LEFT JOIN candidates c ON c.id=p.candidate_id
      LEFT JOIN jobs j ON j.id=p.job_id
      LEFT JOIN users jo ON jo.id=j.owner_id
+     WHERE p.kind='PERSONAL'
      ORDER BY p.name,p.id`,
     )
   ).rows;
   const company = (
     await pool.query<CompanyLaptop>(
       `SELECT l.id,l.broker_id AS "brokerId",l.name,l.note,
-      l.member_id AS "memberId",m.name AS "memberName",m.avatar AS "memberAvatar",
-      l.candidate_id AS "candidateId",c.name AS "candidateName",c.photo AS "candidatePhoto",
-      l.job_id AS "jobId",COALESCE(j.company,CASE WHEN l.job_id IS NULL THEN 'No job assigned' ELSE 'Job unavailable' END) AS company,COALESCE(j.role,'') AS role,j.photo AS "jobPhoto",
+      l.member_id AS "memberId",m.name AS "memberName",${inlineImage('m.avatar')} AS "memberAvatar",
+      l.candidate_id AS "candidateId",c.name AS "candidateName",${inlineImage('c.photo')} AS "candidatePhoto",
+      l.job_id AS "jobId",COALESCE(j.company,CASE WHEN l.job_id IS NULL THEN 'No job assigned' ELSE 'Job unavailable' END) AS company,COALESCE(j.role,'') AS role,${inlineImage('j.photo')} AS "jobPhoto",
       jo.name AS "jobOwnerName",jo.role AS "jobOwnerRole",
       l.personal_laptop_id AS "personalLaptopId",to_char(l.setup_date,'YYYY-MM-DD') AS "setupDate",
-      ARRAY(SELECT to_char(p.pay_date,'YYYY-MM-DD') FROM company_laptop_payments p
-        WHERE p.laptop_id=l.id ORDER BY p.pay_date) AS "confirmedPayDates"
-     FROM company_laptops l
+      CASE
+        WHEN l.payment_date IS NULL THEN ARRAY[]::text[]
+        ELSE ARRAY[to_char(l.payment_date,'YYYY-MM-DD')]
+      END AS "confirmedPayDates"
+     FROM laptops l
      LEFT JOIN users m ON m.id=l.member_id
      LEFT JOIN candidates c ON c.id=l.candidate_id
      LEFT JOIN jobs j ON j.id=l.job_id
      LEFT JOIN users jo ON jo.id=j.owner_id
+     WHERE l.kind='COMPANY'
      ORDER BY l.name,l.id`,
     )
   ).rows;
@@ -189,13 +196,8 @@ assetRoutes.put('/brokers/:brokerId', async (req, res) => {
 });
 assetRoutes.delete('/brokers/:brokerId', async (req, res) => {
   await withBroker(req, async (db, broker) => {
-    const used = (
-      await db.query(
-        `SELECT 1 FROM personal_laptops WHERE broker_id=$1
-      UNION ALL SELECT 1 FROM company_laptops WHERE broker_id=$1 LIMIT 1`,
-        [broker.id],
-      )
-    ).rowCount;
+    const used = (await db.query('SELECT 1 FROM laptops WHERE broker_id=$1 LIMIT 1', [broker.id]))
+      .rowCount;
     if (used) throw new HttpError(409, 'Remove the laptops from this broker before deleting it.');
     // Keep the final address when deletion clears the optional broker link.
     await db.query('UPDATE jobs SET laptop_address=$1 WHERE laptop_broker_id=$2', [
@@ -216,7 +218,7 @@ assetRoutes.put('/brokers/:brokerId/company-laptops/:id/payments/:payDate', asyn
     const laptop = (
       await db.query(
         `SELECT to_char(setup_date,'YYYY-MM-DD') AS "setupDate"
-         FROM company_laptops WHERE id=$1 AND broker_id=$2 FOR UPDATE`,
+         FROM laptops WHERE id=$1 AND broker_id=$2 AND kind='COMPANY' FOR UPDATE`,
         [id, broker.id],
       )
     ).rows[0];
@@ -224,22 +226,30 @@ assetRoutes.put('/brokers/:brokerId/company-laptops/:id/payments/:payDate', asyn
     if (!laptopPaymentReminder(laptop.setupDate, payDate)?.dueToday)
       throw new HttpError(400, 'Choose a payment date from this laptop’s monthly schedule.');
     await db.query(
-      `INSERT INTO company_laptop_payments(laptop_id,pay_date,confirmed_by)
-       VALUES($1,$2,$3) ON CONFLICT(laptop_id,pay_date) DO NOTHING`,
-      [id, payDate, req.actor!.id],
+      `UPDATE laptops
+       SET payment_date=GREATEST(COALESCE(payment_date,$3::date),$3::date),
+           payment_confirmed_by=CASE WHEN payment_date IS NULL OR payment_date < $3::date THEN $4 ELSE payment_confirmed_by END,
+           payment_confirmed_at=CASE WHEN payment_date IS NULL OR payment_date < $3::date THEN now() ELSE payment_confirmed_at END
+       WHERE id=$1 AND broker_id=$2 AND kind='COMPANY'`,
+      [id, broker.id, payDate, req.actor!.id],
     );
   });
   res.json({ ok: true });
 });
 
 for (const kind of ['personal', 'company'] as const) {
-  const table = kind === 'personal' ? 'personal_laptops' : 'company_laptops';
+  const laptopKind = kind === 'personal' ? 'PERSONAL' : 'COMPANY';
   const save = async (req: Request, id?: string) =>
     withBroker(req, async (db, broker) => {
       if (
         id &&
-        !(await db.query(`SELECT id FROM ${table} WHERE id=$1 AND broker_id=$2`, [id, broker.id]))
-          .rowCount
+        !(
+          await db.query('SELECT id FROM laptops WHERE id=$1 AND broker_id=$2 AND kind=$3', [
+            id,
+            broker.id,
+            laptopKind,
+          ])
+        ).rowCount
       ) {
         throw new HttpError(404, 'Laptop not found.');
       }
@@ -272,13 +282,28 @@ for (const kind of ['personal', 'company'] as const) {
         'personalLaptopId' in data &&
         data.personalLaptopId &&
         !(
-          await db.query('SELECT id FROM personal_laptops WHERE id=$1 AND broker_id=$2 FOR SHARE', [
-            data.personalLaptopId,
-            broker.id,
-          ])
+          await db.query(
+            "SELECT id FROM laptops WHERE id=$1 AND broker_id=$2 AND kind='PERSONAL' FOR SHARE",
+            [data.personalLaptopId, broker.id],
+          )
         ).rowCount
       )
         throw new HttpError(400, 'Choose a personal laptop at this broker.');
+      if ('personalLaptopId' in data && data.personalLaptopId && id) {
+        const cycle = await db.query(
+          `WITH RECURSIVE ancestors AS (
+             SELECT id,personal_laptop_id FROM laptops
+             WHERE id=$1 AND broker_id=$2 AND kind='PERSONAL'
+             UNION ALL
+             SELECT l.id,l.personal_laptop_id FROM laptops l
+             JOIN ancestors a ON l.id=a.personal_laptop_id
+             WHERE l.broker_id=$2 AND l.kind='PERSONAL'
+           )
+           SELECT 1 FROM ancestors WHERE id=$3`,
+          [data.personalLaptopId, broker.id, id],
+        );
+        if (cycle.rowCount) throw new HttpError(400, 'Choose a different personal laptop.');
+      }
       const entries = Object.entries(data);
       const columns = entries.map(([key]) =>
         key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
@@ -286,14 +311,14 @@ for (const kind of ['personal', 'company'] as const) {
       const values = entries.map(([, value]) => value);
       const result = id
         ? await db.query(
-            `UPDATE ${table} SET ${columns.map((column, i) => `${column}=$${i + 1}`).join(',')}
-          WHERE id=$${values.length + 1} AND broker_id=$${values.length + 2} RETURNING id`,
-            [...values, id, broker.id],
+            `UPDATE laptops SET ${columns.map((column, i) => `${column}=$${i + 1}`).join(',')}
+          WHERE id=$${values.length + 1} AND broker_id=$${values.length + 2} AND kind=$${values.length + 3} RETURNING id`,
+            [...values, id, broker.id, laptopKind],
           )
         : await db.query(
-            `INSERT INTO ${table} (${columns.join(',')},broker_id)
-          VALUES (${values.map((_, i) => `$${i + 1}`).join(',')},$${values.length + 1}) RETURNING id`,
-            [...values, broker.id],
+            `INSERT INTO laptops (${columns.join(',')},broker_id,kind)
+          VALUES (${values.map((_, i) => `$${i + 1}`).join(',')},$${values.length + 1},$${values.length + 2}) RETURNING id`,
+            [...values, broker.id, laptopKind],
           );
       return result.rows[0];
     });
@@ -310,20 +335,34 @@ for (const kind of ['personal', 'company'] as const) {
         kind === 'personal' &&
         (
           await db.query(
-            'SELECT id FROM company_laptops WHERE personal_laptop_id=$1 AND broker_id=$2',
+            "SELECT id FROM laptops WHERE personal_laptop_id=$1 AND broker_id=$2 AND kind='COMPANY'",
             [id, broker.id],
           )
         ).rowCount
       ) {
         throw new HttpError(
           409,
-          'Disconnect the company laptops before deleting this personal laptop.',
+          'Disconnect the linked laptops before deleting this personal laptop.',
         );
       }
-      const result = await db.query(`DELETE FROM ${table} WHERE id=$1 AND broker_id=$2`, [
-        id,
-        broker.id,
-      ]);
+      if (
+        kind === 'personal' &&
+        (
+          await db.query(
+            "SELECT id FROM laptops WHERE personal_laptop_id=$1 AND broker_id=$2 AND kind='PERSONAL'",
+            [id, broker.id],
+          )
+        ).rowCount
+      ) {
+        throw new HttpError(
+          409,
+          'Disconnect the linked laptops before deleting this personal laptop.',
+        );
+      }
+      const result = await db.query(
+        'DELETE FROM laptops WHERE id=$1 AND broker_id=$2 AND kind=$3',
+        [id, broker.id, laptopKind],
+      );
       if (!result.rowCount) throw new HttpError(404, 'Laptop not found.');
     });
     res.json({ ok: true });

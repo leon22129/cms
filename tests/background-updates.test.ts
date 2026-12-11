@@ -44,6 +44,7 @@ test(
                 id: 'meeting',
                 name: 'New appointment',
                 startsAt: '2026-11-25T13:00:00Z',
+                scheduledDate: '2026-11-25',
                 durationMinutes: 60,
                 ownerId: 'member',
                 ownerName: 'Member',

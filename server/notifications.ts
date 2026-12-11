@@ -25,6 +25,14 @@ export async function ensureDailyReminders(user: User, timeZone: string, now: Da
   }
 }
 
+async function pruneReadNotifications(userId: string) {
+  await pool.query(
+    `DELETE FROM user_notifications
+     WHERE user_id=$1 AND read_at IS NOT NULL AND read_at < now() - interval '7 days'`,
+    [userId],
+  );
+}
+
 export const notificationRoutes = Router();
 
 notificationRoutes.get('/notifications', async (req, res) => {
@@ -36,6 +44,7 @@ notificationRoutes.get('/notifications', async (req, res) => {
     .optional()
     .parse(req.query.timeZone);
   if (timeZone) await ensureDailyReminders(req.actor!, timeZone);
+  await pruneReadNotifications(userId);
   const [items, unread] = await Promise.all([
     pool.query(
       `SELECT id,request_id AS "requestId",job_id AS "jobId",
@@ -61,6 +70,7 @@ notificationRoutes.post('/notifications/read-all', async (req, res) => {
     'UPDATE user_notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL',
     [req.actor!.id],
   );
+  await pruneReadNotifications(req.actor!.id);
   res.json({ ok: true });
 });
 
@@ -74,5 +84,6 @@ notificationRoutes.post('/notifications/:id/read', async (req, res) => {
     [id, req.actor!.id],
   );
   if (!result.rowCount) throw new HttpError(404, 'Notification not found.');
+  await pruneReadNotifications(req.actor!.id);
   res.json({ ok: true });
 });

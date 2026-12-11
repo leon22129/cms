@@ -102,7 +102,7 @@ export function ProfileAnalyticsPanel({
               : `Bid and interview counts from ${from} to ${to}, including both dates.`}
           </p>
           <p>
-            Interviews use their creation date in {timeZone}; cancelled interviews are excluded.
+            Interviews use their scheduled date; cancelled interviews are excluded.
           </p>
         </div>
       </div>
@@ -208,9 +208,13 @@ export function ProfileAnalyticsPanel({
                 <div className="profile-tree-name">
                   <ContactRound size={18} aria-hidden="true" />
                   <div>
-                    <Link className="text-link" to={`/profiles/${profile.id}`}>
-                      {profile.name}
-                    </Link>
+                    {profile.unlinked ? (
+                      profile.name
+                    ) : (
+                      <Link className="text-link" to={`/profiles/${profile.id}`}>
+                        {profile.name}
+                      </Link>
+                    )}
                     <BidderBadge usesBidder={profile.usesBidder} />
                   </div>
                 </div>
@@ -272,7 +276,7 @@ export function ProfileAnalyticsPanel({
                 <th scope="col">Bid count</th>
                 <th
                   scope="col"
-                  title={`By creation date in ${timeZone}; cancelled interviews are excluded.`}
+                  title="By scheduled date; cancelled interviews are excluded."
                 >
                   Interview count
                 </th>
@@ -285,9 +289,13 @@ export function ProfileAnalyticsPanel({
               {data.profiles.map((profile) => (
                 <tr key={profile.id}>
                   <th scope="row">
-                    <Link className="text-link" to={`/profiles/${profile.id}`}>
-                      {profile.name}
-                    </Link>
+                    {profile.unlinked ? (
+                      profile.name
+                    ) : (
+                      <Link className="text-link" to={`/profiles/${profile.id}`}>
+                        {profile.name}
+                      </Link>
+                    )}
                     <small className="profile-subtext">{profile.ownerName}</small>
                   </th>
                   <td>

@@ -37,6 +37,7 @@ const interview = (id: string, changes: Partial<Interview> = {}): Interview => (
   adminCalendarColor: 2,
   step: 'Phone call',
   startsAt: '2026-11-17T15:00:00Z',
+  scheduledDate: '2026-11-17',
   durationMinutes: 60,
   meetingUrl: '',
   note: '',

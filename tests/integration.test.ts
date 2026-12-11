@@ -69,6 +69,7 @@ const interviewData = (candidateId: string | null, ownerId: string) => ({
   ownerId,
   step: 'Tech',
   startsAt: '2026-12-12T15:00:00.000Z',
+  scheduledDate: '2026-12-12',
   durationMinutes: 60,
   meetingUrl: 'https://meet.example.com/interview',
   note: 'Testing team boundaries.',
@@ -177,9 +178,7 @@ check(
     try {
       for (const login of [adminA, userA, userA2, userB]) {
         await login.agent.get('/api/financial/bid-payment-requests').expect(403);
-        await login.agent
-          .get('/api/financial/bid-payment-transactions')
-          .expect(200);
+        await login.agent.get('/api/financial/bid-payment-transactions').expect(200);
         await assign(login, ids.userB, null).expect(403);
       }
       await assign(root, ids.root, null).expect(400);
@@ -300,7 +299,10 @@ check(
       await assign(root, ids.adminA, ids.userB).expect(200);
       await assign(root, ids.userA, ids.userB).expect(409);
       assert.equal((await userB.agent.get('/api/auth/session')).body.user.isFinancial, false);
-      assert.deepEqual((await userB.agent.get('/api/financial/bid-payment-transactions').expect(200)).body, []);
+      assert.deepEqual(
+        (await userB.agent.get('/api/financial/bid-payment-transactions').expect(200)).body,
+        [],
+      );
       await post(
         userB,
         `/api/financial/bid-payment-requests/${second.requestId}/process`,
@@ -331,7 +333,6 @@ check(
       await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
         requestIds,
       ]);
-      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
     }
   },
 );
@@ -393,7 +394,7 @@ check(
       assert.equal(own.status, 'DENIED');
       assert.equal(own.denialNote, note);
       assert.equal(own.deniedByName, 'Sofia Patel');
-      assert.ok(own.deniedAt);
+      assert.ok(own.processedAt);
       assert.equal(own.transactionId, null);
       assert.deepEqual((await userB.agent.get('/api/financial/bid-payment-requests')).body, []);
       const history = (await root.agent.get('/api/financial/bid-payment-transactions')).body;
@@ -402,7 +403,7 @@ check(
       assert.equal(history[0].denialNote, note);
       assert.equal(history[0].deniedByName, 'Sofia Patel');
       assert.equal(history[0].transactionId, null);
-      assert.ok(history[0].allocationId && history[0].deniedAt);
+      assert.ok(history[0].allocationId && history[0].processedAt);
       const firstInbox = await inbox(userA);
       assert.equal(firstInbox.items.length, 1);
       assert.equal(firstInbox.unreadCount, 1);
@@ -453,9 +454,7 @@ check(
       ]);
       assert.deepEqual(race.map((response) => response.status).sort(), [201, 409]);
       const decisions = await db.query(
-        `SELECT
-      (SELECT count(*) FROM bid_payment_transactions WHERE request_id=$1) +
-      (SELECT count(*) FROM bid_payment_rejections WHERE request_id=$1) AS count`,
+        'SELECT count(*) FROM bid_payment_transactions WHERE request_id=$1 AND status<>1',
         [racingId],
       );
       assert.equal(Number(decisions.rows[0].count), 1);
@@ -471,13 +470,9 @@ check(
       await post(userB, rejectUrl, { note }).expect(403);
     } finally {
       await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
-      await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
-        requestIds,
-      ]);
       await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
         requestIds,
       ]);
-      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
     }
   },
 );
@@ -536,7 +531,7 @@ check(
       assert.equal(
         (
           await db.query(
-            'SELECT count(*)::int AS count FROM bid_payment_requests WHERE id=ANY($1::uuid[])',
+            'SELECT count(DISTINCT request_id)::int AS count FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])',
             [requestIds],
           )
         ).rows[0].count,
@@ -580,13 +575,13 @@ check(
       const secondAllocation = saved.allocations[1].id as string;
       assert.match(secondAllocation, /^[a-f0-9-]{36}$/);
       await db.query(
-        `ALTER TABLE bid_payment_transactions ADD CONSTRAINT test_second_allocation_failure CHECK(allocation_id <> '${secondAllocation}')`,
+        `ALTER TABLE bid_payment_transactions ADD CONSTRAINT test_second_allocation_failure CHECK(status <> 2 OR id <> '${secondAllocation}')`,
       );
       await post(userB, processUrl, { transactionReference: 'combined-reference' }).expect(500);
       assert.equal(
         (
           await db.query(
-            'SELECT count(*)::int AS count FROM bid_payment_transactions WHERE request_id=$1',
+            'SELECT count(*)::int AS count FROM bid_payment_transactions WHERE request_id=$1 AND status=2',
             [request.requestId],
           )
         ).rows[0].count,
@@ -624,7 +619,7 @@ check(
         transactions.map((row: { amount: string }) => row.amount),
         ['0.100000000000000001', '0.200000000000000000'],
       );
-      assert.equal(transactions[1].memberName, originalName);
+      assert.equal(transactions[1].memberName, 'Renamed after request');
       assert.ok(
         transactions.every(
           (row: { requesterId: string; transactionReference: string; requestAmount: string }) =>
@@ -679,7 +674,7 @@ check(
       ).expect(201);
       const archived = (await root.agent.get('/api/financial/bid-payment-transactions')).body.find(
         (row: { id: string; memberName: string }) =>
-          row.id === deleted.requestId && row.memberName === 'Removed member',
+          row.id === deleted.requestId && row.memberName === 'Member unavailable',
       );
       assert.equal(archived.memberId, null);
       assert.equal(archived.amount, '1.000000000000000000');
@@ -692,10 +687,6 @@ check(
       await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
         requestIds,
       ]);
-      await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
-        requestIds,
-      ]);
-      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
       if (temporaryMember) await db.query('DELETE FROM users WHERE id=$1', [temporaryMember]);
     }
   },
@@ -750,7 +741,9 @@ check(
       for (const login of [userA, userA2]) {
         const personal = await history(login);
         assert.equal(personal.length, 2);
-        assert.ok(personal.every((row) => row.memberId === (login === userA ? ids.userA : ids.userA2)));
+        assert.ok(
+          personal.every((row) => row.memberId === (login === userA ? ids.userA : ids.userA2)),
+        );
         assert.ok(personal.every((row) => row.allocations.length === 1));
         assert.ok(personal.some((row) => row.id === denied && row.status === 'DENIED'));
         assert.ok(!personal.some((row) => row.id === pending));
@@ -762,12 +755,24 @@ check(
         new Set([ids.adminA, ids.userA, ids.userA2]),
       );
       assert.ok(
-        rows.filter((row) => row.status === 'PROCESSED').every((row) => row.processedAt && row.transactionId),
+        rows
+          .filter((row) => row.status === 'PROCESSED')
+          .every((row) => row.processedAt && row.transactionId),
       );
       const rejectedRows = rows.filter((row) => row.id === denied);
       assert.equal(rejectedRows.length, 2);
-      assert.ok(rejectedRows.every((row) => row.status === 'DENIED' && row.denialNote === 'Please correct the request' && !row.transactionId));
-      assert.deepEqual(rejectedRows.map((row) => row.amount), ['10.100000000000000001', '20.200000000000000000']);
+      assert.ok(
+        rejectedRows.every(
+          (row) =>
+            row.status === 'DENIED' &&
+            row.denialNote === 'Please correct the request' &&
+            !row.transactionId,
+        ),
+      );
+      assert.deepEqual(
+        rejectedRows.map((row) => row.amount),
+        ['10.100000000000000001', '20.200000000000000000'],
+      );
       assert.ok(!rows.some((row) => row.id === pending));
       const combinedRows = rows.filter((row) => row.id === combined);
       assert.equal(combinedRows.length, 2);
@@ -820,8 +825,14 @@ check(
       const deniedB = groupB.find((row) => row.id === denied)!;
       assert.equal(deniedA.requestAmount, '10.100000000000000001');
       assert.equal(deniedB.requestAmount, '20.200000000000000000');
-      assert.deepEqual(deniedA.allocations.map((row) => row.memberId), [ids.userA]);
-      assert.deepEqual(deniedB.allocations.map((row) => row.memberId), [ids.userA2]);
+      assert.deepEqual(
+        deniedA.allocations.map((row) => row.memberId),
+        [ids.userA],
+      );
+      assert.deepEqual(
+        deniedB.allocations.map((row) => row.memberId),
+        [ids.userA2],
+      );
       assert.ok(groupA.every((row) => row.memberId !== ids.userA2 && row.memberId !== ids.userB));
       assert.ok(groupB.every((row) => row.memberId !== ids.userA && row.memberId !== ids.adminA));
       assert.ok(
@@ -836,7 +847,10 @@ check(
         expectedMemberId: ids.userB,
       }).expect(200);
       assert.equal((await history(adminA)).length, 6);
-      assert.deepEqual((await history(userB)).map((row) => row.id), [outside]);
+      assert.deepEqual(
+        (await history(userB)).map((row) => row.id),
+        [outside],
+      );
       await put(root, '/api/financial-member', {
         memberId: null,
         expectedMemberId: ids.adminA,
@@ -850,70 +864,98 @@ check(
       await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
         requestIds,
       ]);
-      await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
-        requestIds,
-      ]);
-      await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
     }
   },
 );
 
-check('super admins manage multiple asset managers and assign finance in member editing', async () => {
-  const first = { name: 'Nora Williams', email: 'nora@workspace.local' };
-  const second = { name: 'Eli Bennett', email: 'eli@workspace.local' };
-  let brokerId: string | undefined;
-  try {
-    await userA.agent.get('/api/assets').expect(403);
-    await userA2.agent.get('/api/assets').expect(403);
-    await put(adminA, `/api/users/${ids.userA}`, {
-      ...first, isAssetManager: true, expectedAssetManager: false,
-    }).expect(403);
-    await put(root, `/api/users/${ids.userA}`, {
-      ...first, isAssetManager: true, expectedAssetManager: false,
-      isFinancial: true, expectedFinanceMemberId: null,
-    }).expect(200);
-    await put(root, `/api/users/${ids.userA2}`, {
-      ...second, isAssetManager: true, expectedAssetManager: false,
-    }).expect(200);
-    for (const login of [userA, userA2]) {
-      assert.equal((await login.agent.get('/api/auth/session').expect(200)).body.user.isAssetManager, true);
-      await login.agent.get('/api/assets').expect(200);
-      await login.agent.get('/api/assets/options').expect(200);
+check(
+  'super admins manage multiple asset managers and assign finance in member editing',
+  async () => {
+    const first = { name: 'Nora Williams', email: 'nora@workspace.local' };
+    const second = { name: 'Eli Bennett', email: 'eli@workspace.local' };
+    let brokerId: string | undefined;
+    try {
+      await userA.agent.get('/api/assets').expect(403);
+      await userA2.agent.get('/api/assets').expect(403);
+      await put(adminA, `/api/users/${ids.userA}`, {
+        ...first,
+        isAssetManager: true,
+        expectedAssetManager: false,
+      }).expect(403);
+      await put(root, `/api/users/${ids.userA}`, {
+        ...first,
+        isAssetManager: true,
+        expectedAssetManager: false,
+        isFinancial: true,
+        expectedFinanceMemberId: null,
+      }).expect(200);
+      await put(root, `/api/users/${ids.userA2}`, {
+        ...second,
+        isAssetManager: true,
+        expectedAssetManager: false,
+      }).expect(200);
+      for (const login of [userA, userA2]) {
+        assert.equal(
+          (await login.agent.get('/api/auth/session').expect(200)).body.user.isAssetManager,
+          true,
+        );
+        await login.agent.get('/api/assets').expect(200);
+        await login.agent.get('/api/assets/options').expect(200);
+      }
+      assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, true);
+      const broker = await post(userA, '/api/assets/brokers', {
+        name: 'Manager test',
+        location: '',
+      }).expect(201);
+      brokerId = broker.body.id;
+      await put(userA2, `/api/assets/brokers/${brokerId}`, {
+        name: 'Updated by manager',
+        location: '',
+      }).expect(200);
+      await userA.agent.get('/api/users').expect(403);
+      await put(adminA, `/api/users/${ids.userA2}`, second).expect(403);
+      await put(root, `/api/users/${ids.userA2}`, {
+        ...second,
+        isAssetManager: false,
+        expectedAssetManager: false,
+      }).expect(409);
+      await put(root, `/api/users/${ids.userA2}`, {
+        ...second,
+        isFinancial: true,
+        expectedFinanceMemberId: null,
+      }).expect(409);
+      await put(root, `/api/users/${ids.userA2}`, {
+        ...second,
+        isFinancial: true,
+        expectedFinanceMemberId: ids.userA,
+      }).expect(200);
+      assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, false);
+      assert.equal((await userA2.agent.get('/api/auth/session')).body.user.isFinancial, true);
+      await put(root, `/api/users/${ids.userA}`, {
+        ...first,
+        isAssetManager: false,
+        expectedAssetManager: true,
+      }).expect(200);
+      await userA.agent.get('/api/assets').expect(403);
+      await userA2.agent.get('/api/assets').expect(200);
+      await put(root, `/api/users/${ids.userA2}`, {
+        ...second,
+        isAssetManager: false,
+        expectedAssetManager: true,
+        isFinancial: false,
+        expectedFinanceMemberId: ids.userA2,
+      }).expect(200);
+      await userA2.agent.get('/api/assets').expect(403);
+      assert.equal((await userA2.agent.get('/api/auth/session')).body.user.isFinancial, false);
+    } finally {
+      await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
+      await db.query('UPDATE users SET is_asset_manager=false WHERE id=ANY($1::uuid[])', [
+        [ids.userA, ids.userA2],
+      ]);
+      if (brokerId) await db.query('DELETE FROM asset_brokers WHERE id=$1', [brokerId]);
     }
-    assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, true);
-    const broker = await post(userA, '/api/assets/brokers', { name: 'Manager test', location: '' }).expect(201);
-    brokerId = broker.body.id;
-    await put(userA2, `/api/assets/brokers/${brokerId}`, { name: 'Updated by manager', location: '' }).expect(200);
-    await userA.agent.get('/api/users').expect(403);
-    await put(adminA, `/api/users/${ids.userA2}`, second).expect(403);
-    await put(root, `/api/users/${ids.userA2}`, {
-      ...second, isAssetManager: false, expectedAssetManager: false,
-    }).expect(409);
-    await put(root, `/api/users/${ids.userA2}`, {
-      ...second, isFinancial: true, expectedFinanceMemberId: null,
-    }).expect(409);
-    await put(root, `/api/users/${ids.userA2}`, {
-      ...second, isFinancial: true, expectedFinanceMemberId: ids.userA,
-    }).expect(200);
-    assert.equal((await userA.agent.get('/api/auth/session')).body.user.isFinancial, false);
-    assert.equal((await userA2.agent.get('/api/auth/session')).body.user.isFinancial, true);
-    await put(root, `/api/users/${ids.userA}`, {
-      ...first, isAssetManager: false, expectedAssetManager: true,
-    }).expect(200);
-    await userA.agent.get('/api/assets').expect(403);
-    await userA2.agent.get('/api/assets').expect(200);
-    await put(root, `/api/users/${ids.userA2}`, {
-      ...second, isAssetManager: false, expectedAssetManager: true,
-      isFinancial: false, expectedFinanceMemberId: ids.userA2,
-    }).expect(200);
-    await userA2.agent.get('/api/assets').expect(403);
-    assert.equal((await userA2.agent.get('/api/auth/session')).body.user.isFinancial, false);
-  } finally {
-    await db.query('UPDATE financial_settings SET member_id=NULL WHERE id=1');
-    await db.query('UPDATE users SET is_asset_manager=false WHERE id=ANY($1::uuid[])', [[ids.userA, ids.userA2]]);
-    if (brokerId) await db.query('DELETE FROM asset_brokers WHERE id=$1', [brokerId]);
-  }
-});
+  },
+);
 
 check('pending bid payments can only be edited or removed by their requester', async () => {
   const requestIds: string[] = [];
@@ -1024,7 +1066,7 @@ check('pending bid payments can only be edited or removed by their requester', a
     await remove(userA, original.id, 2).expect(200);
     for (const login of [userA, adminA]) assert.equal(await read(login, original.id), undefined);
     assert.equal(
-      (await db.query('SELECT id FROM bid_payment_allocations WHERE request_id=$1', [original.id]))
+      (await db.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [original.id]))
         .rowCount,
       0,
     );
@@ -1084,7 +1126,10 @@ check('pending bid payments can only be edited or removed by their requester', a
         `Unexpected ${action}/process results: ${results.map((result) => result.status)}`,
       );
       const transactions = (
-        await db.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [request.id])
+        await db.query(
+          'SELECT id FROM bid_payment_transactions WHERE request_id=$1 AND status=2',
+          [request.id],
+        )
       ).rowCount;
       assert.equal(transactions, results[1].status === 201 ? 2 : 0);
     }
@@ -1093,10 +1138,6 @@ check('pending bid payments can only be edited or removed by their requester', a
     await db.query('DELETE FROM bid_payment_transactions WHERE request_id=ANY($1::uuid[])', [
       requestIds,
     ]);
-    await db.query('DELETE FROM bid_payment_rejections WHERE request_id=ANY($1::uuid[])', [
-      requestIds,
-    ]);
-    await db.query('DELETE FROM bid_payment_requests WHERE id=ANY($1::uuid[])', [requestIds]);
   }
 });
 
@@ -1259,9 +1300,11 @@ check(
           ...interviewData(null, ownerId),
           profileId,
           startsAt: `${date}T15:00:00.000Z`,
+          scheduledDate: date,
         }).expect(201);
-        await db.query('UPDATE interviews SET created_at=$1 WHERE id=$2', [
-          `${date}T15:00:00.000Z`, interview.body.id,
+        await db.query('UPDATE interviews SET scheduled_date=$1 WHERE id=$2', [
+          date,
+          interview.body.id,
         ]);
       }
       await put(adminA, '/api/bids', {
@@ -1444,7 +1487,10 @@ check('dashboard last work day skips empty dates and respects scope and local da
       status,
     }).expect(201);
     interviewIds.push(response.body.id);
-    await db.query('UPDATE interviews SET created_at=$1 WHERE id=$2', [startsAt, response.body.id]);
+    await db.query('UPDATE interviews SET scheduled_date=$1 WHERE id=$2', [
+      dateInZone(startsAt, 'America/New_York'),
+      response.body.id,
+    ]);
     return response.body.id as string;
   };
   try {
@@ -1569,11 +1615,15 @@ check('dashboard last work day skips empty dates and respects scope and local da
     assert.deepEqual(counts(utc, ids.userA), [0, 2]);
 
     const adminProfile = await post(adminA, '/api/profiles', {
-      name: 'Admin dashboard activity', ownerId: ids.adminA,
+      name: 'Admin dashboard activity',
+      ownerId: ids.adminA,
     }).expect(201);
     profileIds.push(adminProfile.body.id);
     await put(adminA, '/api/bids', {
-      profileId: adminProfile.body.id, date: '2030-01-06', count: 13, expectedCount: null,
+      profileId: adminProfile.body.id,
+      date: '2030-01-06',
+      count: 13,
+      expectedCount: null,
     }).expect(200);
     await addInterview(ids.adminA, '2030-01-06T16:00:00Z');
     const superAdminTeam = await activity(root, { adminId: ids.adminA });
@@ -1590,13 +1640,20 @@ check('dashboard last work day skips empty dates and respects scope and local da
   }
 });
 
-check('dashboard and profile reports count interviews by local creation date', async () => {
+check('dashboard and profile reports count interviews by scheduled date', async () => {
   const profileIds: string[] = [];
   const interviewIds: string[] = [];
   try {
     const profile = await post(userA, '/api/profiles', {
-      name: 'Interview creation date test', ownerId: ids.userA, address: '', dob: null,
-      originDl: false, hired: false, usesBidder: false, note: '', status: 'Active',
+      name: 'Interview scheduled date test',
+      ownerId: ids.userA,
+      address: '',
+      dob: null,
+      originDl: false,
+      hired: false,
+      usesBidder: false,
+      note: '',
+      status: 'Active',
     }).expect(201);
     profileIds.push(profile.body.id);
     for (const [createdAt, startsAt, linked, status, candidateId] of [
@@ -1611,16 +1668,30 @@ check('dashboard and profile reports count interviews by local creation date', a
       const response = await post(userA, '/api/interviews', {
         ...interviewData(candidateId, ids.userA),
         profileId: linked ? profile.body.id : null,
-        startsAt, status,
+        startsAt,
+        status,
       }).expect(201);
       interviewIds.push(response.body.id);
-      await db.query('UPDATE interviews SET created_at=$1 WHERE id=$2', [createdAt, response.body.id]);
+      await db.query('UPDATE interviews SET scheduled_date=$1 WHERE id=$2', [
+        dateInZone(createdAt, 'America/New_York'),
+        response.body.id,
+      ]);
     }
 
     const report = async (timeZone: string, period = 'day', profileId = profile.body.id) =>
-      (await userA.agent.get(`/api/profile-analytics?${new URLSearchParams({
-        from: '2040-11-18', to: '2040-11-18', timeZone, period, ...(profileId ? { profileId } : {}),
-      })}`).expect(200)).body;
+      (
+        await userA.agent
+          .get(
+            `/api/profile-analytics?${new URLSearchParams({
+              from: '2040-11-18',
+              to: '2040-11-18',
+              timeZone,
+              period,
+              ...(profileId ? { profileId } : {}),
+            })}`,
+          )
+          .expect(200)
+      ).body;
     for (const period of ['day', 'week', 'month']) {
       const data = await report('America/New_York', period);
       assert.equal(data.totals.interviews, 2);
@@ -1630,24 +1701,34 @@ check('dashboard and profile reports count interviews by local creation date', a
     }
     const utcReport = await report('UTC');
     assert.equal(utcReport.totals.interviews, 2);
-    assert.equal(utcReport.profiles[0].selfInterviews, 2);
-    assert.equal(utcReport.profiles[0].candidateInterviews, 0);
+    assert.equal(utcReport.profiles[0].selfInterviews, 1);
+    assert.equal(utcReport.profiles[0].candidateInterviews, 1);
     assert.equal((await report('America/New_York', 'day', '')).unlinkedInterviews, 1);
     assert.equal((await report('America/New_York', 'day', profile.body.id)).unlinkedInterviews, 0);
 
-    const activity = async (date: string) => (await userA.agent.get(
-      `/api/dashboard?date=${date}&timeZone=America%2FNew_York`,
-    ).expect(200)).body.activity as DashboardActivity;
+    const activity = async (date: string) =>
+      (await userA.agent.get(`/api/dashboard?date=${date}&timeZone=America%2FNew_York`).expect(200))
+        .body.activity as DashboardActivity;
     const today = await activity('2040-11-18');
     const row = today.users.find((user) => user.ownerId === ids.userA)!;
     assert.equal(row.interviewsToday, 3);
     assert.equal(row.interviewsYesterday, 1);
     const tomorrow = await activity('2040-11-19');
     assert.equal(tomorrow.lastWorkDay, '2040-11-18');
-    assert.equal(tomorrow.users.find((user) => user.ownerId === ids.userA)!.interviewsLastWorkDay, 3);
-    await db.query('UPDATE interviews SET starts_at=$1 WHERE id=$2', ['2042-01-01T12:00:00Z', interviewIds[1]]);
+    assert.equal(
+      tomorrow.users.find((user) => user.ownerId === ids.userA)!.interviewsLastWorkDay,
+      3,
+    );
+    await db.query('UPDATE interviews SET starts_at=$1 WHERE id=$2', [
+      '2042-01-01T12:00:00Z',
+      interviewIds[1],
+    ]);
     assert.equal((await report('America/New_York')).totals.interviews, 2);
-    assert.equal((await activity('2040-11-18')).users.find((user) => user.ownerId === ids.userA)!.interviewsToday, 3);
+    assert.equal(
+      (await activity('2040-11-18')).users.find((user) => user.ownerId === ids.userA)!
+        .interviewsToday,
+      3,
+    );
   } finally {
     await db.query('DELETE FROM interviews WHERE id=ANY($1::uuid[])', [interviewIds]);
     await db.query('DELETE FROM profiles WHERE id=ANY($1::uuid[])', [profileIds]);
@@ -1766,7 +1847,10 @@ check(
           ).body.id,
         );
       }
-      await db.query('UPDATE interviews SET created_at=starts_at WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query(
+        "UPDATE interviews SET scheduled_date=(starts_at AT TIME ZONE 'America/New_York')::date WHERE id=ANY($1::uuid[])",
+        [interviewIds],
+      );
       await post(userA2, '/api/interviews', {
         ...interviewData(null, ids.userA2),
         profileId,
@@ -1918,7 +2002,10 @@ check(
           ).body.id,
         );
       }
-      await db.query('UPDATE interviews SET created_at=starts_at WHERE id=ANY($1::uuid[])', [interviewIds]);
+      await db.query(
+        "UPDATE interviews SET scheduled_date=(starts_at AT TIME ZONE 'America/New_York')::date WHERE id=ANY($1::uuid[])",
+        [interviewIds],
+      );
       for (const login of [userA, adminA, root]) {
         const overview = (await login.agent.get(`${overviewPath}&ownerId=${ids.userA}`).expect(200))
           .body.activity;
@@ -1941,13 +2028,13 @@ check(
         assert.equal(row.bidsWeek, 60);
         assert.equal(row.bidsMonth, 78);
         assert.equal(row.ownerAvatar, gifData);
-        const meetings = (await db.query(
-          "SELECT created_at FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
-          [ids.userA],
-        )).rows;
-        const dates = meetings.map((i: { created_at: Date }) =>
-          dateInZone(i.created_at.toISOString(), 'America/New_York'),
-        );
+        const meetings = (
+          await db.query(
+            "SELECT to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
+            [ids.userA],
+          )
+        ).rows;
+        const dates = meetings.map((i: { scheduled_date: string }) => i.scheduled_date);
         assert.equal(
           row.interviewsToday,
           dates.filter((date: string) => date === '2026-11-18').length,
@@ -1985,10 +2072,12 @@ check(
           [overview.users[0].bidsToday, overview.users[0].bidsWeek, overview.users[0].bidsMonth],
           [bidsToday, bidsWeek, bidsMonth],
         );
-        const dates = (await db.query(
-          "SELECT created_at FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
-          [ids.userA],
-        )).rows.map((i: { created_at: Date }) => dateInZone(i.created_at.toISOString(), 'America/New_York'));
+        const dates = (
+          await db.query(
+            "SELECT to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
+            [ids.userA],
+          )
+        ).rows.map((i: { scheduled_date: string }) => i.scheduled_date);
         assert.equal(
           overview.users[0].interviewsWeek,
           dates.filter((d: string) => d >= overview.weekFrom && d <= overview.weekTo).length,
@@ -2031,11 +2120,16 @@ check(
           ).body.id,
         );
       }
-      await db.query('UPDATE interviews SET created_at=starts_at WHERE id=ANY($1::uuid[])', [interviewIds]);
-      const interviewDates = (await db.query(
-        "SELECT created_at FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
-        [ids.userA],
-      )).rows.map((i: { created_at: Date }) => dateInZone(i.created_at.toISOString(), 'America/New_York'));
+      await db.query(
+        "UPDATE interviews SET scheduled_date=(starts_at AT TIME ZONE 'America/New_York')::date WHERE id=ANY($1::uuid[])",
+        [interviewIds],
+      );
+      const interviewDates = (
+        await db.query(
+          "SELECT to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date FROM interviews WHERE owner_id=$1 AND status<>'CANCELLED'",
+          [ids.userA],
+        )
+      ).rows.map((i: { scheduled_date: string }) => i.scheduled_date);
       for (const [date, yesterday, lastWeekFrom, lastWeekTo, bidsYesterday, bidsLastWeek] of [
         ['2026-11-01', '2026-10-31', '2026-10-19', '2026-10-25', 3, 0],
         ['2026-11-02', '2026-11-01', '2026-10-26', '2026-11-01', 5, 10],
@@ -2917,16 +3011,16 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
     status: 'VERIFIED',
     photo,
     whatsappNumber: '+1 202 555 0199',
+    whatsappNumber2: '+1 202 555 0100',
     telegramId: '@qa',
-    discordId: '  qa.candidate  ',
   }).expect(200);
   const saved = (await userA.agent.get('/api/candidates').expect(200)).body.find(
     (c: { id: string }) => c.id === created.body.id,
   );
   assert.equal(saved.photo, photo);
   assert.equal(saved.whatsappNumber, '+1 202 555 0199');
+  assert.equal(saved.whatsappNumber2, '+1 202 555 0100');
   assert.equal(saved.telegramId, '@qa');
-  assert.equal(saved.discordId, 'qa.candidate');
   const shared = await userA2.agent.get('/api/candidates').expect(200);
   assert.deepEqual(
     shared.body.find((c: { id: string }) => c.id === created.body.id),
@@ -2934,35 +3028,39 @@ check('candidate writes enforce ownership and preserve tenant boundaries', async
   );
   await put(userA2, `/api/candidates/${created.body.id}`, {
     ...candidateData(ids.userA),
-    discordId: 'other.person',
+    whatsappNumber2: '+1 202 555 0111',
   }).expect(404);
   await put(userB, `/api/candidates/${created.body.id}`, {
     ...candidateData(ids.userA),
-    discordId: 'other.team',
+    whatsappNumber2: '+1 202 555 0122',
   }).expect(404);
   await put(userA, `/api/candidates/${created.body.id}`, {
     ...saved,
-    discordId: 'x'.repeat(101),
+    whatsappNumber2: 'x'.repeat(41),
   }).expect(400);
   // Older clients can edit other fields without clearing the newly added contact.
-  const { discordId: _discordId, ...legacyPayload } = saved;
+  const { whatsappNumber2: _whatsappNumber2, ...legacyPayload } = saved;
   await put(userA, `/api/candidates/${created.body.id}`, legacyPayload).expect(200);
   const contacts = async () =>
     (
-      await db.query('SELECT whatsapp_number,telegram_id,discord_id FROM candidates WHERE id=$1', [
-        created.body.id,
-      ])
+      await db.query(
+        'SELECT whatsapp_number,whatsapp_number_2,telegram_id FROM candidates WHERE id=$1',
+        [created.body.id],
+      )
     ).rows[0];
   assert.deepEqual(await contacts(), {
     whatsapp_number: '+1 202 555 0199',
+    whatsapp_number_2: '+1 202 555 0100',
     telegram_id: '@qa',
-    discord_id: 'qa.candidate',
   });
-  await put(userA, `/api/candidates/${created.body.id}`, { ...saved, discordId: '' }).expect(200);
+  await put(userA, `/api/candidates/${created.body.id}`, {
+    ...saved,
+    whatsappNumber2: '',
+  }).expect(200);
   assert.deepEqual(await contacts(), {
     whatsapp_number: '+1 202 555 0199',
+    whatsapp_number_2: '',
     telegram_id: '@qa',
-    discord_id: '',
   });
   await userA.agent
     .delete(`/api/candidates/${created.body.id}`)
@@ -3684,10 +3782,6 @@ check(
       await put(root, route(), reject).expect(409);
       assert.deepEqual(await inbox(), confirmedInbox);
       await put(root, route('2026-11-06'), reject).expect(200);
-      await assert.rejects(
-        db.query("UPDATE job_payments SET status='INVALID' WHERE job_id=$1", [id]),
-        { code: '23514' },
-      );
       await put(userA, `/api/jobs/${id}`, {
         ...input,
         status: 'ON_HOLD',
@@ -3713,8 +3807,8 @@ check(
       await root.agent.delete(`/api/jobs/${id}`).set('X-CSRF-Token', root.csrf).expect(200);
     }
     assert.equal(
-      (await db.query('SELECT count(*)::integer AS count FROM job_payments WHERE job_id=$1', [id]))
-        .rows[0].count,
+      (await db.query('SELECT count(*)::integer AS count FROM jobs WHERE id=$1', [id])).rows[0]
+        .count,
       0,
     );
   },
@@ -3929,7 +4023,7 @@ check('job broker addresses follow edits across teams and preserve legacy addres
 });
 
 check(
-  'laptop payments require a superadmin and persist one confirmation per scheduled date',
+  'laptop payments require a superadmin and persist the latest confirmation on the laptop',
   async () => {
     let brokerId: string | undefined;
     let jobId: string | undefined;
@@ -3974,23 +4068,23 @@ check(
       assert.deepEqual((await read()).confirmedPayDates, ['2026-11-30']);
       const saved = (
         await db.query(
-          'SELECT confirmed_by,confirmed_at FROM company_laptop_payments WHERE laptop_id=$1',
+          'SELECT payment_confirmed_by,payment_confirmed_at FROM laptops WHERE id=$1',
           [laptopId],
         )
       ).rows;
-      assert.equal(saved[0].confirmed_by, ids.root);
+      assert.equal(saved[0].payment_confirmed_by, ids.root);
       await Promise.all([put(root, payment, {}).expect(200), put(root, payment, {}).expect(200)]);
       assert.deepEqual(
         (
           await db.query(
-            'SELECT confirmed_by,confirmed_at FROM company_laptop_payments WHERE laptop_id=$1',
+            'SELECT payment_confirmed_by,payment_confirmed_at FROM laptops WHERE id=$1',
             [laptopId],
           )
         ).rows,
         saved,
       );
       await put(root, `${base}/${laptopId}/payments/2026-12-31`, {}).expect(200);
-      assert.deepEqual((await read()).confirmedPayDates, ['2026-11-30', '2026-12-31']);
+      assert.deepEqual((await read()).confirmedPayDates, ['2026-12-31']);
       // Recheck the saved schedule rather than trusting a reminder from a stale page.
       await put(adminA, `${base}/${laptopId}`, { ...input, setupDate: '2026-01-15' }).expect(200);
       await put(root, `${base}/${laptopId}/payments/2027-01-31`, {}).expect(400);
@@ -3999,12 +4093,11 @@ check(
       await put(root, `${base}/${laptopId}/payments/2027-02-15`, {}).expect(400);
       await root.agent.delete(`${base}/${laptopId}`).set('X-CSRF-Token', root.csrf).expect(200);
       assert.equal(
-        (await db.query('SELECT 1 FROM company_laptop_payments WHERE laptop_id=$1', [laptopId]))
-          .rowCount,
+        (await db.query('SELECT 1 FROM laptops WHERE id=$1', [laptopId])).rowCount,
         0,
       );
     } finally {
-      await db.query('DELETE FROM company_laptops WHERE broker_id=$1', [brokerId]);
+      await db.query('DELETE FROM laptops WHERE broker_id=$1', [brokerId]);
       await db.query('DELETE FROM asset_brokers WHERE id=$1', [brokerId]);
       await db.query('DELETE FROM jobs WHERE id=$1', [jobId]);
     }
@@ -4065,13 +4158,6 @@ check(
         );
       }
       const [brokerA, brokerB] = brokers;
-      assert.ok(
-        (
-          await db.query('SELECT admin_id FROM asset_brokers WHERE id=ANY($1::uuid[])', [brokers])
-        ).rows.every((broker) => broker.admin_id === null),
-      );
-      // Existing brokers may retain legacy attribution; this must not restrict access.
-      await db.query('UPDATE asset_brokers SET admin_id=$1 WHERE id=$2', [ids.adminB, brokerB]);
       const base = `/api/assets/brokers/${brokerA}`;
       await put(adminA, `/api/assets/brokers/${brokerB}`, {
         name: 'Seattle broker',
@@ -4112,7 +4198,9 @@ check(
       const personal = (await post(adminA, `${base}/personal-laptops`, personalInput).expect(201))
         .body.id;
       const readPersonal = async () =>
-        (await adminA.agent.get('/api/assets').expect(200)).body[0].personalLaptops[0];
+        (await adminA.agent.get('/api/assets').expect(200)).body[0].personalLaptops.find(
+          (laptop: { id: string }) => laptop.id === personal,
+        );
       assert.equal((await readPersonal()).jobId, null);
       await put(adminA, `${base}/personal-laptops/${personal}`, {
         ...personalInput,
@@ -4210,6 +4298,40 @@ check(
         rootBrokers.find((b: { id: string }) => b.id === brokerB).personalLaptops[0].jobId,
         jobIds[1],
       );
+      const parentPersonalInput = {
+        ...personalInput,
+        name: 'Parent personal laptop',
+        memberId: ids.userB,
+        jobId: jobIds[1],
+      };
+      const parentPersonal = (
+        await post(adminA, `${base}/personal-laptops`, parentPersonalInput).expect(201)
+      ).body.id;
+      await put(adminA, `${base}/personal-laptops/${personal}`, {
+        ...personalInput,
+        personalLaptopId: parentPersonal,
+        jobId: jobIds[0],
+      }).expect(200);
+      const connectedPersonal = await readPersonal();
+      assert.equal(connectedPersonal.personalLaptopId, parentPersonal);
+      assert.equal(connectedPersonal.memberId, null);
+      assert.equal(connectedPersonal.candidateId, null);
+      assert.equal(connectedPersonal.jobId, jobIds[0]);
+      await put(adminA, `${base}/personal-laptops/${parentPersonal}`, {
+        ...parentPersonalInput,
+        personalLaptopId: personal,
+      }).expect(400);
+      await put(adminA, `${base}/personal-laptops/${personal}`, {
+        ...personalInput,
+        personalLaptopId: otherPersonal,
+      }).expect(400);
+      await remove(adminA, `${base}/personal-laptops/${parentPersonal}`).expect(409);
+      await put(adminA, `${base}/personal-laptops/${personal}`, {
+        ...personalInput,
+        personalLaptopId: null,
+      }).expect(200);
+      assert.equal((await readPersonal()).personalLaptopId, null);
+      await remove(adminA, `${base}/personal-laptops/${parentPersonal}`).expect(200);
       const companyInput = {
         name: 'Company Dell',
         jobId: jobIds[0],
@@ -4499,8 +4621,7 @@ check(
       await remove(adminA, `/api/assets/brokers/${brokerB}`).expect(200);
       assert.equal((await adminA.agent.get('/api/assets').expect(200)).body.length, 0);
     } finally {
-      await db.query('DELETE FROM company_laptops WHERE broker_id=ANY($1::uuid[])', [brokers]);
-      await db.query('DELETE FROM personal_laptops WHERE broker_id=ANY($1::uuid[])', [brokers]);
+      await db.query('DELETE FROM laptops WHERE broker_id=ANY($1::uuid[])', [brokers]);
       await db.query('DELETE FROM asset_brokers WHERE id=ANY($1::uuid[])', [brokers]);
       await db.query('DELETE FROM jobs WHERE id=ANY($1::uuid[])', [jobIds]);
       await db.query('UPDATE users SET avatar=$1 WHERE id=$2', [originalMember.avatar, ids.userA]);

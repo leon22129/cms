@@ -34,6 +34,7 @@ test(
       name: `Round ${id}`,
       company,
       startsAt,
+      scheduledDate: startsAt.slice(0, 10),
       status,
       role: 'Engineer',
       ownerId: 'member',

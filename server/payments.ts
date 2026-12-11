@@ -1,9 +1,14 @@
 import type { z } from 'zod';
-import type { Job, User } from '../shared/types';
+import type { Job, JobPayment, User } from '../shared/types';
 import { nextPayDate } from '../shared/pay';
 import { pool } from './db';
 import { HttpError, jobSelect, scope } from './data';
 import { jobPaymentSchema } from './validation';
+
+type StoredJobPayment = JobPayment & {
+  updatedBy?: string | null;
+  createdAt?: string;
+};
 
 export async function saveJobPayment(
   actor: User,
@@ -26,17 +31,17 @@ export async function saveJobPayment(
     ).rows[0];
     if (!job) throw new HttpError(404, 'Record not found.');
     // Read after acquiring the lock so a waiting request sees the preceding decision.
-    const previous = (
-      await db.query(
-        'SELECT status,rejection_comment FROM job_payments WHERE job_id=$1 AND pay_date=$2',
-        [jobId, input.payDate],
-      )
-    ).rows[0];
+    const rawPayments = (
+      await db.query<{ payments: StoredJobPayment[] }>('SELECT payments FROM jobs WHERE id=$1', [
+        jobId,
+      ])
+    ).rows[0].payments;
+    const previous = rawPayments.find((payment) => payment.payDate === input.payDate);
     const rejectionComment = input.status === 'REJECTED' ? input.rejectionComment! : null;
     if (
       previous?.status === 'REJECTED' &&
       input.status === 'REJECTED' &&
-      previous.rejection_comment !== rejectionComment
+      previous.rejectionComment !== rejectionComment
     )
       throw new HttpError(
         409,
@@ -50,13 +55,24 @@ export async function saveJobPayment(
           409,
           'This payment was updated by another member. Refresh and try again.',
         );
-      await db.query(
-        `INSERT INTO job_payments(job_id,pay_date,status,updated_by,rejection_comment)
-        VALUES($1,$2,$3,$4,$5)
-        ON CONFLICT(job_id,pay_date) DO UPDATE SET status=EXCLUDED.status, updated_by=EXCLUDED.updated_by,
-          rejection_comment=EXCLUDED.rejection_comment, updated_at=now()`,
-        [jobId, input.payDate, input.status, actor.id, rejectionComment],
-      );
+      const now = new Date().toISOString();
+      const payment: JobPayment & { updatedBy: string; createdAt: string } = {
+        payDate: input.payDate,
+        status: input.status,
+        rejectionComment,
+        updatedBy: actor.id,
+        updatedAt: now,
+        updatedByName: actor.name,
+        createdAt: previous?.createdAt || now,
+      };
+      const payments = [
+        payment,
+        ...rawPayments.filter((item) => item.payDate !== input.payDate),
+      ].sort((a, b) => b.payDate.localeCompare(a.payDate));
+      await db.query('UPDATE jobs SET payments=$2::jsonb WHERE id=$1', [
+        jobId,
+        JSON.stringify(payments),
+      ]);
       const outcome = input.status === 'CONFIRMED' ? 'confirmed' : 'rejected';
       await db.query(
         `INSERT INTO user_notifications(user_id,job_id,job_pay_date,title,message) VALUES($1,$2,$3,$4,$5)`,

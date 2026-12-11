@@ -13,7 +13,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { BidPaymentMember, BidPaymentRequest } from '../shared/types';
-import { paymentAmount, paymentAmountPattern, sumPaymentAmounts } from '../shared/financial';
+import {
+  bidPaymentCurrencies,
+  bidPaymentNetworks,
+  paymentAmount,
+  paymentAmountPattern,
+  sumPaymentAmounts,
+} from '../shared/financial';
 import { formatInZone } from '../shared/time';
 import { api, refreshData } from './api';
 import { copyText } from './clipboard';
@@ -114,11 +120,14 @@ function PaymentOutcome({ payment }: { payment: BidPaymentRequest }) {
   const timeZone = useTimeZone();
   return (
     <>
-      {payment.deniedAt && (
+      {payment.status === 'DENIED' && payment.processedAt && (
         <div className="bid-payment-denial">
           <p>
             Denied by {payment.deniedByName} ·{' '}
-            {formatInZone(payment.deniedAt, timeZone, { dateStyle: 'medium', timeStyle: 'short' })}
+            {formatInZone(payment.processedAt, timeZone, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
           </p>
           <strong>Rejection note</strong>
           <p>{payment.denialNote}</p>
@@ -380,8 +389,8 @@ function RequestPaymentForm({
       payment?.allocations.find((row) => row.memberId === user!.id)?.amount || '',
       '',
     ).trim(),
-    currency: payment?.currency || '',
-    network: payment?.network || '',
+    currency: payment?.currency || bidPaymentCurrencies[0],
+    network: payment?.network || bidPaymentNetworks[0],
     walletAddress: payment?.walletAddress || '',
     reason: payment?.reason || '',
   });
@@ -443,15 +452,19 @@ function RequestPaymentForm({
               />
             </Field>
             <Field label="Currency *">
-              <input
+              <select
                 required
                 aria-label="Payment currency"
-                maxLength={12}
-                placeholder="e.g. USDT"
                 value={form.currency}
                 disabled={saving}
-                onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
-              />
+                onChange={(e) => setForm({ ...form, currency: e.target.value })}
+              >
+                {bidPaymentCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>
+                    {currency}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
           <div className="bid-payment-members">
@@ -543,14 +556,19 @@ function RequestPaymentForm({
             )}
           </div>
           <Field label="Wallet network *">
-            <input
+            <select
               required
-              maxLength={80}
-              placeholder="Enter the wallet network"
+              aria-label="Wallet network *"
               value={form.network}
               disabled={saving}
               onChange={(e) => setForm({ ...form, network: e.target.value })}
-            />
+            >
+              {bidPaymentNetworks.map((network) => (
+                <option key={network} value={network}>
+                  {network}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="Wallet address *">
             <textarea

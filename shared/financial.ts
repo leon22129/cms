@@ -14,6 +14,20 @@ export function paymentAmount(amount: string, currency: string) {
 
 export const paymentAmountPattern = /^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/;
 
+export const bidPaymentCurrencies = ['USDT', 'USDC', 'ETH', 'BTC', 'BNB', 'SOL'] as const;
+
+export const bidPaymentNetworks = [
+  'TRC20',
+  'ERC20',
+  'BEP20',
+  'Bitcoin',
+  'Solana',
+  'Polygon',
+  'Arbitrum',
+  'Optimism',
+  'Base',
+] as const;
+
 /** Sum decimal strings exactly, within the database's numeric(36,18) range. */
 export function sumPaymentAmounts(amounts: readonly string[]): string | null {
   let units = 0n;

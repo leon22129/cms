@@ -37,7 +37,7 @@ test(
       location: 'Boston',
       whatsappNumber: '',
       telegramId: '',
-      discordId: '',
+      whatsappNumber2: '',
       position: 'Engineer',
       stacks: ['TypeScript'],
       ownerId: 'member',

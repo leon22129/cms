@@ -12,6 +12,7 @@ interface AnalyticsOwner {
   id: string;
   name: string;
   profiles: ProfileAnalytics['profiles'];
+  profileCount: number;
   bids: number;
   interviews: number;
 }
@@ -72,10 +73,14 @@ export function ProfileAnalyticsTiles({
       id: profile.ownerId,
       name: profile.ownerName,
       profiles: [],
+      profileCount: 0,
       bids: 0,
       interviews: 0,
     };
     if (profile.status?.toLowerCase().trim() !== 'deprecated') owner.profiles.push(profile);
+    if (!profile.unlinked && profile.status?.toLowerCase().trim() !== 'deprecated') {
+      owner.profileCount++;
+    }
     owner.bids += profile.bids;
     owner.interviews += profile.interviews;
     team.owners.set(owner.id, owner);
@@ -126,7 +131,7 @@ export function ProfileAnalyticsTiles({
                   <div>
                     <h4>{owner.name}</h4>
                     <span>
-                      {owner.profiles.length} {owner.profiles.length === 1 ? 'profile' : 'profiles'}
+                      {owner.profileCount} {owner.profileCount === 1 ? 'profile' : 'profiles'}
                     </span>
                   </div>
                   <div className="analytics-user-actions">
@@ -173,9 +178,13 @@ export function ProfileAnalyticsTiles({
                           aria-label={`${profile.name} counts and rate`}
                         >
                           <th scope="row">
-                            <Link className="text-link" to={`/profiles/${profile.id}`}>
-                              {profile.name}
-                            </Link>
+                            {profile.unlinked ? (
+                              profile.name
+                            ) : (
+                              <Link className="text-link" to={`/profiles/${profile.id}`}>
+                                {profile.name}
+                              </Link>
+                            )}
                           </th>
                           <td>
                             <ProfileValueBadge value={profile.bids} />

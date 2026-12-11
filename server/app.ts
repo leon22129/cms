@@ -741,11 +741,9 @@ export function createApp() {
     if (pgError.code === '23503') {
       res.status(409).json({
         error:
-          pgError.constraint === 'company_laptops_job_id_fkey'
-            ? 'This job is linked to a company laptop. Reassign or remove the laptop before deleting the job.'
-            : pgError.constraint === 'personal_laptops_job_id_fkey'
-              ? 'This job is linked to a personal laptop. Unlink or reassign the laptop before deleting the job.'
-              : 'This record is still used by team members, candidates, interviews, jobs, or assets. Remove or reassign those records first.',
+          pgError.constraint === 'laptops_job_id_fkey'
+            ? 'This job is linked to a laptop. Unlink, reassign, or remove the laptop before deleting the job.'
+            : 'This record is still used by team members, candidates, interviews, jobs, or assets. Remove or reassign those records first.',
       });
       return;
     }

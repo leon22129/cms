@@ -6,9 +6,10 @@ import {
   type AnalyticsFact,
   type AnalyticsProfile,
 } from '../shared/profile-analytics';
-import { addDays, dateInZone, dayBoundary, resolveTimeZone } from '../shared/time';
+import { dateInZone, resolveTimeZone } from '../shared/time';
 import { pool } from './db';
 import { assertOwner, assertRecord, HttpError, scope, type Filters } from './data';
+import { inlineImage } from './media';
 import {
   profileSchema,
   bidSchema,
@@ -239,7 +240,7 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
   const filters = analyticsFiltersSchema.parse(req.query);
   const s = scope(req.actor!, filters);
   if (filters.ownerRole === 'ADMIN') s.where += " AND o.role='ADMIN'";
-  const visible = (
+  const visibleProfiles = (
     await pool.query<AnalyticsProfile>(
       `SELECT p.id,p.name,p.owner_id AS "ownerId",o.name AS "ownerName",
         COALESCE(o.admin_id,o.id) AS "adminId",COALESCE(a.name,o.name) AS "adminName",p.uses_bidder AS "usesBidder",p.status
@@ -250,24 +251,65 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
       [...s.values, filters.profileId || null, filters.usesBidder ?? null],
     )
   ).rows;
-  const from = dayBoundary(filters.from, filters.timeZone);
-  const until = dayBoundary(addDays(filters.to, 1), filters.timeZone);
+  const visible = [...visibleProfiles];
   const facts = (
     await pool.query<AnalyticsFact>(
       `SELECT profile_id AS "profileId",to_char(bid_date,'YYYY-MM-DD') AS date,count AS bids,0 AS interviews,NULL::text AS handler
     FROM profile_bids WHERE profile_id=ANY($1::uuid[]) AND bid_date BETWEEN $2::date AND $3::date
     UNION ALL
-    SELECT profile_id AS "profileId",to_char(created_at AT TIME ZONE $4,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews,handler
-    FROM interviews WHERE profile_id=ANY($1::uuid[]) AND created_at >= $5::timestamptz AND created_at < $6::timestamptz AND status<>'CANCELLED'
+    SELECT profile_id AS "profileId",to_char(scheduled_date,'YYYY-MM-DD') AS date,0 AS bids,count(*)::integer AS interviews,handler
+    FROM interviews WHERE profile_id=ANY($1::uuid[]) AND scheduled_date BETWEEN $2::date AND $3::date AND status<>'CANCELLED'
     GROUP BY profile_id,date,handler`,
-      [visible.map((p) => p.id), filters.from, filters.to, filters.timeZone, from, until],
+      [visible.map((p) => p.id), filters.from, filters.to],
     )
   ).rows;
+  if (!filters.profileId && filters.usesBidder === undefined) {
+    const unlinked = (
+      await pool.query<
+        AnalyticsFact & Omit<AnalyticsProfile, 'usesBidder'> & { usesBidder: false }
+      >(
+        `SELECT 'unlinked:' || o.id AS id,'Unlinked interviews' AS name,
+          o.id AS "ownerId",o.name AS "ownerName",
+          COALESCE(o.admin_id,o.id) AS "adminId",COALESCE(a.name,o.name) AS "adminName",
+          false AS "usesBidder",'active' AS status,true AS unlinked,
+          'unlinked:' || o.id AS "profileId",to_char(i.scheduled_date,'YYYY-MM-DD') AS date,
+          0 AS bids,count(*)::integer AS interviews,i.handler
+         FROM interviews i JOIN users o ON o.id=i.owner_id LEFT JOIN users a ON a.id=o.admin_id
+         WHERE ${s.where} AND i.profile_id IS NULL AND i.status<>'CANCELLED'
+           AND i.scheduled_date BETWEEN $${s.values.length + 1}::date AND $${s.values.length + 2}::date
+         GROUP BY o.id,o.name,o.admin_id,a.name,date,i.handler
+         ORDER BY o.name,o.id,date`,
+        [...s.values, filters.from, filters.to],
+      )
+    ).rows;
+    const unlinkedProfiles = new Map<string, AnalyticsProfile>();
+    for (const row of unlinked) {
+      unlinkedProfiles.set(row.id, {
+        id: row.id,
+        name: row.name,
+        ownerId: row.ownerId,
+        ownerName: row.ownerName,
+        adminId: row.adminId,
+        adminName: row.adminName,
+        usesBidder: false,
+        status: row.status,
+        unlinked: true,
+      });
+      facts.push({
+        profileId: row.profileId,
+        date: row.date,
+        bids: row.bids,
+        interviews: row.interviews,
+        handler: row.handler,
+      });
+    }
+    visible.push(...unlinkedProfiles.values());
+  }
   const result = buildProfileAnalytics(visible, facts, filters.from, filters.to, filters.period);
   // Return each visible owner's saved image once, even when they have many profiles.
   if (visible.length) {
     const { rows: owners } = await pool.query<{ id: string; avatar: string }>(
-      "SELECT id,avatar FROM users WHERE id=ANY($1::uuid[]) AND avatar<>''",
+      `SELECT id,${inlineImage('avatar')} AS avatar FROM users WHERE id=ANY($1::uuid[]) AND avatar<>''`,
       [[...new Set(visible.map((profile) => profile.ownerId))]],
     );
     result.ownerAvatars = Object.fromEntries(owners.map((owner) => [owner.id, owner.avatar]));
@@ -276,9 +318,9 @@ profileRoutes.get('/profile-analytics', async (req, res) => {
     result.unlinkedInterviews = (
       await pool.query(
         `SELECT count(*)::integer AS count FROM interviews i JOIN users o ON o.id=i.owner_id
-      WHERE ${s.where} AND i.profile_id IS NULL AND i.status<>'CANCELLED' AND i.created_at >= $${s.values.length + 1}::timestamptz
-      AND i.created_at < $${s.values.length + 2}::timestamptz`,
-        [...s.values, from, until],
+      WHERE ${s.where} AND i.profile_id IS NULL AND i.status<>'CANCELLED' AND i.scheduled_date BETWEEN $${s.values.length + 1}::date
+      AND $${s.values.length + 2}::date`,
+        [...s.values, filters.from, filters.to],
       )
     ).rows[0].count;
   }

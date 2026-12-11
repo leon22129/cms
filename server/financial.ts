@@ -24,27 +24,41 @@ import {
   rejectBidPaymentSchema,
 } from './validation';
 
+const bidPaymentStatus = {
+  requested: 1,
+  allocated: 2,
+  rejected: 3,
+} as const;
+
 const paymentColumns = (
-  amount = 'r.amount',
+  amount = `(SELECT sum(total.amount) FROM bid_payment_transactions total WHERE total.request_id=r.request_id)`,
   allocationScope = 'TRUE',
-) => `r.id,r.version,r.requester_id AS "requesterId",r.requester_name AS "requesterName",
-  r.requester_email AS "requesterEmail",r.reason,r.wallet_address AS "walletAddress",${amount}::text AS amount,
+) => `r.request_id AS id,r.version,r.requester_id AS "requesterId",
+  COALESCE(requester.name,'Member unavailable') AS "requesterName",
+  COALESCE(requester.email,'') AS "requesterEmail",
+  r.reason,r.wallet_address AS "walletAddress",${amount}::text AS amount,
   r.currency,r.network,r.created_at AS "createdAt",
-  CASE WHEN t.id IS NOT NULL THEN 'PROCESSED' WHEN d.id IS NOT NULL THEN 'DENIED' ELSE 'PENDING' END AS status,
-  t.id AS "transactionId",t.processed_by_name AS "processedByName",t.processed_at AS "processedAt",
-  t.transaction_reference AS "transactionReference",d.denied_by_name AS "deniedByName",
-  d.denied_at AS "deniedAt",d.note AS "denialNote",
-  (SELECT jsonb_agg(jsonb_build_object('id',a.id,'memberId',a.member_id,'memberName',a.member_name,
-    'memberEmail',a.member_email,'amount',a.amount::text) ORDER BY a.position)
-   FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope}) AS allocations`;
+  CASE WHEN t.status=${bidPaymentStatus.allocated} THEN 'PROCESSED' WHEN t.status=${bidPaymentStatus.rejected} THEN 'DENIED' ELSE 'PENDING' END AS status,
+  CASE WHEN t.status=${bidPaymentStatus.allocated} THEN t.id END AS "transactionId",
+  (SELECT u.name FROM users u WHERE u.id=t.processed_by_id) AS "processedByName",
+  t.processed_at AS "processedAt",t.transaction_reference AS "transactionReference",
+  (SELECT u.name FROM users u WHERE u.id=t.processed_by_id) AS "deniedByName",
+  t.note AS "denialNote",
+  (SELECT jsonb_agg(jsonb_build_object('id',a.id,'memberId',a.member_id,
+    'memberName',COALESCE(member_user.name,'Member unavailable'),
+    'memberEmail',COALESCE(member_user.email,''),'amount',a.amount::text) ORDER BY a.position)
+   FROM bid_payment_transactions a LEFT JOIN users member_user ON member_user.id=a.member_id
+   WHERE a.request_id=r.request_id AND ${allocationScope}) AS allocations`;
 
 // A combined request appears once in the queue and personal request history.
-const paymentSelect = `SELECT ${paymentColumns()} FROM bid_payment_requests r
+const paymentSelect = `SELECT ${paymentColumns()} FROM (
+    SELECT DISTINCT ON (request_id) * FROM bid_payment_transactions ORDER BY request_id, position
+  ) r
+  LEFT JOIN users requester ON requester.id=r.requester_id
   LEFT JOIN LATERAL (
-    SELECT t.* FROM bid_payment_transactions t JOIN bid_payment_allocations a ON a.id=t.allocation_id
-    WHERE t.request_id=r.id ORDER BY a.position LIMIT 1
-  ) t ON TRUE
-  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id`;
+    SELECT t.* FROM bid_payment_transactions t
+    WHERE t.request_id=r.request_id ORDER BY t.position LIMIT 1
+  ) t ON TRUE`;
 
 const teamAllocationScope = 'a.member_id IN (SELECT id FROM users WHERE id=$1 OR admin_id=$1)';
 function transactionSelect(scope: 'all' | 'group' | 'own') {
@@ -54,14 +68,18 @@ function transactionSelect(scope: 'all' | 'group' | 'own') {
   // the rows, breakdown and total so an admin cannot see another team's shares.
   const requestAmount =
     scope !== 'all'
-      ? `(SELECT sum(a.amount) FROM bid_payment_allocations a WHERE a.request_id=r.id AND ${allocationScope})`
-      : 'r.amount';
+      ? `(SELECT sum(a.amount) FROM bid_payment_transactions a WHERE a.request_id=r.request_id AND ${allocationScope})`
+      : `(SELECT sum(total.amount) FROM bid_payment_transactions total WHERE total.request_id=r.request_id)`;
   return `SELECT ${paymentColumns('a.amount', allocationScope)},${requestAmount}::text AS "requestAmount",
-  a.id AS "allocationId",a.member_id AS "memberId",a.member_name AS "memberName",a.member_email AS "memberEmail"
-  FROM bid_payment_requests r JOIN bid_payment_allocations a ON a.request_id=r.id
-  LEFT JOIN bid_payment_transactions t ON t.allocation_id=a.id
-  LEFT JOIN bid_payment_rejections d ON d.request_id=r.id
-  WHERE (t.id IS NOT NULL OR d.id IS NOT NULL) AND ${allocationScope}`;
+  a.id AS "allocationId",a.member_id AS "memberId",
+  COALESCE(member_user.name,'Member unavailable') AS "memberName",
+  COALESCE(member_user.email,'') AS "memberEmail"
+  FROM bid_payment_transactions a
+  JOIN LATERAL (SELECT a.*) r ON TRUE
+  LEFT JOIN users requester ON requester.id=a.requester_id
+  LEFT JOIN users member_user ON member_user.id=a.member_id
+  LEFT JOIN LATERAL (SELECT a.*) t ON TRUE
+  WHERE a.status IN (${bidPaymentStatus.allocated},${bidPaymentStatus.rejected}) AND ${allocationScope}`;
 }
 
 async function processorName(client: PoolClient, userId: string) {
@@ -83,13 +101,18 @@ async function processorName(client: PoolClient, userId: string) {
 
 type PaymentToDecide = Pick<
   BidPaymentRequest,
-  'id' | 'version' | 'requesterId' | 'amount' | 'currency' | 'reason'
+  'id' | 'version' | 'requesterId' | 'amount' | 'currency' | 'reason' | 'createdAt'
 >;
 async function lockRequest(client: PoolClient, id: string) {
+  await client.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1 FOR UPDATE', [
+    id,
+  ]);
   const request = (
     await client.query<PaymentToDecide>(
-      `SELECT id,version,requester_id AS "requesterId",amount::text,currency,reason
-     FROM bid_payment_requests WHERE id=$1 FOR UPDATE`,
+      `SELECT request_id AS id,max(version) AS version,max(requester_id::text)::uuid AS "requesterId",
+        sum(amount)::text AS amount,max(currency) AS currency,max(reason) AS reason,
+        max(created_at) AS "createdAt"
+       FROM bid_payment_transactions WHERE request_id=$1 GROUP BY request_id`,
       [id],
     )
   ).rows[0];
@@ -116,13 +139,13 @@ async function lockOwnPendingRequest(
   const request = await lockRequest(client, id);
   if (request.requesterId !== actor.id) throw new HttpError(404, 'Payment request not found.');
   const decided = await client.query(
-    `SELECT id FROM bid_payment_transactions WHERE request_id=$1
-     UNION ALL SELECT id FROM bid_payment_rejections WHERE request_id=$1`,
+    `SELECT id FROM bid_payment_transactions WHERE request_id=$1 AND status<>${bidPaymentStatus.requested}`,
     [id],
   );
   if (decided.rowCount)
     throw new HttpError(409, 'Only pending payment requests can be edited or removed.');
   checkVersion(request, expectedVersion);
+  return request;
 }
 
 function requestAmounts(
@@ -142,6 +165,14 @@ async function insertAllocations(
   requestId: string,
   actor: User,
   members: { memberId: string; amount: string }[],
+  header: {
+    version?: number;
+    reason: string;
+    walletAddress: string;
+    currency: string;
+    network: string;
+    createdAt?: string | Date;
+  },
 ) {
   const allowed = await client.query(
     `SELECT id FROM users WHERE id=ANY($1::uuid[]) AND role IN ('ADMIN','USER')
@@ -151,11 +182,25 @@ async function insertAllocations(
   if (allowed.rowCount !== members.length)
     throw new HttpError(400, 'Choose active members from your team.');
   await client.query(
-    `INSERT INTO bid_payment_allocations(request_id,member_id,member_key,member_name,member_email,amount,position)
-     SELECT $1,u.id,u.id,u.name,u.email,items.amount,items.position-1
+    `INSERT INTO bid_payment_transactions(request_id,version,requester_id,
+       reason,wallet_address,currency,network,created_at,
+       member_id,amount,position,status)
+     SELECT $1,$4,$5,$6,$7,$8,$9,COALESCE($10::timestamptz,now()),
+       u.id,items.amount,items.position-1,${bidPaymentStatus.requested}
      FROM unnest($2::uuid[],$3::numeric[]) WITH ORDINALITY AS items(member_id,amount,position)
      JOIN users u ON u.id=items.member_id`,
-    [requestId, members.map((member) => member.memberId), members.map((member) => member.amount)],
+    [
+      requestId,
+      members.map((member) => member.memberId),
+      members.map((member) => member.amount),
+      header.version ?? 1,
+      actor.id,
+      header.reason,
+      header.walletAddress,
+      header.currency,
+      header.network,
+      header.createdAt ?? null,
+    ],
   );
 }
 
@@ -169,7 +214,7 @@ async function notifyDecision(
   // retain the audit history but no longer have an inbox.
   const members = (
     await client.query<{ memberId: string; amount: string }>(
-      'SELECT member_id AS "memberId",amount::text FROM bid_payment_allocations WHERE request_id=$1 AND member_id IS NOT NULL',
+      'SELECT member_id AS "memberId",amount::text FROM bid_payment_transactions WHERE request_id=$1 AND member_id IS NOT NULL ORDER BY position',
       [request.id],
     )
   ).rows;
@@ -291,8 +336,8 @@ financialRoutes.get('/bid-payment-requests', async (req, res) => {
     (
       await pool.query<BidPaymentRequest>(
         `${paymentSelect} WHERE r.requester_id=$1 OR EXISTS (
-          SELECT 1 FROM bid_payment_allocations a WHERE a.request_id=r.id AND a.member_id=$1
-        ) ORDER BY r.created_at DESC,r.id`,
+          SELECT 1 FROM bid_payment_transactions a WHERE a.request_id=r.request_id AND a.member_id=$1
+        ) ORDER BY r.created_at DESC,r.request_id`,
         [req.actor!.id],
       )
     ).rows,
@@ -318,34 +363,29 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [data.requestId]);
     // The caller generates one ID per form. Retries cannot create a second payment request.
-    const inserted = await client.query(
-      `INSERT INTO bid_payment_requests(id,requester_id,requester_name,requester_email,reason,wallet_address,amount,currency,network)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING RETURNING id`,
-      [
-        data.requestId,
-        actor.id,
-        actor.name,
-        actor.email,
-        data.reason,
-        data.walletAddress,
-        total,
-        data.currency,
-        data.network,
-      ],
+    const existing = await client.query(
+      'SELECT 1 FROM bid_payment_transactions WHERE request_id=$1 LIMIT 1',
+      [data.requestId],
     );
-    if (inserted.rowCount) {
-      await insertAllocations(client, data.requestId, actor, members);
+    if (!existing.rowCount) {
+      await insertAllocations(client, data.requestId, actor, members, {
+        reason: data.reason,
+        walletAddress: data.walletAddress,
+        currency: data.currency,
+        network: data.network,
+      });
     }
     const request = (
       await client.query<BidPaymentRequest>(
-        `${paymentSelect} WHERE r.id=$1 AND r.requester_id=$2`,
+        `${paymentSelect} WHERE r.request_id=$1 AND r.requester_id=$2`,
         [data.requestId, actor.id],
       )
     ).rows[0];
     const saved = (
-      await client.query<{ memberKey: string; amount: string }>(
-        'SELECT member_key AS "memberKey",amount::text FROM bid_payment_allocations WHERE request_id=$1 ORDER BY position',
+      await client.query<{ memberId: string | null; amount: string }>(
+        'SELECT member_id AS "memberId",amount::text FROM bid_payment_transactions WHERE request_id=$1 ORDER BY position',
         [data.requestId],
       )
     ).rows;
@@ -358,7 +398,7 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
       saved.length !== members.length ||
       saved.some(
         (row, index) =>
-          row.memberKey !== members[index].memberId ||
+          row.memberId !== members[index].memberId ||
           paymentAmount(row.amount, '') !== paymentAmount(members[index].amount, ''),
       )
     ) {
@@ -368,7 +408,7 @@ financialRoutes.post('/bid-payment-requests', async (req, res) => {
       );
     }
     await client.query('COMMIT');
-    res.status(inserted.rowCount ? 201 : 200).json(request);
+    res.status(existing.rowCount ? 200 : 201).json(request);
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -384,17 +424,20 @@ financialRoutes.put('/bid-payment-requests/:id', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await lockOwnPendingRequest(client, id, actor, data.expectedVersion);
-    const { members, total } = requestAmounts(actor, data);
-    await client.query(
-      `UPDATE bid_payment_requests SET reason=$2,wallet_address=$3,amount=$4,currency=$5,
-       network=$6,version=version+1 WHERE id=$1`,
-      [id, data.reason, data.walletAddress, total, data.currency, data.network],
-    );
-    await client.query('DELETE FROM bid_payment_allocations WHERE request_id=$1', [id]);
-    await insertAllocations(client, id, actor, members);
-    const request = (await client.query<BidPaymentRequest>(`${paymentSelect} WHERE r.id=$1`, [id]))
-      .rows[0];
+    const previous = await lockOwnPendingRequest(client, id, actor, data.expectedVersion);
+    const { members } = requestAmounts(actor, data);
+    await client.query('DELETE FROM bid_payment_transactions WHERE request_id=$1', [id]);
+    await insertAllocations(client, id, actor, members, {
+      version: previous.version + 1,
+      reason: data.reason,
+      walletAddress: data.walletAddress,
+      currency: data.currency,
+      network: data.network,
+      createdAt: previous.createdAt,
+    });
+    const request = (
+      await client.query<BidPaymentRequest>(`${paymentSelect} WHERE r.request_id=$1`, [id])
+    ).rows[0];
     await client.query('COMMIT');
     res.json(request);
   } catch (error) {
@@ -412,7 +455,7 @@ financialRoutes.delete('/bid-payment-requests/:id', async (req, res) => {
   try {
     await client.query('BEGIN');
     await lockOwnPendingRequest(client, id, req.actor!, data.expectedVersion);
-    await client.query('DELETE FROM bid_payment_requests WHERE id=$1', [id]);
+    await client.query('DELETE FROM bid_payment_transactions WHERE request_id=$1', [id]);
     await client.query('COMMIT');
     res.json({ ok: true });
   } catch (error) {
@@ -429,7 +472,7 @@ financialRoutes.get('/financial/bid-payment-requests', async (req, res) => {
   res.json(
     (
       await pool.query<BidPaymentRequest>(
-        `${paymentSelect} WHERE t.id IS NULL AND d.id IS NULL ORDER BY r.created_at,r.id`,
+        `${paymentSelect} WHERE t.status=${bidPaymentStatus.requested} ORDER BY r.created_at,r.request_id`,
       )
     ).rows,
   );
@@ -445,7 +488,7 @@ financialRoutes.get('/financial/bid-payment-transactions', async (req, res) => {
   res.json(
     (
       await pool.query<BidPaymentTransaction>(
-        `${transactionSelect(scope)} ORDER BY COALESCE(t.processed_at,d.denied_at) DESC,r.id,a.position`,
+        `${transactionSelect(scope)} ORDER BY a.processed_at DESC,r.request_id,a.position`,
         scope === 'all' ? [] : [actor.id],
       )
     ).rows,
@@ -464,12 +507,11 @@ financialRoutes.get('/financial/member-spending', async (req, res) => {
             ORDER BY s.currency) FILTER (WHERE s.currency IS NOT NULL), '[]'::jsonb) AS spending
          FROM users u
          LEFT JOIN LATERAL (
-           SELECT r.currency,sum(a.amount)::text AS amount
-           FROM bid_payment_allocations a
-           JOIN bid_payment_transactions t ON t.allocation_id=a.id
-           JOIN bid_payment_requests r ON r.id=a.request_id
-           WHERE a.member_id=u.id AND t.processed_at >= $1 AND t.processed_at < $2
-           GROUP BY r.currency
+           SELECT a.currency,sum(a.amount)::text AS amount
+           FROM bid_payment_transactions a
+           WHERE a.member_id=u.id AND a.status=${bidPaymentStatus.allocated}
+             AND a.processed_at >= $1 AND a.processed_at < $2
+           GROUP BY a.currency
          ) s ON TRUE
          WHERE u.role IN ('ADMIN','USER') AND u.account_status='ACTIVE'
          GROUP BY u.id,u.name,u.email,u.role ORDER BY u.name,u.id`,
@@ -487,8 +529,9 @@ financialRoutes.get('/financial/member-spending/:memberId', async (req, res) => 
   res.json(
     (
       await pool.query<BidPaymentTransaction>(
-        `${transactionSelect('all')} AND a.member_id=$3 AND t.processed_at >= $1 AND t.processed_at < $2
-         ORDER BY t.processed_at DESC,r.id,a.position`,
+        `${transactionSelect('all')} AND a.member_id=$3 AND a.status=${bidPaymentStatus.allocated}
+         AND a.processed_at >= $1 AND a.processed_at < $2
+         ORDER BY a.processed_at DESC,r.request_id,a.position`,
         [...range, memberId],
       )
     ).rows,
@@ -505,20 +548,25 @@ financialRoutes.post('/financial/bid-payment-requests/:id/process', async (req, 
     const request = await lockRequest(client, id);
     checkVersion(request, data.expectedVersion);
     if (
-      (await client.query('SELECT id FROM bid_payment_rejections WHERE request_id=$1', [id]))
-        .rowCount
+      (
+        await client.query(
+          `SELECT id FROM bid_payment_transactions WHERE request_id=$1 AND status=${bidPaymentStatus.rejected}`,
+          [id],
+        )
+      ).rowCount
     )
       throw new HttpError(409, 'This payment request has already been denied.');
     const previous = (
       await client.query(
-        `SELECT t.id,t.processed_by_id,t.transaction_reference FROM bid_payment_transactions t
-         JOIN bid_payment_allocations a ON a.id=t.allocation_id WHERE t.request_id=$1 ORDER BY a.position`,
+        `SELECT id,processed_by_id,transaction_reference,status
+         FROM bid_payment_transactions WHERE request_id=$1 ORDER BY position`,
         [id],
       )
     ).rows;
-    if (previous.length) {
+    const processed = previous.filter((row) => row.status === bidPaymentStatus.allocated);
+    if (processed.length) {
       if (
-        previous.some(
+        processed.some(
           (row) =>
             row.processed_by_id !== req.actor!.id ||
             row.transaction_reference !== data.transactionReference,
@@ -530,14 +578,19 @@ financialRoutes.post('/financial/bid-payment-requests/:id/process', async (req, 
         );
       }
       await client.query('COMMIT');
-      res.json({ id: previous[0].id, transactionIds: previous.map((row) => row.id) });
+      res.json({ id: processed[0].id, transactionIds: processed.map((row) => row.id) });
       return;
     }
+    if (previous.some((row) => row.status !== bidPaymentStatus.requested))
+      throw new HttpError(409, 'This payment request has already changed.');
     const transaction = (
       await client.query(
-        `INSERT INTO bid_payment_transactions(request_id,allocation_id,processed_by_id,processed_by_name,transaction_reference)
-       SELECT request_id,id,$2,$3,$4 FROM bid_payment_allocations WHERE request_id=$1 ORDER BY position RETURNING id`,
-        [id, req.actor!.id, name, data.transactionReference],
+        `UPDATE bid_payment_transactions
+         SET status=${bidPaymentStatus.allocated},processed_by_id=$2,
+           transaction_reference=$3,processed_at=now()
+         WHERE request_id=$1 AND status=${bidPaymentStatus.requested}
+         RETURNING id`,
+        [id, req.actor!.id, data.transactionReference],
       )
     ).rows;
     if (!transaction.length)
@@ -565,32 +618,44 @@ financialRoutes.post('/financial/bid-payment-requests/:id/reject', async (req, r
     const request = await lockRequest(client, id);
     checkVersion(request, data.expectedVersion);
     if (
-      (await client.query('SELECT id FROM bid_payment_transactions WHERE request_id=$1', [id]))
-        .rowCount
+      (
+        await client.query(
+          `SELECT id FROM bid_payment_transactions WHERE request_id=$1 AND status=${bidPaymentStatus.allocated}`,
+          [id],
+        )
+      ).rowCount
     )
       throw new HttpError(409, 'This payment has already been processed.');
     const previous = (
       await client.query(
-        'SELECT id,denied_by_id,note FROM bid_payment_rejections WHERE request_id=$1',
+        `SELECT id,processed_by_id,note
+         FROM bid_payment_transactions WHERE request_id=$1 AND status=${bidPaymentStatus.rejected} ORDER BY position`,
         [id],
       )
-    ).rows[0];
-    if (previous) {
-      if (previous.denied_by_id !== req.actor!.id || previous.note !== data.note)
+    ).rows;
+    if (previous.length) {
+      if (
+        previous.some((row) => row.processed_by_id !== req.actor!.id || row.note !== data.note)
+      )
         throw new HttpError(409, 'This payment request has already been denied.');
       await client.query('COMMIT');
-      res.json({ id: previous.id });
+      res.json({ id: previous[0].id });
       return;
     }
     const rejection = (
       await client.query(
-        'INSERT INTO bid_payment_rejections(request_id,denied_by_id,denied_by_name,note) VALUES($1,$2,$3,$4) RETURNING id',
-        [id, req.actor!.id, name, data.note],
+        `UPDATE bid_payment_transactions
+         SET status=${bidPaymentStatus.rejected},processed_by_id=$2,note=$3,processed_at=now()
+         WHERE request_id=$1 AND status=${bidPaymentStatus.requested}
+         RETURNING id`,
+        [id, req.actor!.id, data.note],
       )
-    ).rows[0];
+    ).rows;
+    if (!rejection.length)
+      throw new HttpError(409, 'This request has no member amounts. Refresh and try again.');
     await notifyDecision(client, request, name, data.note);
     await client.query('COMMIT');
-    res.status(201).json(rejection);
+    res.status(201).json({ id: rejection[0].id });
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

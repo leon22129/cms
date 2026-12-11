@@ -149,8 +149,8 @@ export function CandidateForm({
     name: candidate?.name || '',
     location: candidate?.location || '',
     whatsappNumber: candidate?.whatsappNumber || '',
+    whatsappNumber2: candidate?.whatsappNumber2 || '',
     telegramId: candidate?.telegramId || '',
-    discordId: candidate?.discordId || '',
     position: candidate?.position || '',
     stacks: candidate?.stacks.join(', ') || '',
     ownerId: candidate?.ownerId || (user!.role !== 'SUPER_ADMIN' ? user!.id : ''),
@@ -346,6 +346,7 @@ export function InterviewForm({
       return false;
     });
   const timeZone = useTimeZone();
+  const now = useCurrentTime();
   const [timeError, setTimeError] = useState('');
   const [occurrence, setOccurrence] = useState(
     interview ? new Date(interview.startsAt).toISOString() : '',
@@ -365,7 +366,8 @@ export function InterviewForm({
     step: interview?.step || '',
     datetime: interview
       ? zonedInput(interview.startsAt, timeZone)
-      : slot?.datetime || `${date || dateInZone(new Date(), timeZone)}T10:00`,
+      : slot?.datetime || `${date || dateInZone(now, timeZone)}T10:00`,
+    scheduledDate: interview?.scheduledDate || dateInZone(now, timeZone),
     durationMinutes: interview?.durationMinutes || slot?.durationMinutes || 60,
     meetingUrl: interview?.meetingUrl || '',
     note: interview?.note || '',
@@ -439,6 +441,7 @@ export function InterviewForm({
                 profileId: form.profileId || null,
                 step: selectedStep,
                 startsAt,
+                scheduledDate: form.scheduledDate,
                 durationMinutes: Number(form.durationMinutes),
                 meetingUrl: form.meetingUrl,
                 note: form.note,
@@ -570,6 +573,14 @@ export function InterviewForm({
                     </p>
                   </div>
                 )}
+                <Field label="Scheduled date *">
+                  <input
+                    required
+                    type="date"
+                    value={form.scheduledDate}
+                    onChange={(e) => set('scheduledDate', e.target.value)}
+                  />
+                </Field>
                 <Field label="Date & time *" hint={timeZone}>
                   <input
                     required

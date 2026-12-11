@@ -85,6 +85,20 @@ function spendingTotals(rows: MemberSpendingSummary[] | null) {
     .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
+const dollarCurrencies = new Set(['USD', 'USDC', 'USDT']);
+
+function formatSpendingTotals(totals: { currency: string; amount: string }[]) {
+  const dollarTotal = sumPaymentAmounts(
+    totals
+      .filter((item) => dollarCurrencies.has(item.currency.toUpperCase()))
+      .map((item) => item.amount),
+  );
+  const cryptoTotals = totals.filter((item) => !dollarCurrencies.has(item.currency.toUpperCase()));
+  const formatted = cryptoTotals.map(({ amount, currency }) => paymentAmount(amount, currency));
+  if (dollarTotal) formatted.push(`$${dollarTotal}`);
+  return formatted.length ? formatted.join(' / ') : 'No processed payments';
+}
+
 function MemberSpending() {
   const timeZone = useTimeZone();
   const today = dateInZone(useCurrentTime(), timeZone);
@@ -171,11 +185,7 @@ function MemberSpending() {
         </span>
         <span>
           Total spent{' '}
-          <strong>
-            {totals.length
-              ? totals.map(({ amount, currency }) => paymentAmount(amount, currency)).join(' / ')
-              : 'No processed payments'}
-          </strong>
+          <strong>{formatSpendingTotals(totals)}</strong>
         </span>
       </div>
       {loading ? (
@@ -435,15 +445,11 @@ function FinancialTransactions({ groupOnly, ownOnly }: { groupOnly: boolean; own
                           : payment.processedByName}
                       </strong>
                       <small>
-                        {(payment.status === 'DENIED' ? payment.deniedAt : payment.processedAt) &&
-                          formatInZone(
-                            (payment.status === 'DENIED' ? payment.deniedAt : payment.processedAt)!,
-                            timeZone,
-                            {
-                              dateStyle: 'medium',
-                              timeStyle: 'short',
-                            },
-                          )}
+                        {payment.processedAt &&
+                          formatInZone(payment.processedAt, timeZone, {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
                       </small>
                     </td>
                     <td data-label="Transaction">

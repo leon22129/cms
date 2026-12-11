@@ -189,6 +189,9 @@
 .asset-columns.has-connections {
   column-gap: 20px;
 }
+.asset-columns.has-personal-connections {
+  padding-left: 28px;
+}
 .asset-columns.has-connections > .asset-column + .asset-column {
   border-left: 0;
 }
@@ -223,6 +226,10 @@
 .asset-connector circle {
   stroke: currentColor;
   stroke-width: 2px;
+}
+.asset-connector[data-kind='personal'] .asset-connector-path {
+  stroke-width: 2.5px;
+  stroke-dasharray: 7 5;
 }
 .asset-connector circle {
   fill: var(--theme-surface, #fff);
@@ -485,6 +492,9 @@
   }
   .asset-columns.has-connections {
     padding-left: 24px;
+  }
+  .asset-columns.has-personal-connections {
+    padding-left: 32px;
   }
   .asset-column + .asset-column {
     border-left: 0;

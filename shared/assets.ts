@@ -14,6 +14,7 @@ export interface PersonalLaptop extends LaptopAssignee {
   brokerId: string;
   name: string;
   note: string;
+  personalLaptopId?: string | null;
   jobId: string | null;
   jobCompany: string | null;
   jobRole: string | null;

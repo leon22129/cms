@@ -89,6 +89,7 @@ test('a confirmation clears only its monthly payment and preserves the next remi
     laptopPaymentReminder('2025-01-31', '2027-03-29', ['2027-02-28'])?.payDate,
     '2027-03-31',
   );
+  assert.equal(laptopPaymentReminder('2025-06-25', '2026-11-23', ['2026-12-25']), null);
 });
 
 test('manual confirmation defaults to the latest scheduled date, including shorter months', () => {

@@ -22,6 +22,7 @@ const meeting = (changes: Partial<Interview> = {}): Interview => ({
   adminCalendarColor: 2,
   step: 'Screening',
   startsAt: '2026-11-13T15:00:00Z',
+  scheduledDate: '2026-11-13',
   durationMinutes: 60,
   meetingUrl: '',
   note: '',

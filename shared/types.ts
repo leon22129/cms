@@ -36,8 +36,8 @@ export interface Candidate {
   name: string;
   location: string;
   whatsappNumber: string;
+  whatsappNumber2: string;
   telegramId: string;
-  discordId: string;
   position: string;
   stacks: string[];
   ownerId: string;
@@ -81,6 +81,7 @@ export interface Interview {
   adminCalendarColor: number;
   step: string;
   startsAt: string;
+  scheduledDate: string;
   durationMinutes: number;
   meetingUrl: string;
   note: string;
@@ -206,7 +207,6 @@ export interface BidPaymentRequest {
   processedAt: string | null;
   transactionReference: string | null;
   deniedByName: string | null;
-  deniedAt: string | null;
   denialNote: string | null;
   allocations: BidPaymentAllocation[];
 }
