@@ -841,10 +841,6 @@ function ReportHistoryPanel({
                 <dt>Reports</dt>
                 <dd>{rows.length}</dd>
               </div>
-              <div>
-                <dt>Senders</dt>
-                <dd>{senderCount}</dd>
-              </div>
             </dl>
           </div>
         </div>
