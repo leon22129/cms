@@ -67,6 +67,7 @@ const starterHighlightColors = ['#fff3a3', '#ffd6d6', '#d9f99d', '#bfdbfe', '#e9
 const inkStorageKey = 'workspace.sticky-note-ink-colors';
 const highlightStorageKey = 'workspace.sticky-note-highlight-colors';
 const maxInkColors = 6;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function normalizeHexColor(value: string) {
   const color = value.trim().toLowerCase();
@@ -184,11 +185,16 @@ function noteTitle(note: StickyNoteRecord) {
   return note.title || plainText(note.bodyHtml).slice(0, 40) || 'Untitled note';
 }
 
+function hasValidNoteId(note: Pick<StickyNoteRecord, 'id'> | null) {
+  return Boolean(note?.id && uuidPattern.test(note.id));
+}
+
 export function StickyNotes() {
   const toast = useToast();
   const editorRef = useRef<HTMLDivElement>(null);
   const selectionRange = useRef<Range | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const creatingNote = useRef(false);
   const loadedOnce = useRef(false);
   const suppressNoteClick = useRef(false);
   const [mode, setMode] = useState<PanelMode>('hidden');
@@ -196,6 +202,7 @@ export function StickyNotes() {
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<StickyNoteRecord | null>(null);
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [draggedNoteId, setDraggedNoteId] = useState('');
@@ -222,21 +229,54 @@ export function StickyNotes() {
     () => notes.find((note) => note.id === selectedId) || null,
     [notes, selectedId],
   );
+  const onlyNoteSelected = notes.length <= 1;
+
+  function clearPendingSave() {
+    if (!saveTimer.current) return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+  }
+
+  function draftFromEditor(note: StickyNoteRecord) {
+    return {
+      ...note,
+      bodyHtml: cleanHtml(editorRef.current?.innerHTML || note.bodyHtml),
+    };
+  }
+
   async function createNote(
     input: Partial<Pick<StickyNoteRecord, 'title' | 'bodyHtml' | 'color'>> = {},
   ) {
-    const created = await api<StickyNoteRecord>('/sticky-notes', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: input.title || '',
-        bodyHtml: input.bodyHtml || '<p></p>',
-        color: input.color || 'yellow',
-      }),
-    });
-    setNotes((current) => [created, ...current]);
-    setSelectedId(created.id);
-    setDraft(created);
-    return created;
+    if (creatingNote.current) return null;
+    creatingNote.current = true;
+    setCreating(true);
+    clearPendingSave();
+    hideTableControls();
+    const previousDraft = draft && hasValidNoteId(draft) ? draftFromEditor(draft) : null;
+    if (previousDraft) void saveNote(previousDraft);
+    try {
+      const created = await api<StickyNoteRecord>('/sticky-notes', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: input.title || '',
+          bodyHtml: input.bodyHtml || '<p></p>',
+          color: input.color || 'yellow',
+        }),
+      });
+      if (!hasValidNoteId(created)) throw new Error('The new note was not created correctly.');
+      setNotes((current) =>
+        current.some((note) => note.id === created.id) ? current : [created, ...current],
+      );
+      setSelectedId(created.id);
+      setDraft(created);
+      return created;
+    } catch (error) {
+      toast((error as Error).message, 'error');
+      return null;
+    } finally {
+      creatingNote.current = false;
+      setCreating(false);
+    }
   }
 
   async function loadNotes() {
@@ -304,20 +344,22 @@ export function StickyNotes() {
   }, [highlightColors]);
 
   useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
+    return () => clearPendingSave();
   }, []);
 
   function queueSave(next: StickyNoteRecord) {
     setDraft(next);
     setSaved(false);
     setNotes((current) => current.map((note) => (note.id === next.id ? next : note)));
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void saveNote(next), 650);
+    clearPendingSave();
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      void saveNote(next);
+    }, 650);
   }
 
   async function saveNote(note: StickyNoteRecord) {
+    if (!hasValidNoteId(note)) return;
     setSaving(true);
     try {
       const savedNote = await api<StickyNoteRecord>(`/sticky-notes/${note.id}`, {
@@ -340,12 +382,9 @@ export function StickyNotes() {
   }
 
   function flushSave() {
-    if (!draft) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    void saveNote({
-      ...draft,
-      bodyHtml: cleanHtml(editorRef.current?.innerHTML || draft.bodyHtml),
-    });
+    if (!draft || !hasValidNoteId(draft)) return;
+    clearPendingSave();
+    void saveNote(draftFromEditor(draft));
   }
 
   function updateDraft(update: Partial<Pick<StickyNoteRecord, 'title' | 'bodyHtml' | 'color'>>) {
@@ -654,20 +693,20 @@ export function StickyNotes() {
   }
 
   async function removeNote() {
-    if (!draft) return;
+    if (!draft || !hasValidNoteId(draft)) return;
+    if (onlyNoteSelected) {
+      toast('Keep at least one note. Create another note before deleting this one.', 'error');
+      return;
+    }
     if (!window.confirm('Delete this note?')) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    clearPendingSave();
     hideTableControls();
     try {
       await api(`/sticky-notes/${draft.id}`, { method: 'DELETE' });
       const remaining = notes.filter((note) => note.id !== draft.id);
       setNotes(remaining);
-      if (remaining.length) {
-        setSelectedId(remaining[0].id);
-        setDraft(remaining[0]);
-      } else {
-        await createNote();
-      }
+      setSelectedId(remaining[0].id);
+      setDraft(remaining[0]);
     } catch (error) {
       toast((error as Error).message, 'error');
     }
@@ -690,7 +729,8 @@ export function StickyNotes() {
   }
 
   async function reorderNotes(draggedId: string, targetId: string, placement: 'before' | 'after') {
-    if (!draggedId || draggedId === targetId) return;
+    if (!uuidPattern.test(draggedId) || !uuidPattern.test(targetId) || draggedId === targetId)
+      return;
     const previous = notes;
     const next = moveNoteInList(previous, draggedId, targetId, placement);
     if (next === previous) return;
@@ -779,7 +819,7 @@ export function StickyNotes() {
             aria-label="Create note"
             title="Create note"
             onClick={() => void createNote()}
-            disabled={loading}
+            disabled={loading || creating}
           >
             <Plus size={17} />
             <span>New</span>
@@ -1065,8 +1105,13 @@ export function StickyNotes() {
                   type="button"
                   className="icon-button sticky-delete"
                   aria-label="Delete note"
-                  title="Delete note"
+                  title={
+                    onlyNoteSelected
+                      ? 'Create another note before deleting this one'
+                      : 'Delete note'
+                  }
                   onClick={() => void removeNote()}
+                  disabled={onlyNoteSelected}
                 >
                   <Trash2 size={16} />
                 </button>

@@ -110,14 +110,35 @@ const orderSchema = z
 export const stickyNoteRoutes = Router();
 
 stickyNoteRoutes.get('/sticky-notes', async (req, res) => {
-  res.json(
-    (
-      await pool.query<StickyNote>(
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [req.actor!.id]);
+    let notes = (
+      await client.query<StickyNote>(
         `${noteSelect} WHERE owner_id=$1 ORDER BY sort_order ASC,created_at ASC`,
         [req.actor!.id],
       )
-    ).rows,
-  );
+    ).rows;
+    if (!notes.length) {
+      notes = (
+        await client.query<StickyNote>(
+          `INSERT INTO sticky_notes(owner_id,title,body_html,color,sort_order)
+           VALUES($1,'','<p></p>','yellow',0)
+           RETURNING id,title,body_html AS "bodyHtml",color,sort_order AS "sortOrder",
+             created_at AS "createdAt",updated_at AS "updatedAt"`,
+          [req.actor!.id],
+        )
+      ).rows;
+    }
+    await client.query('COMMIT');
+    res.json(notes);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 stickyNoteRoutes.post('/sticky-notes', async (req, res) => {
@@ -129,9 +150,10 @@ stickyNoteRoutes.post('/sticky-notes', async (req, res) => {
      created AS (
        INSERT INTO sticky_notes(owner_id,title,body_html,color,sort_order)
        SELECT $1,$2,$3,$4,sort_order FROM next_position
-       RETURNING id
+       RETURNING id,title,body_html AS "bodyHtml",color,sort_order AS "sortOrder",
+         created_at AS "createdAt",updated_at AS "updatedAt"
      )
-     ${noteSelect} WHERE id=(SELECT id FROM created)`,
+     SELECT * FROM created`,
     [req.actor!.id, data.title, data.bodyHtml, data.color],
   );
   res.status(201).json(result.rows[0]);
@@ -184,10 +206,27 @@ stickyNoteRoutes.put('/sticky-notes/:id', async (req, res) => {
 
 stickyNoteRoutes.delete('/sticky-notes/:id', async (req, res) => {
   const id = z.string().uuid().parse(req.params.id);
-  const result = await pool.query('DELETE FROM sticky_notes WHERE id=$1 AND owner_id=$2', [
-    id,
-    req.actor!.id,
-  ]);
-  if (!result.rowCount) throw new HttpError(404, 'Note not found.');
-  res.json({ ok: true });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const owned = await client.query<{ id: string }>(
+      'SELECT id FROM sticky_notes WHERE owner_id=$1 ORDER BY sort_order ASC,created_at ASC FOR UPDATE',
+      [req.actor!.id],
+    );
+    if (!owned.rows.some((note) => note.id === id)) throw new HttpError(404, 'Note not found.');
+    if (owned.rows.length <= 1) {
+      throw new HttpError(
+        409,
+        'Keep at least one note. Create another note before deleting this one.',
+      );
+    }
+    await client.query('DELETE FROM sticky_notes WHERE id=$1 AND owner_id=$2', [id, req.actor!.id]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 });

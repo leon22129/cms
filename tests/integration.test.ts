@@ -49,6 +49,7 @@ const post = (login: Login, url: string, data: object) =>
   login.agent.post(url).set('X-CSRF-Token', login.csrf).send(data);
 const put = (login: Login, url: string, data: object) =>
   login.agent.put(url).set('X-CSRF-Token', login.csrf).send(data);
+const del = (login: Login, url: string) => login.agent.delete(url).set('X-CSRF-Token', login.csrf);
 const candidateData = (ownerId: string) => ({
   name: 'Test candidate',
   location: 'Boston',
@@ -154,6 +155,40 @@ check('server startup reports a port conflict and fails without announcing readi
       occupied.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+check('sticky notes keep one note per user and allow the survivor to save', async () => {
+  await db.query('DELETE FROM sticky_notes WHERE owner_id=$1', [ids.root]);
+  const recovered = (await root.agent.get('/api/sticky-notes').expect(200)).body;
+  assert.equal(recovered.length, 1);
+  const first = recovered[0];
+
+  await del(root, `/api/sticky-notes/${first.id}`).expect(409);
+  await del(root, '/api/sticky-notes/not-a-uuid').expect(400);
+
+  const second = await post(root, '/api/sticky-notes', {
+    title: 'Second note',
+    bodyHtml: '<p>Second</p>',
+    color: 'green',
+  }).expect(201);
+
+  await del(root, `/api/sticky-notes/${first.id}`).expect(200);
+
+  const saved = await put(root, `/api/sticky-notes/${second.body.id}`, {
+    title: 'Second note saved',
+    bodyHtml: '<p>Still here</p>',
+    color: 'blue',
+  }).expect(200);
+  assert.equal(saved.body.title, 'Second note saved');
+  assert.equal(saved.body.bodyHtml, '<p>Still here</p>');
+  assert.equal(saved.body.color, 'blue');
+
+  const notes = (await root.agent.get('/api/sticky-notes').expect(200)).body;
+  assert.deepEqual(
+    notes.map((note: { id: string }) => note.id),
+    [second.body.id],
+  );
+  await del(root, `/api/sticky-notes/${second.body.id}`).expect(409);
 });
 
 check(
