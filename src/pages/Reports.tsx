@@ -753,7 +753,7 @@ function ReportHistoryPanel({
         </div>
       </div>
       <div className="analytics-controls report-history-controls">
-        <Field label={type === 'DAILY' ? 'Report date' : 'Week of'}>
+        <Field label={type === 'DAILY' ? 'Report date' : 'Week of'} className="report-date-field">
           <input
             type="date"
             value={safeDate}
@@ -769,13 +769,6 @@ function ReportHistoryPanel({
           </button>
         </div>
       </div>
-      <div className="report-history-period">
-        <strong>{periodLabel}</strong>
-        <span>
-          {rows.length} {rows.length === 1 ? 'report' : 'reports'} from {senderCount}{' '}
-          {senderCount === 1 ? 'sender' : 'senders'}
-        </span>
-      </div>
       {!rows.length ? (
         <Empty
           title={emptyTitle}
@@ -783,9 +776,6 @@ function ReportHistoryPanel({
         />
       ) : (
         <div className="report-tiles">
-          <p className="report-tiles-note">
-            Showing {labels[type].toLowerCase()} reports for {periodLabel}.
-          </p>
           {groups.map((group) => {
             const groupReportCount = group.senders.reduce(
               (total, sender) => total + sender.reports.length,
@@ -804,10 +794,6 @@ function ReportHistoryPanel({
                     <div>
                       <dt>Reports</dt>
                       <dd>{groupReportCount}</dd>
-                    </div>
-                    <div>
-                      <dt>Senders</dt>
-                      <dd>{group.senders.length}</dd>
                     </div>
                   </dl>
                 </div>

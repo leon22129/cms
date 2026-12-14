@@ -131,7 +131,22 @@
   padding: 0 24px 16px;
 }
 .report-history-controls {
-  padding-bottom: 10px;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding-bottom: 14px;
+}
+.report-history-controls .report-date-field {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.report-history-controls .report-date-field > span {
+  white-space: nowrap;
+}
+.report-history-controls .report-date-field input {
+  width: 155px;
 }
 .report-period-presets {
   display: flex;
@@ -142,12 +157,16 @@
 }
 .report-history-period {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  padding: 0 24px 16px;
+  align-items: flex-end;
+  flex-direction: column;
+  flex: 1 1 360px;
+  gap: 3px;
+  justify-content: flex-end;
+  margin-left: auto;
+  padding: 0 0 4px;
   color: var(--theme-muted, #6f805f);
   font-size: 14px;
+  text-align: right;
 }
 .report-history-period strong {
   color: var(--theme-text, #33483a);
@@ -190,12 +209,6 @@
 }
 .report-tiles {
   padding: 0 18px 16px;
-}
-.report-tiles-note {
-  margin: 0 0 14px;
-  color: var(--theme-muted, #6f805f);
-  font-size: 12px;
-  line-height: 1.5;
 }
 .report-team + .report-team {
   margin-top: 18px;
@@ -359,9 +372,18 @@
   .report-field-groups {
     padding-inline: 14px;
   }
-  .report-history-tabs,
-  .report-history-period {
+  .report-history-tabs {
     padding-inline: 14px;
+  }
+  .report-history-controls .report-date-field {
+    flex: 1 1 260px;
+  }
+  .report-history-controls .report-date-field input {
+    flex: 1 1 155px;
+  }
+  .report-history-period {
+    flex-basis: 100%;
+    padding-bottom: 0;
   }
   .report-submit-card {
     padding: 14px;
