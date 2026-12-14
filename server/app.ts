@@ -19,6 +19,7 @@ import { saveJobPayment } from './payments';
 import { financialRoutes } from './financial';
 import { notificationRoutes } from './notifications';
 import { stickyNoteRoutes } from './sticky-notes';
+import { reportRoutes } from './reports';
 import { dashboardActivity } from './dashboard';
 import { assetRoutes } from './assets';
 import { resolveJobBroker } from './job-brokers';
@@ -690,6 +691,7 @@ export function createApp() {
   app.use('/api', financialRoutes);
   app.use('/api', notificationRoutes);
   app.use('/api', stickyNoteRoutes);
+  app.use('/api/reports', reportRoutes);
   app.use('/api', (_req, _res) => {
     throw new HttpError(404, 'API route not found.');
   });

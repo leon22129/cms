@@ -41,6 +41,60 @@ export interface StickyNote {
   createdAt: string;
   updatedAt: string;
 }
+export type ReportScope = 'MEMBER' | 'ADMIN';
+export type ReportType = 'DAILY' | 'WEEKLY';
+export type ReportFieldType = 'TEXT' | 'NUMBER' | 'BOOLEAN';
+export interface ReportSettings {
+  scope: ReportScope;
+  ownerId: string | null;
+  ownerName: string | null;
+  dueTime: string;
+  updatedAt: string;
+}
+export interface ReportField {
+  id: string;
+  scope: ReportScope;
+  ownerId: string | null;
+  reportType: ReportType;
+  label: string;
+  helpText: string;
+  fieldType: ReportFieldType;
+  required: boolean;
+  sortOrder: number;
+  active: boolean;
+}
+export type ReportAnswerValue = string | boolean;
+export interface ReportAnswerSnapshot {
+  fieldId: string;
+  label: string;
+  value: ReportAnswerValue;
+  sortOrder: number;
+}
+export type ReportAnswers = Record<string, ReportAnswerValue> | ReportAnswerSnapshot[];
+export interface ReportSubmission {
+  id: string;
+  submitterId: string;
+  submitterName: string;
+  submitterAvatar: string;
+  submitterRole: Role;
+  recipientId: string | null;
+  recipientName: string | null;
+  reportType: ReportType;
+  reportDate: string;
+  answers: ReportAnswers;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ReportsDashboard {
+  today: string;
+  timeZone: string;
+  memberSettings: ReportSettings | null;
+  adminSettings: ReportSettings | null;
+  memberFields: ReportField[];
+  adminFields: ReportField[];
+  fieldDirectory: ReportField[];
+  submissions: ReportSubmission[];
+}
 export type JobStatus = 'IN_INTERVIEW' | 'HIRED';
 export interface Candidate {
   id: string;
@@ -329,6 +383,7 @@ export const labels: Record<string, string> = {
   ON_HOLD: 'In Background check',
   ENDED: 'Ended',
   PENDING: 'Pending',
+  DAILY: 'Daily',
   IN_PROGRESS: 'In progress',
   CLEARED: 'Cleared',
   FAILED: 'Failed',

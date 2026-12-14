@@ -38,10 +38,63 @@ model User {
   laptops                    Laptop[]
   laptopPaymentConfirmations Laptop[]                @relation("LaptopPaymentConfirmers")
   stickyNotes                StickyNote[]
+  reportSettings             ReportSetting[]
+  reportFields               ReportField[]
+  reportSubmissions          ReportSubmission[]       @relation("ReportSubmitters")
+  receivedReports            ReportSubmission[]       @relation("ReportRecipients")
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
   @@map("users")
+}
+
+model ReportSetting {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope     String   @db.VarChar(10)
+  ownerId   String?  @map("owner_id") @db.Uuid
+  dueTime   String   @default("17:00") @map("due_time") @db.VarChar(5)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  owner     User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([scope, ownerId], map: "report_settings_scope_owner_idx")
+  @@map("report_settings")
+}
+
+model ReportField {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope      String   @db.VarChar(10)
+  ownerId    String?  @map("owner_id") @db.Uuid
+  reportType String   @map("report_type") @db.VarChar(10)
+  label      String   @db.VarChar(160)
+  helpText   String   @default("") @map("help_text") @db.VarChar(300)
+  fieldType  String   @default("TEXT") @map("field_type") @db.VarChar(12)
+  required   Boolean  @default(true)
+  sortOrder  Int      @default(0) @map("sort_order")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  owner      User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([scope, ownerId, reportType, sortOrder], map: "report_fields_scope_owner_idx")
+  @@map("report_fields")
+}
+
+model ReportSubmission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submitterId String   @map("submitter_id") @db.Uuid
+  recipientId String?  @map("recipient_id") @db.Uuid
+  reportType  String   @map("report_type") @db.VarChar(10)
+  reportDate  DateTime @map("report_date") @db.Date
+  answers     Json     @default("{}") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  submitter   User     @relation("ReportSubmitters", fields: [submitterId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  recipient   User?    @relation("ReportRecipients", fields: [recipientId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([submitterId, reportType, reportDate], map: "report_submissions_submitter_type_date_key")
+  @@index([recipientId, reportDate], map: "report_submissions_recipient_date_idx")
+  @@index([submitterId, reportDate], map: "report_submissions_submitter_date_idx")
+  @@map("report_submissions")
 }
 
 model StickyNote {

@@ -20,6 +20,7 @@ import {
   Sprout,
   ContactRound,
   ChartNoAxesCombined,
+  FileText,
   ListPlus,
   Wallet,
   Laptop,
@@ -32,6 +33,7 @@ import { labels } from '../shared/types';
 import { DashboardPage } from './pages/Dashboard';
 import { CandidatesPage } from './pages/Candidates';
 import { CalendarPage } from './pages/Calendar';
+import { ReportsPage, ReportsSettingsPage } from './pages/Reports';
 import { InterviewsPage } from './pages/Interviews';
 import { JobsPage } from './pages/Jobs';
 import { AssetsPage } from './pages/Assets';
@@ -52,6 +54,7 @@ const nav = [
   { to: '/candidates', label: 'Candidates', icon: UsersRound },
   { to: '/interviews', label: 'Interviews', icon: MessagesSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
   { to: '/assets', label: 'Assets', icon: Laptop },
   { to: '/profiles', label: 'Profiles', icon: ContactRound },
@@ -117,6 +120,7 @@ function Shell() {
       ...nav,
       { to: '/users', label: 'Members' },
       { to: '/settings', label: 'Settings' },
+      { to: '/reports/settings', label: 'Report settings' },
       { to: '/interview-steps', label: 'Interview steps' },
       { to: '/analytics', label: 'Analytics' },
     ].find(
@@ -338,6 +342,11 @@ function Shell() {
             <Route path="/candidates" element={<CandidatesPage />} />
             <Route path="/interviews" element={<InterviewsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route
+              path="/reports/settings"
+              element={canManageUsers ? <ReportsSettingsPage /> : <Navigate to="/reports" replace />}
+            />
             <Route path="/jobs" element={<JobsPage />} />
             <Route
               path="/assets"
