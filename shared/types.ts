@@ -30,6 +30,17 @@ export const candidateStatuses = [
   'EXPERT_VERIFIED',
 ] as const;
 export type CandidateStatus = (typeof candidateStatuses)[number];
+export const stickyNoteColors = ['yellow', 'green', 'blue', 'purple', 'pink', 'white'] as const;
+export type StickyNoteColor = (typeof stickyNoteColors)[number];
+export interface StickyNote {
+  id: string;
+  title: string;
+  bodyHtml: string;
+  color: StickyNoteColor;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
 export type JobStatus = 'IN_INTERVIEW' | 'HIRED';
 export interface Candidate {
   id: string;

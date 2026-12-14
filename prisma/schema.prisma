@@ -37,29 +37,46 @@ model User {
   notifications              UserNotification[]
   laptops                    Laptop[]
   laptopPaymentConfirmations Laptop[]                @relation("LaptopPaymentConfirmers")
+  stickyNotes                StickyNote[]
 
   @@index([adminId], map: "users_admin_idx")
   @@index([accountStatus, adminId], map: "users_approval_idx")
   @@map("users")
 }
 
+model StickyNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  title     String   @default("") @db.VarChar(120)
+  bodyHtml  String   @default("") @map("body_html")
+  color     String   @default("yellow") @db.VarChar(20)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ownerId, updatedAt], map: "sticky_notes_owner_updated_idx")
+  @@index([ownerId, sortOrder], map: "sticky_notes_owner_sort_idx")
+  @@map("sticky_notes")
+}
+
 model Candidate {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name           String   @db.VarChar(120)
-  location       String   @default("") @db.VarChar(200)
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String   @db.VarChar(120)
+  location        String   @default("") @db.VarChar(200)
   whatsappNumber  String   @default("") @map("whatsapp_number") @db.VarChar(40)
   whatsappNumber2 String   @default("") @map("whatsapp_number_2") @db.VarChar(40)
   telegramId      String   @default("") @map("telegram_id") @db.VarChar(100)
-  position       String   @db.VarChar(160)
-  stacks         String[] @default([])
-  ownerId        String   @map("owner_id") @db.Uuid
-  status         String   @default("TESTING")
-  jobStatus      String   @default("IN_INTERVIEW") @map("job_status")
-  active         Boolean  @default(true)
-  workingHours   String   @default("") @map("working_hours") @db.VarChar(4000)
-  photo          String   @default("")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  position        String   @db.VarChar(160)
+  stacks          String[] @default([])
+  ownerId         String   @map("owner_id") @db.Uuid
+  status          String   @default("TESTING")
+  jobStatus       String   @default("IN_INTERVIEW") @map("job_status")
+  active          Boolean  @default(true)
+  workingHours    String   @default("") @map("working_hours") @db.VarChar(4000)
+  photo           String   @default("")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "candidates_owner_id_fkey")
   interviews Interview[]

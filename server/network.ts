@@ -25,7 +25,7 @@ export function trustedOrigins(
 ) {
   const origins = new Set([config.APP_ORIGIN || 'http://127.0.0.1:5173']);
   if (production) return origins;
-  const ports = [config.PORT || '4000', '5173'];
+  const ports = [...new Set([config.PORT || '4000', '4000', '4001', '5173', '5174', '5175'])];
   for (const hostname of ['127.0.0.1', 'localhost']) {
     for (const port of ports) origins.add(`http://${hostname}:${port}`);
   }

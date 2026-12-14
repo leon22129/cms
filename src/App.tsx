@@ -43,6 +43,7 @@ import { UsersPage, SettingsPage } from './pages/Users';
 import { InterviewStepsPage } from './pages/InterviewSteps';
 import { ThemeControl } from './Theme';
 import { Notifications } from './Notifications';
+import { StickyNotes } from './StickyNotes';
 
 import { Login } from './pages/Login';
 
@@ -383,6 +384,7 @@ function Shell() {
           </footer>
         </main>
       </div>
+      <StickyNotes />
     </div>
   );
 }
